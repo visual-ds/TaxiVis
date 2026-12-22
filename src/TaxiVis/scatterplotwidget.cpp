@@ -400,6 +400,8 @@ ScatterPlotWidget::ScatterPlotAttributes ScatterPlotWidget::getAttrib(QString s)
             }
         }
     }
+    qWarning() << "ScatterPlotWidget: unknown attribute" << s << "- using Fare Amount";
+    return FARE_AMOUNT;
 }
 
 QPointF ScatterPlotWidget::getCoords(const KdTrip::Trip *trip, ScatterPlotAttributes attrib1, ScatterPlotAttributes attrib2){

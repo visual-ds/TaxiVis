@@ -5,6 +5,7 @@
 #include <sstream>
 #include <cassert>
 #include <limits.h>
+#include <limits>
 
 using namespace std;
 
@@ -19,8 +20,8 @@ NeighborhoodGraph::NeighborhoodGraph(const std::vector<float> &e, int numberOfNo
 }
 
 void NeighborhoodGraph::getBoundWeights(float &minWeight, float &maxWeight){
-    minWeight = INT_MAX;
-    maxWeight = INT_MIN;
+    minWeight = std::numeric_limits<float>::max();
+    maxWeight = std::numeric_limits<float>::lowest();
 
     int size = edges.size();
 

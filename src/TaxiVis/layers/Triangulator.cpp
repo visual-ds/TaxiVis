@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
+#include <vector>
 
 #include "Triangulator.hpp"
 
@@ -85,7 +86,7 @@ bool Triangulate::Process(const Vector2dVector &contour,Vector2dVector &result)
   int n = contour.size();
   if ( n < 3 ) return false;
 
-  int *V = new int[n];
+  std::vector<int> V(n);
 
   /* we want a counter-clockwise polygon in V */
 
@@ -113,7 +114,7 @@ bool Triangulate::Process(const Vector2dVector &contour,Vector2dVector &result)
     v = u+1; if (nv <= v) v = 0;     /* new v    */
     int w = v+1; if (nv <= w) w = 0;     /* next     */
 
-    if ( Snip(contour,u,v,w,nv,V) )
+    if ( Snip(contour,u,v,w,nv,V.data()) )
     {
       int a,b,c,s,t;
 
@@ -135,9 +136,6 @@ bool Triangulate::Process(const Vector2dVector &contour,Vector2dVector &result)
     }
   }
 
-
-
-  delete V;
 
   return true;
 }
