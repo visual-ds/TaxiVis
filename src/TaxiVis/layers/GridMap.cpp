@@ -38,8 +38,11 @@ struct Grid {
   void loadFromFile(QString filename)
   {
     QFile f(filename);
-    f.open(QIODevice::ReadOnly | QIODevice::Text);
     this->clear();
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+      qWarning() << "GridMap: cannot open" << filename << ":" << f.errorString();
+      return;
+    }
     int N = f.readLine().trimmed().toInt();
     for (int i=0; i<N; i++) {
       GridCell cell;
