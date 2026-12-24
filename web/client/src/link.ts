@@ -13,6 +13,7 @@ export interface View {
   trips: boolean;
   heat: boolean;
   hoods?: boolean; // the neighborhoods layer
+  routes?: boolean; // the animation
   all: boolean; // draw every trip
   map?: { center: [lon: number, lat: number]; zoom: number };
   plots?: PlotState;
@@ -53,7 +54,7 @@ function isView(view: View): boolean {
     && number(graph.nextId) && [...ids, ...graph.links.map((l) => l.id)].every((id) => id < graph.nextId)
     && filters.every((f) => text(f.attribute) && (f.min === undefined || number(f.min)) && (f.max === undefined || number(f.max)))
     && TYPES.includes(view.type) && [view.trips, view.heat, view.all].every((flag) => typeof flag === 'boolean')
-    && (view.hoods === undefined || typeof view.hoods === 'boolean')
+    && [view.hoods, view.routes].every((flag) => flag === undefined || typeof flag === 'boolean')
     && (map === undefined || (numbers(map.center, 2) && number(map.zoom)))
     && (plots === undefined || (typeof plots.open === 'boolean' && ['series', 'histogram', 'scatter'].includes(plots.tab)
       && [plots.series, plots.bars].every((p) => text(p.attribute) && number(p.bins)) && text(plots.axes.x) && text(plots.axes.y)));

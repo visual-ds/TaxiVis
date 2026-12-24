@@ -6,8 +6,8 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 
     web/run.sh      # y abrir http://127.0.0.1:8080
 
-**Ahora:** fases 1 a 5 terminadas; se usa solo en este equipo. **Sigue:** las
-diferencias con Qt que valga la pena cerrar.
+**Ahora:** fases 1 a 5 y la animación terminadas; se usa solo en este equipo.
+**Sigue:** las diferencias con Qt que valga la pena cerrar.
 
 ## Decisiones
 
@@ -73,9 +73,16 @@ diferencias con Qt que valga la pena cerrar.
   `webapp` está en `origin`.
 - [ ] Si más adelante se comparte en red: acceso restringido y límites por consulta
 
+## Fase 7. Animación de viajes ✅
+
+- [x] `POST /api/routes`: la ruta de cada viaje por las calles, comparada con Qt
+- [x] Capa animada con estelas, del azul de la recogida al rojo del destino
+- [x] Controles sobre el mapa: reproducir y pausar, tiempo, velocidad y estela
+- [x] Tests: `web_route_parity`, API y navegador
+
 ## Fuera de la primera versión
 
-Animación de viajes, cuentas de usuario, subida de datos y publicación en Internet.
+Cuentas de usuario, subida de datos y publicación en Internet.
 
 ## Diferencias conocidas con Qt
 
@@ -114,9 +121,21 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
   colores, más su gris cuando se acaban), en lugar de los diez de Qt, para que
   ninguno se parezca al azul y al rojo de los puntos. Los intervalos de Explore,
   donde no hay puntos, conservan los diez (Category10 de D3, los mismos de Qt).
+- Animación: en Qt no funciona en macOS; aquí sí. Anima hasta 20 000 viajes de la
+  selección. Los taxis solo se ven mientras viajan: Qt los deja quietos en su
+  origen antes de salir y en su destino al llegar. No hay control del tamaño.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: animación de viajes
+
+- Cada viaje recorre el camino más corto por las calles de Manhattan entre su
+  recogida y su destino, en el tiempo que duró. Las rutas son estimadas.
+- Las rutas y sus tiempos coinciden con los de la animación de Qt (866 rutas y
+  35 261 tramos comparados con el dataset grande, `web_route_parity`).
+- Con el dataset grande: las rutas de los 18 837 viajes de un día en 0,19 s
+  (15 562 tienen ruta), y la animación a 60 cuadros por segundo.
 
 ### 2026-12-24: regiones más visibles
 

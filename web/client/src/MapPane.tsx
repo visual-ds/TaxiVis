@@ -1,7 +1,8 @@
 import type { Map as MapLibre } from 'maplibre-gl';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { fetchHeatMap, fetchNeighborhoodCounts, fetchTrips, type HeatMap, type TimeRange, type Trips } from './api';
-import { MapView, ZOOM_OFFSET, type Camera } from './MapView';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { fetchHeatMap, fetchNeighborhoodCounts, fetchRoutes, fetchTrips, type HeatMap, type Routes, type TimeRange, type Trips } from './api';
+import { MapView, ZOOM_OFFSET, type Camera, type MapHandle } from './MapView';
+import { Playback } from './Playback';
 import { NeighborhoodLayer } from './Neighborhoods';
 import { Plots, type PlotState } from './Plots';
 import { RegionEditor } from './RegionEditor';
@@ -15,6 +16,7 @@ export interface Summary {
   drawn: number | null;
   busy: boolean;
   most: number | null; // trips of the busiest neighborhood
+  routed: number | null; // trips in the animation
 }
 
 interface Props {
@@ -34,13 +36,16 @@ interface Props {
 
 /** A view: its map with the layers it asks the server for, and its plots. */
 export function MapPane({ view, number, active, alone, outlines, alert, onChange, onQuery, onSummary, onMap, onActivate, onClose }: Props) {
-  const { id, ranges, graph, filters, type, showAll, showTrips, showHeat, showHoods } = view;
+  const { id, ranges, graph, filters, type, showAll, showTrips, showHeat, showHoods, showRoutes } = view;
   const [zoom, setZoom] = useState(view.camera ? Math.floor(view.camera.zoom + ZOOM_OFFSET + 1e-6) : 12);
   const [trips, setTrips] = useState<Trips | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [heat, setHeat] = useState<HeatMap | null>(null);
   const [hoodCounts, setHoodCounts] = useState<number[] | null>(null);
+  const [routes, setRoutes] = useState<Routes | null>(null);
+  const [trail, setTrail] = useState(120);
+  const handle = useRef<MapHandle>(null);
   const [start] = useState(() => ({ camera: view.camera, plots: view.plots })); // as the view was made
 
   const change = useCallback((patch: Partial<ViewState>) => onChange(id, patch), [onChange, id]);
@@ -94,10 +99,20 @@ export function MapPane({ view, number, active, alone, outlines, alert, onChange
     return () => controller.abort();
   }, [ranges, what, type, showHoods]);
 
+  useEffect(() => {
+    if (!showRoutes) return setRoutes(null);
+    const controller = new AbortController();
+    const [where, limits] = JSON.parse(what);
+    fetchRoutes(ranges, where, limits, controller.signal).then(setRoutes, () => {
+      if (!controller.signal.aborted) setRoutes(null);
+    });
+    return () => controller.abort();
+  }, [ranges, what, showRoutes]);
+
   const most = showHoods && hoodCounts ? Math.max(...hoodCounts) : null;
   useEffect(
-    () => onSummary(id, { total: trips?.total ?? null, drawn: trips?.drawn ?? null, busy, most }),
-    [onSummary, id, trips, busy, most],
+    () => onSummary(id, { total: trips?.total ?? null, drawn: trips?.drawn ?? null, busy, most, routed: routes?.count ?? null }),
+    [onSummary, id, trips, busy, most, routes],
   );
 
   const shown = error ?? (active ? alert : null);
@@ -112,6 +127,7 @@ export function MapPane({ view, number, active, alone, outlines, alert, onChange
       )}
       <div className="stage" aria-busy={busy}>
         <MapView
+          ref={handle} routes={routes} trail={trail}
           trips={showTrips ? trips : null} heat={showHeat ? heat?.canvas ?? null : null}
           zoom={zoom} onZoom={setZoom} onMap={register} view={start.camera} onView={moved}
         >
@@ -125,6 +141,9 @@ export function MapPane({ view, number, active, alone, outlines, alert, onChange
             </>
           )}
         </MapView>
+        {routes && routes.count > 0 && (
+          <Playback routes={routes} start={ranges.map((r) => r.start).sort()[0]} map={handle} trail={trail} onTrail={setTrail} />
+        )}
         {shown && <div className="notice error" role="alert">{shown}</div>}
         {!shown && !busy && trips?.total === 0 && (
           <div className="notice">{graph.regions.length || filters.length ? 'No trips match this selection' : 'No trips in this time range'}</div>

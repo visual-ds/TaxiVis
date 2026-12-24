@@ -25,6 +25,9 @@ public:
 
   void cancelComputation() { pathJob.cancel(); pathDataReady=false; }
   bool computationBusy() const { return pathJob.isBusy(); }
+  // Four numbers for each street of each trip: when it is entered and left,
+  // and when the trip starts and ends, in seconds since the selection starts.
+  const std::vector<float> &segmentTimes() const { return pathWeights; }
   void initGL();
   void setEnabled(bool r);
   bool isSupported() const;

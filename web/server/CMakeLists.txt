@@ -1,10 +1,10 @@
-find_package(Boost REQUIRED COMPONENTS iostreams json)
+find_package(Boost REQUIRED COMPONENTS iostreams json filesystem)
 find_package(Threads REQUIRED)
 
 add_executable(taxivis_server main.cpp)
 target_compile_features(taxivis_server PRIVATE cxx_std_17)
 target_include_directories(taxivis_server PRIVATE ../../src/TaxiVis ${Boost_INCLUDE_DIRS})
-target_link_libraries(taxivis_server PRIVATE Boost::iostreams Boost::json Threads::Threads)
+target_link_libraries(taxivis_server PRIVATE Boost::iostreams Boost::json Boost::filesystem Threads::Threads)
 
 if(BUILD_TESTING)
     set(SAMPLE ${CMAKE_CURRENT_SOURCE_DIR}/../../data/sample_merged_1.kdtrip)
@@ -12,9 +12,9 @@ if(BUILD_TESTING)
     add_test(NAME web_server_regression
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tests/server_regression.py
             $<TARGET_FILE:taxivis_server> ${SAMPLE})
-    # The desktop application is the reference for queries, plots and heat maps.
+    # The desktop application is the reference for queries, plots, map layers and routes.
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    foreach(check query plot heat)
+    foreach(check query plot heat route)
         add_executable(web_${check}_parity ../tests/${check}_parity.cpp)
         target_include_directories(web_${check}_parity PRIVATE ../../src/TaxiVis ${Boost_INCLUDE_DIRS})
         target_link_libraries(web_${check}_parity PRIVATE taxivis_widgets Qt6::Test)
@@ -22,6 +22,6 @@ if(BUILD_TESTING)
     endforeach()
     target_compile_definitions(web_heat_parity PRIVATE
         TAXIVIS_NEIGHBORHOODS="${CMAKE_CURRENT_SOURCE_DIR}/../../data/neighborhoods.txt")
-    set_tests_properties(web_server_regression web_query_parity web_plot_parity web_heat_parity PROPERTIES TIMEOUT 60 ENVIRONMENT
+    set_tests_properties(web_server_regression web_query_parity web_plot_parity web_heat_parity web_route_parity PROPERTIES TIMEOUT 60 ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen;TAXIVIS_DATA=${SAMPLE};TZ=America/Lima")
 endif()

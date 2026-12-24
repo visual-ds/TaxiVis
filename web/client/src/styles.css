@@ -131,6 +131,14 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .heat-legend { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 12px; white-space: nowrap; font-size: 12px; color: var(--muted); }
 .heat-legend i { display: inline-block; width: 56px; height: 8px; margin: 0 4px; border-radius: 2px; vertical-align: middle; background: linear-gradient(90deg, #ffdf6d, #ffb500, #fa9b00, #e08500, #c57000, #ae5d00, #9d4f00); }
 
+/* ---- Animation: its controls sit on the map it plays on */
+.playback { position: absolute; z-index: 4; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: calc(100% - 24px); padding: 6px 10px; border-radius: 9px; background: rgb(255 255 255 / 95%); box-shadow: 0 1px 6px rgb(0 0 0 / 25%); font-size: 12px; color: var(--muted); }
+.playback button { flex: none; width: 30px; height: 28px; padding: 0; border-color: var(--ink); background: var(--ink); color: #fff; font-size: 11px; }
+.playback input { flex: 1; min-width: 80px; width: 260px; height: auto; padding: 0; border: 0; accent-color: var(--ink); }
+.playback output { flex: none; min-width: 148px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.playback label { flex: none; display: flex; align-items: center; gap: 5px; }
+.playback select { height: 26px; padding: 0 4px; }
+
 /* ---- Plots */
 .plots { flex: none; border-top: 1px solid var(--line); }
 .plots nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 16px; }

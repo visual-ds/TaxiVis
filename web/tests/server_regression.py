@@ -30,7 +30,8 @@ def trips(**request):
 
 import os
 hoods = os.path.join(os.path.dirname(sample), 'neighborhoods.txt')
-process = subprocess.Popen([server, sample, '--port', '0', '--neighborhoods', hoods], stdout=subprocess.PIPE, text=True)
+streets = os.path.join(os.path.dirname(sample), 'manhattan_with_weights.txt')
+process = subprocess.Popen([server, sample, '--port', '0', '--neighborhoods', hoods, '--streets', streets], stdout=subprocess.PIPE, text=True)
 try:
     assert process.stdout.readline() == '10000 trips\n'
     url = process.stdout.readline().split()[1]
@@ -38,7 +39,7 @@ try:
 
     meta = json.loads(get('/api/meta')[1])
     assert meta == {'trips': 10000, 'initialDay': '2013-01-13', 'firstDay': '2013-01-13',
-                    'lastDay': '2013-01-13', 'years': [2013], 'neighborhoods': True}, meta
+                    'lastDay': '2013-01-13', 'years': [2013], 'neighborhoods': True, 'streets': True}, meta
 
     day = {'start': '2013-01-13T00:00', 'end': '2013-01-14T00:00'}
     total, pickups, dropoffs = trips(**day)
@@ -140,6 +141,24 @@ try:
     assert all(within <= picked for within, picked in zip(by_end['either'], by_end['pickup']))
     assert sum(json.loads(get('/api/neighborhoods', {**day, 'ends': 'pickup', 'filters': [cheap, short]})[1])['counts']) <= counts[2]
     assert get('/api/neighborhoods', day)[0] == 400
+    # Routes along the streets: each trip within its own times.
+    morning = {'start': '2013-01-13T08:00', 'end': '2013-01-13T09:00'}
+    status, body = get('/api/routes', morning)
+    selected, looked, routed, points = struct.unpack_from('<4I', body)
+    assert status == 200 and selected == looked == 263 and 150 < routed <= 263 and len(body) == 16 + routed * 4 + points * 12
+    sizes = struct.unpack_from(f'<{routed}I', body, 16)
+    positions = struct.unpack_from(f'<{points * 2}f', body, 16 + routed * 4)
+    times = struct.unpack_from(f'<{points}f', body, 16 + routed * 4 + points * 8)
+    assert sum(sizes) == points and min(sizes) >= 2
+    assert all(-74.05 < lon < -73.9 for lon in positions[::2]) and all(40.69 < lat < 40.89 for lat in positions[1::2])
+    at = 0
+    for size in sizes:
+        route = times[at:at + size]
+        assert list(route) == sorted(route) and 0 <= route[0] < route[-1] <= 3600
+        at += size
+    assert struct.unpack_from('<4I', get('/api/routes', {**morning, 'limit': 20})[1])[:2] == (263, 20)
+    for bad in [{}, {**morning, 'limit': 0}, {**morning, 'limit': 50001}, {**morning, 'limit': 'x'}]:
+        assert get('/api/routes', bad)[0] == 400, bad
     assert get('/api/unknown')[0] == 404
     assert process.poll() is None
     print('Server API passed')

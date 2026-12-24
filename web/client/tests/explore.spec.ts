@@ -136,3 +136,46 @@ test('colours the neighborhoods by their trips and names them', async ({ page })
   await page.getByLabel('Neighborhoods').uncheck();
   await expect.poll(purple).toBeLessThan(200);
 });
+
+test('animates the taxis along the streets', async ({ page }) => {
+  await page.getByLabel('Start').fill('2013-01-13T08:00');
+  await page.getByLabel('End', { exact: true }).fill('2013-01-13T09:00');
+  await page.getByRole('button', { name: 'Query' }).click();
+  await expect(page.getByTestId('status')).toHaveText('263 trips');
+  await page.getByRole('checkbox', { name: 'Trips' }).uncheck();
+  const map = page.getByTestId('map');
+  const empty = await map.screenshot();
+  await page.getByRole('checkbox', { name: 'Animation' }).check();
+  await expect(page.getByTestId('routed')).toHaveText(/^Animating \d{3} of 263 trips$/);
+
+  // It plays by itself; paused, the slider chooses the moment.
+  const controls = page.getByRole('group', { name: 'Animation' });
+  const clock = controls.getByRole('status');
+  await expect(clock).not.toHaveText('Sun, Jan 13, 8:00 AM');
+  await controls.getByRole('button', { name: 'Pause' }).click();
+  const slider = controls.getByLabel('Time of the animation');
+  await slider.fill('1800');
+  await expect(clock).toHaveText('Sun, Jan 13, 8:30 AM');
+  await page.waitForTimeout(300);
+  const half = await map.screenshot();
+  expect(half.equals(empty)).toBe(false); // taxis on their way
+  await slider.fill('2700');
+  await expect(clock).toHaveText('Sun, Jan 13, 8:45 AM');
+  await page.waitForTimeout(300);
+  expect((await map.screenshot()).equals(half)).toBe(false);
+  await page.waitForTimeout(300);
+  await expect(clock).toHaveText('Sun, Jan 13, 8:45 AM'); // and it stays there
+
+  // At the end it stops, and Play starts again.
+  await slider.fill(await slider.getAttribute('max') as string);
+  await controls.getByRole('button', { name: 'Play' }).click();
+  await expect(controls.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await expect(clock).toHaveText(/8:\d\d AM/);
+
+  // A link keeps the layer; without it, the controls go away.
+  await page.reload();
+  await expect(page.getByRole('checkbox', { name: 'Animation' })).toBeChecked();
+  await expect(page.getByRole('group', { name: 'Animation' })).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Animation' }).uncheck();
+  await expect(page.getByRole('group', { name: 'Animation' })).toHaveCount(0);
+});

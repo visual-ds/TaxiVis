@@ -198,3 +198,10 @@ export function elapsedTicks(from: number, to: number, count: number, ranges: Ti
   }
   return ticks;
 }
+
+/** The clock a number of seconds after a time, to the minute. */
+export function clockAt(start: string, seconds: number): string {
+  return new Date(toMs(start) + seconds * 1000).toLocaleString('en-US', {
+    timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  });
+}

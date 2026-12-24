@@ -38,6 +38,16 @@ attribute, on the map and in every plot. The Filters panel shows the limits, whi
 can be typed, and adds filters by fare, tip, distance and duration. All the
 filters have to hold. An empty limit leaves that side open.
 
+## Animation
+
+The Animation switch under Layers plays the selected trips as taxis moving along
+Manhattan's streets, from blue at the pickup to red at the dropoff. The routes are
+estimates: the shortest way between both ends, in the time the trip took. Trips
+with an end off the street map are left out, and at most 20,000 are animated. The
+controls on the map play and pause, choose the moment, the speed and how long a
+trail each taxi leaves. It needs `--streets data/manhattan_with_weights.txt`, which
+`web/run.sh` passes.
+
 ## Several maps
 
 Add map opens another map beside the current one, as a copy of it, up to three.
@@ -98,6 +108,10 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
 - `GET /api/neighborhoods` answers their outlines as GeoJSON, and `POST` with
   `{ranges, constraints?, filters?, ends}` the trips of each as `counts`, in the
   same order.
+- `POST /api/routes` with `{ranges, constraints?, filters?, limit?}` answers the
+  routes of the animation: uint32 trips selected, trips looked at, routes and
+  points; the points of each route as uint32; every point as float32 longitude,
+  latitude; and every time as float32 seconds since the first range starts.
 - `POST /api/heatmap` with `{ranges, constraints?, ends, step?}`, where `ends` is
   `"pickup"`, `"dropoff"` or `"either"`. The answer is uint32 trips, uint32 side,
   256 RGBA colours and side × side palette positions, for the area in

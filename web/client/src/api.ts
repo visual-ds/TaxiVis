@@ -7,6 +7,7 @@ export interface Meta {
   lastDay: string;
   years: number[];
   neighborhoods: boolean; // whether the server has their outlines
+  streets: boolean; // and the street map, for the animation
 }
 
 /** New York wall-clock times, "yyyy-mm-ddThh:mm". */
@@ -116,4 +117,43 @@ export async function fetchNeighborhoodCounts(
 ): Promise<number[]> {
   const body = JSON.stringify({ ranges, constraints, filters, ends });
   return (await (await checked(await fetch('/api/neighborhoods', { method: 'POST', body, signal }))).json()).counts;
+}
+
+/** The ways of the trips along the streets, for deck.gl's trips layer. */
+export interface Routes {
+  selected: number; // trips in the selection
+  count: number; // those with a route here
+  startIndices: Uint32Array; // the first point of each route, and the end of the last
+  positions: Float32Array; // longitude, latitude of every point
+  times: Float32Array; // seconds since the start of the first range
+  colors: Uint8Array; // of every point: from the pickup's blue to the dropoff's red
+  start: number; // first and last time
+  end: number;
+}
+
+const FROM = [26, 77, 128];
+const TO = [255, 51, 26];
+
+export async function fetchRoutes(ranges: TimeRange[], constraints: Constraint[], filters: Filter[], signal: AbortSignal): Promise<Routes> {
+  const body = JSON.stringify({ ranges, constraints, filters, limit: 20000 });
+  const buffer = await (await checked(await fetch('/api/routes', { method: 'POST', body, signal }))).arrayBuffer();
+  const [selected, , count, points] = new Uint32Array(buffer, 0, 4);
+  const sizes = new Uint32Array(buffer, 16, count);
+  const times = new Float32Array(buffer, 16 + count * 4 + points * 8, points);
+  const startIndices = new Uint32Array(count + 1);
+  const colors = new Uint8Array(points * 4);
+  let [start, end] = [Infinity, -Infinity];
+  sizes.forEach((size, route) => {
+    const first = startIndices[route];
+    const last = (startIndices[route + 1] = first + size) - 1;
+    start = Math.min(start, times[first]);
+    end = Math.max(end, times[last]);
+    for (let i = first; i <= last; ++i) {
+      const progress = (times[i] - times[first]) / (times[last] - times[first]);
+      for (let c = 0; c < 3; ++c) colors[i * 4 + c] = FROM[c] + (TO[c] - FROM[c]) * progress;
+      colors[i * 4 + 3] = 255;
+    }
+  });
+  if (!count) [start, end] = [0, 0];
+  return { selected, count, startIndices, positions: new Float32Array(buffer, 16 + count * 4, points * 2), times, colors, start, end };
 }

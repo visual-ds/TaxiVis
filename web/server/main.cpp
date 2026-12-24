@@ -1,6 +1,7 @@
 // TaxiVis web server: answers trip queries over HTTP and serves the web client.
 //
 //   taxivis_server DATA.kdtrip [--port 8080] [--host 127.0.0.1] [--client DIR] [--neighborhoods FILE]
+//                  [--streets FILE]
 //
 // For internal use: there is no authentication, so it only listens on this
 // computer unless --host says otherwise. The API is described in web/README.md.
@@ -8,6 +9,7 @@
 #include "Export.hpp"
 #include "HeatMap.hpp"
 #include "Neighborhoods.hpp"
+#include "Routes.hpp"
 #include <memory>
 #include "PopulatedDays.hpp"
 #include "third_party/httplib.h"
@@ -136,7 +138,7 @@ static std::string dayText(int day)
     return text;
 }
 
-static std::string metaResponse(const KdTrip &data, bool neighborhoods)
+static std::string metaResponse(const KdTrip &data, bool neighborhoods, bool streets)
 {
     const std::set<int> days = populatedDayNumbers(data.pickupsPerHour());
     const int initial = initialDay(days, 20130101);
@@ -149,7 +151,8 @@ static std::string metaResponse(const KdTrip &data, bool neighborhoods)
         {"firstDay", dayText(days.empty() ? initial : *days.begin())},
         {"lastDay", dayText(days.empty() ? initial : *days.rbegin())},
         {"years", json::value_from(years)},
-        {"neighborhoods", neighborhoods}});
+        {"neighborhoods", neighborhoods},
+        {"streets", streets}});
 }
 
 // Little-endian: uint32 total, uint32 drawn, then `drawn` pickup positions and
@@ -314,7 +317,7 @@ int main(int argc, char **argv)
     setenv("TZ", "America/New_York", 1); // before any thread starts
     tzset();
 
-    std::string file, host = "127.0.0.1", client, neighborhoodFile;
+    std::string file, host = "127.0.0.1", client, neighborhoodFile, streetFile;
     int port = 8080;
     for (int i = 1; i < argc; ++i) {
         const std::string option = argv[i];
@@ -322,11 +325,12 @@ int main(int argc, char **argv)
         else if (option == "--host" && i + 1 < argc) host = argv[++i];
         else if (option == "--client" && i + 1 < argc) client = argv[++i];
         else if (option == "--neighborhoods" && i + 1 < argc) neighborhoodFile = argv[++i];
+        else if (option == "--streets" && i + 1 < argc) streetFile = argv[++i];
         else if (file.empty() && option[0] != '-') file = option;
         else { file.clear(); break; }
     }
     if (file.empty()) {
-        std::cerr << "Usage: taxivis_server DATA.kdtrip [--port 8080] [--host 127.0.0.1] [--client DIR] [--neighborhoods FILE]\n";
+        std::cerr << "Usage: taxivis_server DATA.kdtrip [--port 8080] [--host 127.0.0.1] [--client DIR] [--neighborhoods FILE] [--streets FILE]\n";
         return 2;
     }
 
@@ -335,7 +339,9 @@ int main(int argc, char **argv)
         std::unique_ptr<const Neighborhoods> neighborhoods;
         if (!neighborhoodFile.empty()) neighborhoods.reset(new Neighborhoods(neighborhoodFile));
         const std::string outlines = neighborhoods ? neighborhoods->geoJson() : std::string();
-        const std::string meta = metaResponse(data, bool(neighborhoods));
+        std::unique_ptr<const CityMap> streets;
+        if (!streetFile.empty()) streets.reset(new CityMap(streetFile.c_str()));
+        const std::string meta = metaResponse(data, bool(neighborhoods), bool(streets));
         httplib::Server server;
         server.set_payload_max_length(1 << 20);
         if (!client.empty() && !server.set_mount_point("/", client)) throw std::runtime_error("no such directory: " + client);
@@ -377,6 +383,29 @@ int main(int argc, char **argv)
                 const Trips selected = selectedTrips(trips, parsePeriods(request), parseConstraints(request), parseFilters(request));
                 return json::serialize(json::object{{"counts", json::value_from(neighborhoods->counts(selected, ends != "dropoff", ends != "pickup"))}});
             }, "application/json");
+        }
+
+        if (streets) {
+            // Little-endian: uint32 trips selected, uint32 trips looked at, uint32 routes, uint32 points; then the
+            // points of each route as uint32, every point as float32 longitude, latitude, and every time as
+            // float32 seconds since the start of the first range.
+            post("/api/routes", [&](const KdTrip &trips, const json::object &request) {
+                const std::vector<Period> periods = parsePeriods(request);
+                uint32_t epoch = periods.front().start;
+                for (const Period &period : periods) epoch = std::min(epoch, period.start);
+                const json::value *value = request.if_contains("limit");
+                const int64_t limit = value ? value->to_number<int64_t>() : 5000;
+                if (limit < 1 || limit > 50000) throw BadRequest("limit must be between 1 and 50000");
+                const Trips selected = selectedTrips(trips, periods, parseConstraints(request), parseFilters(request));
+                const Trips some = thinned(selected, size_t(limit));
+                const Routes routes = routesOf(*streets, some, epoch);
+                const uint32_t header[4] = {uint32_t(selected.size()), uint32_t(some.size()), uint32_t(routes.size()), uint32_t(routes.times.size())};
+                std::string body(reinterpret_cast<const char*>(header), sizeof(header));
+                body.append(reinterpret_cast<const char*>(routes.counts.data()), routes.counts.size() * 4);
+                body.append(reinterpret_cast<const char*>(routes.positions.data()), routes.positions.size() * 4);
+                body.append(reinterpret_cast<const char*>(routes.times.data()), routes.times.size() * 4);
+                return body;
+            }, "application/octet-stream");
         }
 
         // Port 0 picks a free one.

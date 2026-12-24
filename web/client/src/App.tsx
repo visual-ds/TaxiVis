@@ -204,6 +204,21 @@ export function App() {
               </span>
             </span>
           </div>
+          <div className="layer" data-on={view.showRoutes}>
+            <label className="switch" title={meta.streets ? undefined : 'The server was started without the street map'}>
+              <input type="checkbox" checked={view.showRoutes} disabled={!meta.streets} onChange={(e) => set({ showRoutes: e.target.checked })} />
+              Animation
+            </label>
+            <span className="heat-legend">
+              <span>Taxis along Manhattan's streets</span>
+              <span>pickup<i style={{ background: 'linear-gradient(90deg, var(--pickup), var(--dropoff))' }} />dropoff</span>
+            </span>
+            <div className="status">
+              {view.showRoutes && summary?.routed != null && summary.total != null && (
+                <span data-testid="routed">Animating {count.format(summary.routed)} of {count.format(summary.total)} trips</span>
+              )}
+            </div>
+          </div>
         </section>
       </aside>
       <div className="panes">

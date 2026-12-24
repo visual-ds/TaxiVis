@@ -1,10 +1,11 @@
+import { TripsLayer } from '@deck.gl/geo-layers';
 import { ScatterplotLayer } from '@deck.gl/layers';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import { AttributionControl, Map as MapLibre, NavigationControl, setWorkerUrl, type StyleSpecification } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Trips } from './api';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
+import type { Routes, Trips } from './api';
 import { showHeatMap } from './heat';
 
 setWorkerUrl(workerUrl);
@@ -50,8 +51,16 @@ export interface Camera {
   zoom: number;
 }
 
+/** What the animation asks of the map: the moment to draw. */
+export interface MapHandle {
+  setTime: (seconds: number) => void;
+}
+
 interface Props {
+  ref?: Ref<MapHandle>;
   trips: Trips | null;
+  routes: Routes | null; // of the animation, above the trips
+  trail: number; // seconds of the way behind each taxi
   heat: HTMLCanvasElement | null; // below the trips
   zoom: number;
   onZoom: (zoom: number) => void; // whole OpenStreetMap level
@@ -61,7 +70,7 @@ interface Props {
   children?: (map: MapLibre) => ReactNode; // drawn once the map exists
 }
 
-export function MapView({ trips, heat, zoom, onZoom, onMap, view, onView, children }: Props) {
+export function MapView({ ref, trips, routes, trail, heat, zoom, onZoom, onMap, view, onView, children }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const overlay = useRef<MapboxOverlay>(null);
   const [ready, setReady] = useState<MapLibre | null>(null);
@@ -102,13 +111,44 @@ export function MapView({ trips, heat, zoom, onZoom, onMap, view, onView, childr
 
   useEffect(() => (ready ? showHeatMap(ready, heat) : undefined), [ready, heat]);
 
-  useEffect(() => {
+  // The animation redraws many times a second, so its clock is not React state.
+  const shown = useRef({ trips, routes, trail, zoom, time: 0 });
+  Object.assign(shown.current, { trips, routes, trail, zoom });
+  const draw = useCallback(() => {
+    const now = shown.current;
     overlay.current?.setProps({
-      layers: trips
-        ? [pointLayer('pickups', trips.pickups, PICKUP, zoom), pointLayer('dropoffs', trips.dropoffs, DROPOFF, zoom)]
-        : [],
+      layers: [
+        ...(now.trips ? [pointLayer('pickups', now.trips.pickups, PICKUP, now.zoom), pointLayer('dropoffs', now.trips.dropoffs, DROPOFF, now.zoom)] : []),
+        ...(now.routes ? [new TripsLayer({
+          id: 'routes',
+          data: {
+            length: now.routes.count,
+            startIndices: now.routes.startIndices,
+            attributes: {
+              getPath: { value: now.routes.positions, size: 2 },
+              getTimestamps: { value: now.routes.times, size: 1 },
+              getColor: { value: now.routes.colors, size: 4 },
+            },
+          },
+          _pathType: 'open',
+          currentTime: now.time,
+          trailLength: now.trail,
+          fadeTrail: true,
+          widthUnits: 'pixels',
+          getWidth: 4,
+          capRounded: true,
+          jointRounded: true,
+        })] : []),
+      ],
     });
-  }, [trips, zoom]);
+  }, []);
+  useEffect(draw, [draw, ready, trips, routes, trail, zoom]);
+  useImperativeHandle(ref, () => ({
+    setTime(seconds) {
+      shown.current.time = seconds;
+      draw();
+    },
+  }), [draw]);
 
   return (
     <>

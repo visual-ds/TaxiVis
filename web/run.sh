@@ -11,4 +11,4 @@ case "${1:-}" in ''|-*) ;; *) data=$1; shift ;; esac
 cmake --build "$root/build" --target taxivis_server -j4
 (cd "$root/web/client" && { [ -d node_modules ] || npm ci; } && npm run build)
 exec "$root/build/web/server/taxivis_server" "$data" --client "$root/web/client/dist" \
-    --neighborhoods "$root/data/neighborhoods.txt" "$@"
+    --neighborhoods "$root/data/neighborhoods.txt" --streets "$root/data/manhattan_with_weights.txt" "$@"
