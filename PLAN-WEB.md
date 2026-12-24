@@ -11,11 +11,13 @@ a 8 hechos (el 7 sin eventos). **Sigue:** paso 9, el historial del análisis.
 
 ## Decisiones
 
-- Interfaz: la barra lateral tiene la consulta (tiempo, regiones, filtros) y los
-  interruptores de las capas; siempre está y cabe entera, sin scroll. Cada mapa
-  lleva su leyenda, que sigue a los datos. Gráficas debajo. Los controles son
-  neutros; el color es solo para los datos. Nada aparece ni se mueve en la barra
-  al activar una opción.
+- Interfaz en tres partes, por función. Izquierda, la consulta (tiempo, regiones,
+  filtros) y los interruptores de las capas: siempre está y cabe entera, sin
+  scroll. Centro, los mapas, cada uno con su leyenda de colores y su serie
+  temporal debajo. Derecha, los hallazgos del mapa activo: el resumen (viajes,
+  comparación con lo usual, robustez) y pestañas para Unusual, Similar days, Flows,
+  histograma y scatter; se puede ocultar. Los controles son neutros; el color es
+  solo para los datos. Nada aparece ni se mueve en la barra al activar una opción.
 - Mismo repositorio, rama `webapp`. Nada va a VIDA-NYU.
 - Servidor en C++ sin Qt, que reutiliza `KdTrip.hpp`; cliente en TypeScript con
   React, MapLibre y deck.gl. El servidor filtra y agrega; el cliente dibuja.
@@ -202,6 +204,26 @@ Cuentas de usuario, subida de datos y publicación en Internet.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: la interfaz, repensada en tres partes
+
+- Por qué: con los pasos 1 a 8 la interfaz había crecido por agregación. La leyenda
+  tapaba un cuarto del mapa (conteo, comparación, robustez y escalas juntas), el
+  panel inferior mezclaba seis pestañas de dos tipos y mostraba cinco filas de la
+  lista, y la comparación con lo usual estaba repartida en cuatro sitios.
+- Ahora cada parte tiene una función. Izquierda: la consulta. Centro: los mapas,
+  con la serie temporal siempre visible debajo de cada uno. Derecha: los
+  hallazgos del mapa activo, con toda la altura para sus filas.
+- El resumen reúne lo que antes estaba disperso: los viajes, "Versus", la frase
+  contra lo usual y "Does it hold nearby?". La leyenda del mapa queda solo con las
+  escalas de color y sus opciones.
+- La selección de tiempo regular gana una fila "Length" (1 hora, 1 día, 1 semana,
+  1 mes) en el lugar que dejó "Versus".
+- "Findings", en la barra superior, oculta la parte derecha y da su sitio al
+  mapa; cada mapa dice entonces sus viajes en su título. Con varios mapas, cada
+  título lleva siempre su conteo.
+- Medido a 1440 × 810: el mapa pasa de 470 a 566 px de alto y la lista de lugares
+  inusuales de 5 a 9 filas visibles.
 
 ### 2026-12-24: TaxiVis++, paso 8: de dónde a dónde
 

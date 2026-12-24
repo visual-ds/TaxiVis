@@ -56,16 +56,17 @@ export interface PlotState {
   axes: { x: string; y: string };
   allTips?: boolean; // tips over every trip, though cash trips do not record them
 }
-const TABS: { tab: Tab; label: string }[] = [
+const TABS: { tab: Tab; label: string; title?: string }[] = [
   { tab: 'series', label: 'Time Series' },
-  { tab: 'histogram', label: 'Histogram' },
-  { tab: 'scatter', label: 'Scatter Plot' },
-];
-const LISTS: { tab: Tab; label: string; title: string }[] = [
   { tab: 'unusual', label: 'Unusual', title: 'The neighborhoods and hours far from what is usual: where to look' },
   { tab: 'similar', label: 'Similar days', title: 'The days of the data most like this one' },
   { tab: 'flows', label: 'Flows', title: 'The trips from each neighborhood to each other' },
+  { tab: 'histogram', label: 'Histogram', title: 'How the trips of the selection spread over an attribute' },
+  { tab: 'scatter', label: 'Scatter Plot', title: 'One attribute of the trips of the selection against another' },
 ];
+const PLOTS: Tab[] = ['series', 'histogram', 'scatter'];
+/** What is listed instead of plotted, when the server has the neighborhoods. */
+export const LISTED: Tab[] = ['unusual', 'similar', 'flows'];
 const NOTES: Record<string, string> = {
   unusual: 'A row queries that neighborhood in those hours', similar: 'A row queries that day', flows: 'A cell queries the trips from the one to the other',
 };
@@ -108,19 +109,28 @@ interface Props {
   onState?: (state: PlotState) => void;
   yRange?: [number, number]; // a vertical scale shared with other plots
   onExtent?: (extent: [number, number] | null) => void; // the vertical scale of its own data
-  unusual?: Listing; // with it, a tab lists the neighborhoods and hours that stand out
+  unusual?: Listing; // what the lists need of their view
+  kinds?: Tab[]; // what it offers, in this order: the three plots unless told; a single one has no tabs
+  /** A strip under a map, which can be hidden; or a column, as tall as the room it is given. */
+  variant?: 'strip' | 'column';
+  label?: string; // its name, for those who do not see it
 }
 
-const AT_FIRST: PlotState = {
+export const AT_FIRST: PlotState = {
   open: true, tab: 'series', series: { attribute: 'trips', bins: 24 }, bars: { attribute: 'fare', bins: 50 }, axes: { x: 'distance', y: 'fare' },
 };
 
-export function Plots({ ranges, graph, filters, compare = false, reference, emphasis, onRange, onFilter, initial, state, onState, yRange, onExtent, unusual }: Props) {
+export function Plots({
+  ranges, graph, filters, compare = false, reference, emphasis, onRange, onFilter, initial, state, onState, yRange, onExtent, unusual,
+  kinds = PLOTS, variant = 'strip', label = 'Plots',
+}: Props) {
   const [mine, setMine] = useState(initial ?? AT_FIRST);
   const current = state ?? mine;
-  const { open, series, bars, axes } = current;
-  const listed = unusual && (current.tab === 'unusual' || current.tab === 'similar' || current.tab === 'flows') ? current.tab : null; // a list instead of a plot
-  const tab = current.tab === 'unusual' || current.tab === 'similar' || current.tab === 'flows' ? 'series' : current.tab; // the plot, when there is one
+  const { series, bars, axes } = current;
+  const open = variant === 'column' || current.open; // a column is always there
+  const chosen = kinds.includes(current.tab) ? current.tab : kinds[0];
+  const listed = unusual && LISTED.includes(chosen) ? chosen : null; // a list instead of a plot
+  const tab = (LISTED.includes(chosen) ? 'series' : chosen) as PlotData['plot']; // the plot, when there is one
   const [listing, setListing] = useState(false); // the list is on its way
   const update = (patch: Partial<PlotState>) => {
     const next = { ...current, ...patch };
@@ -166,20 +176,22 @@ export function Plots({ ranges, graph, filters, compare = false, reference, emph
   const change = tab === 'series' ? setSeries : setBars;
 
   return (
-    <section className="plots" aria-label="Plots" aria-busy={open && (listed ? listing : !error && result?.query !== query)}>
+    <section className="plots" data-variant={variant} aria-label={label} aria-busy={open && (listed ? listing : !error && result?.query !== query)}>
       <nav>
-        <div className="seg" role="tablist">
-          {[...TABS.map((t) => ({ ...t, title: undefined as string | undefined })), ...(unusual ? LISTS : [])].map((t) => (
-            <button
-              key={t.tab} type="button" role="tab" aria-selected={open && (listed ? t.tab === listed : tab === t.tab)} title={t.title}
-              onClick={() => update({ tab: t.tab, open: true })}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        {kinds.length > 1 && (
+          <div className="seg" role="tablist">
+            {TABS.filter((t) => kinds.includes(t.tab)).map((t) => (
+              <button
+                key={t.tab} type="button" role="tab" aria-selected={open && t.tab === chosen} title={t.title}
+                onClick={() => update({ tab: t.tab, open: true })}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
         {open && listed && (
-          <span className="note">
+          <span className="note" data-about="list">
             {listed === 'flows' && unusual?.own.regions.length ? 'Of the trips of the regions drawn: clear them to query a flow' : NOTES[listed]}
           </span>
         )}
@@ -227,9 +239,11 @@ export function Plots({ ranges, graph, filters, compare = false, reference, emph
         )}
         {open && !listed && shown && <span className="note">{tab === 'series' && onRange ? 'Drag across the plot to query that time'
           : tab === 'histogram' && onFilter ? 'Drag across the plot to filter the trips; with Shift, to add a range' : ''}</span>}
-        {!compare && <button type="button" className="toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? 'Hide plots' : 'Show plots'}
-        </button>}
+        {!compare && variant === 'strip' && (
+          <button type="button" className="toggle" aria-expanded={open} title={open ? 'Give its room to the map' : undefined} onClick={() => setOpen(!open)}>
+            {open ? 'Hide' : `Show the ${label.toLowerCase()}`}
+          </button>
+        )}
       </nav>
       {open && listed === 'flows' && unusual && (
         <FlowMatrix
@@ -242,10 +256,7 @@ export function Plots({ ranges, graph, filters, compare = false, reference, emph
       {open && listed === 'unusual' && unusual && (
         <UnusualList
           ranges={ranges} type={unusual.type} reference={unusual.reference} ready={unusual.ready} onPoint={unusual.onPoint} onBusy={setListing}
-          onOpen={(stretch, kind) => {
-            update({ tab: 'series' }); // to see it against what is usual
-            unusual.onOpen(stretch, kind);
-          }}
+          onOpen={unusual.onOpen}
         />
       )}
       {open && !listed && (
@@ -372,7 +383,7 @@ function extent(values: number[]): [number, number] {
 function Choice({ label, list, value, onChange }: { label: string; list: Attribute[]; value: string; onChange: (name: string) => void }) {
   return (
     <label>
-      {label}
+      <span>{label}</span>
       <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
         {list.map((a) => <option key={a.name} value={a.name}>{a.label}</option>)}
       </select>
@@ -390,8 +401,8 @@ function Bins({ value, onChange }: { value: number; onChange: (bins: number) => 
   };
   return (
     <label>
-      Num Bins
-      <input
+      <span>Num Bins</span>
+      <input aria-label="Num Bins"
         type="number" min={1} max={10_000} value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={apply}

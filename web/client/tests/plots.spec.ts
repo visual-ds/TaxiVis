@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 test.use({ timezoneId: 'America/Lima' });
 test.beforeEach(async ({ page }) => {
+  where = timeline;
   await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
   await page.goto('/');
   await ready(page);
@@ -15,7 +16,11 @@ const findCentre = async (page: Page) => {
   centre = [box.x + box.width / 2, box.y + box.height / 2];
 };
 
-const plots = (page: Page) => page.getByRole('region', { name: 'Plots' });
+// The time series is under the map; the histogram and the scatter plot, among what was found beside it.
+const timeline = (page: Page) => page.getByRole('region', { name: 'Time series' });
+const found = (page: Page) => page.getByRole('region', { name: 'Findings' });
+let where = timeline; // the one a test is looking at
+const plots = (page: Page) => where(page);
 const chart = (page: Page) => plots(page).getByRole('img');
 const ready = async (page: Page) => {
   await expect(plots(page)).toHaveAttribute('aria-busy', 'false');
@@ -33,7 +38,7 @@ test('plots trips by hour and picks a time range', async ({ page }) => {
   const tip = page.getByRole('tooltip');
   await expect(tip).toContainText('8:00 AM – Sun, Jan 13, 2013, 9:00 AM');
   await expect(tip).toContainText('293'); // pickups in that hour
-  await page.getByLabel('Attribute').selectOption('Fare per Mile');
+  await plots(page).getByLabel('Attribute').selectOption('Fare per Mile');
   await ready(page);
   await expect(chart(page)).toHaveAttribute('aria-label', 'US$ / mile');
   const fare = Number(await tip.locator('strong').innerText());
@@ -52,17 +57,18 @@ test('plots trips by hour and picks a time range', async ({ page }) => {
 test('changes the bins once they are typed', async ({ page }) => {
   const points = async () => (await plots(page).locator('.series path').getAttribute('d'))!.split('L').length;
   expect(await points()).toBe(24);
-  await page.getByLabel('Num Bins').fill('48');
+  await plots(page).getByLabel('Num Bins').fill('48');
   expect(await points()).toBe(24);
-  await page.getByLabel('Num Bins').press('Enter');
+  await plots(page).getByLabel('Num Bins').press('Enter');
   await expect.poll(points).toBe(48);
-  await page.getByLabel('Num Bins').fill('0');
-  await page.getByLabel('Num Bins').press('Enter');
+  await plots(page).getByLabel('Num Bins').fill('0');
+  await plots(page).getByLabel('Num Bins').press('Enter');
   await expect.poll(points).toBe(1);
 });
 
 test('draws and zooms the histogram', async ({ page }) => {
   await page.getByRole('tab', { name: 'Histogram' }).click();
+  where = found;
   await ready(page);
   await expect(chart(page).getByText('0', { exact: true }).first()).toBeVisible();
   await expect(chart(page).getByText('-0', { exact: true })).toHaveCount(0);
@@ -74,13 +80,14 @@ test('draws and zooms the histogram', async ({ page }) => {
   await expect.poll(outline).not.toBe(before);
   await page.mouse.dblclick(...(await inPlot(page, 0.5)));
   await expect.poll(outline).toBe(before);
-  await page.getByLabel('Attribute').selectOption('Duration');
+  await plots(page).getByLabel('Attribute').selectOption('Duration');
   await ready(page);
   await expect(chart(page)).toHaveAttribute('aria-label', 'Trips by Duration (minutes)');
 });
 
 test('draws the scatter plot', async ({ page }) => {
   await page.getByRole('tab', { name: 'Scatter Plot' }).click();
+  where = found;
   await ready(page);
   const ink = () => plots(page).locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
     const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
@@ -89,7 +96,7 @@ test('draws the scatter plot', async ({ page }) => {
     return count;
   });
   expect(await ink()).toBeGreaterThan(2000);
-  await page.getByLabel('Horizontal').selectOption('Hour of Day');
+  await plots(page).getByLabel('Horizontal').selectOption('Hour of Day');
   await ready(page);
   await expect(chart(page)).toHaveAttribute('aria-label', 'Fare (US$) by Hour of day');
 });
@@ -119,12 +126,12 @@ test('gives each group its own series', async ({ page }) => {
 test('hides the plots, and reports errors', async ({ page }) => {
   let queries = 0;
   await page.route('/api/aggregate', (route) => { ++queries; return route.fulfill({ status: 400, json: { error: 'broken' } }); });
-  await page.getByRole('button', { name: 'Hide plots' }).click();
+  await page.getByRole('button', { name: 'Hide', exact: true }).click();
   await expect(chart(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Step back' }).click();
   await expect(page.getByTestId('status')).not.toHaveText('9,795 trips');
   expect(queries).toBe(0);
-  await page.getByRole('button', { name: 'Show plots' }).click();
+  await page.getByRole('button', { name: 'Show the time series' }).click();
   await expect(plots(page).getByRole('alert')).toHaveText('broken');
 });
 
@@ -134,6 +141,7 @@ test('filters the trips by a range of the histogram', async ({ page }) => {
     return Number((await page.getByTestId('status').innerText()).replace(/\D/g, ''));
   };
   await page.getByRole('tab', { name: 'Histogram' }).click();
+  where = found;
   await ready(page);
   const bars = () => plots(page).locator('.series path').getAttribute('d');
   const all = await bars();
@@ -152,12 +160,12 @@ test('filters the trips by a range of the histogram', async ({ page }) => {
   // Its own histogram keeps every bar and marks the range; the others are filtered.
   await expect(plots(page).locator('.band')).toHaveCount(1);
   expect(await bars()).toBe(all);
-  await page.getByLabel('Attribute').selectOption('Distance');
+  await plots(page).getByLabel('Attribute').selectOption('Distance');
   await ready(page);
   await expect(plots(page).locator('.band')).toHaveCount(0);
 
   // With Shift, another range of the same attribute: trips in either.
-  await page.getByLabel('Attribute').selectOption('Fare Amount');
+  await plots(page).getByLabel('Attribute').selectOption('Fare Amount');
   await ready(page);
   await page.keyboard.down('Shift');
   await page.mouse.move(...(await inPlot(page, 0.5)));
@@ -190,7 +198,7 @@ test('filters the trips by a range of the histogram', async ({ page }) => {
 });
 
 test('plots every attribute at once', async ({ page }) => {
-  await page.getByRole('button', { name: 'All attributes' }).click();
+  await plots(page).getByRole('button', { name: 'All attributes' }).click();
   const all = page.getByRole('dialog', { name: 'All attributes' });
   await expect(all.getByRole('figure')).toHaveCount(14);
   await expect(all.getByRole('figure', { name: 'Average Speed' }).locator('.series')).toHaveCount(1);
@@ -206,11 +214,13 @@ test('plots every attribute at once', async ({ page }) => {
   await expect(page.getByLabel('Start')).toHaveValue(/2013-01-13T0(5:5|6:0)\d/);
 
   await page.getByRole('tab', { name: 'Histogram' }).click();
-  await page.getByRole('button', { name: 'All attributes' }).click();
+  where = found;
+  await plots(page).getByRole('button', { name: 'All attributes' }).click();
   await expect(all.getByRole('figure')).toHaveText([/^Fare Amount/, /^Tip/, /^Distance/, /^Duration/]);
   await expect(all.locator('.series')).toHaveCount(4);
   await page.keyboard.press('Escape');
   await expect(all).toHaveCount(0);
   await page.getByRole('tab', { name: 'Scatter Plot' }).click();
-  await expect(page.getByRole('button', { name: 'All attributes' })).toHaveCount(0);
+  where = found;
+  await expect(plots(page).getByRole('button', { name: 'All attributes' })).toHaveCount(0);
 });

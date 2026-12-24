@@ -31,6 +31,7 @@ export interface Link {
   linked: boolean; // position and zoom
   timeLinked?: boolean; // steps in time
   plotsLinked?: boolean; // what the plots show, and their vertical scale
+  findings?: boolean; // what was found, beside the maps; shown unless false
 }
 
 const VERSION = 2;
@@ -76,7 +77,7 @@ export function readLink(hash: string): Link | null {
     if (link.v === 1) return isView(link) ? { views: [link], active: 0, linked: true } : null; // from before there were several maps
     const valid = link.v === VERSION && link.views.length >= 1 && link.views.length <= 3 && link.views.every(isView)
       && Number.isInteger(link.active) && link.active >= 0 && link.active < link.views.length && typeof link.linked === 'boolean'
-      && [link.timeLinked, link.plotsLinked].every((flag) => flag === undefined || typeof flag === 'boolean');
+      && [link.timeLinked, link.plotsLinked, link.findings].every((flag) => flag === undefined || typeof flag === 'boolean');
     return valid ? link : null;
   } catch {
     return null; // not a link of ours

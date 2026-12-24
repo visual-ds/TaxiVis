@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('status')).toHaveText('9,795 trips');
 });
 
-const plots = (page: Page) => page.getByRole('region', { name: 'Plots' });
+const plots = (page: Page) => page.getByRole('region', { name: 'Findings' });
 const matrix = (page: Page) => page.getByRole('table', { name: 'Trips from each neighborhood to each other' });
 /** What a cell says of itself: "Midtown → Chelsea: 123 trips, 1.3% of the selection". */
 const trips = async (page: Page, row: number, column: number) => {

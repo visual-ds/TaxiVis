@@ -1,19 +1,21 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   fetchDestinations, fetchHeatMap, fetchNeighborhoodCounts, fetchPlot, fetchRoutes, fetchTrips, type HeatMap, type NeighborhoodCounts, type References,
-  type Routes, type TimeRange, type Trips, type UnusualStretch,
+  type Filter, type Routes, type TimeRange, type Trips, type UnusualStretch,
 } from './api';
-import { Dataset, type UsualValue } from './estimate';
+import { approx, Dataset, type UsualValue } from './estimate';
 import { Legend } from './Legend';
 import { MapView, ZOOM_OFFSET, type Camera, type MapHandle } from './MapView';
 import type { Exploration } from './TimeControls';
 import { Playback } from './Playback';
 import { NeighborhoodLayer, outlineOf, PlaceOutline } from './Neighborhoods';
-import { Plots, type PlotState } from './Plots';
+import { AT_FIRST, LISTED, Plots, type PlotState } from './Plots';
 import { RegionEditor } from './RegionEditor';
 import { TOOL_HINT } from './RegionTools';
 import { variants, type Checked } from './robust';
+import { Summary as SummaryCard } from './Summary';
 import { addLink, addRegion, constraints, remove, type LatLon } from './regions';
 import { describePeriods, referenceRanges, textAt, type Recurrence, type ReferenceKind } from './time';
 import type { ViewState } from './view';
@@ -28,9 +30,9 @@ interface Props {
   number: number; // from 1
   active: boolean;
   alone: boolean; // the only view
+  findings: HTMLElement | null; // where the active view says what it found, beside the maps; none when that is hidden
   outlines: GeoJSON.FeatureCollection | null; // of the neighborhoods
   alert: string | null; // an error from outside the view
-  plotsLinked: boolean; // its plots follow those of the other views
   yRange: [number, number] | undefined; // their common vertical scale
   onChange: (id: number, patch: Partial<ViewState>) => void;
   onPlots: (id: number, plots: PlotState) => void;
@@ -44,7 +46,7 @@ interface Props {
 }
 
 /** A view: its map with the layers it asks the server for, and its plots. */
-export function MapPane({ view, number, active, alone, outlines, alert, plotsLinked, yRange, onChange, onPlots, onExtent, onQuery, onSummary, onMap, onActivate, onClose, onExplore }: Props) {
+export function MapPane({ view, number, active, alone, findings, outlines, alert, yRange, onChange, onPlots, onExtent, onQuery, onSummary, onMap, onActivate, onClose, onExplore }: Props) {
   const { id, ranges, graph, filters, type, showAll, showTrips, showHeat, showHoods, showRoutes, straightRoutes, heatRelative, hoodFlows } = view;
   const [zoom, setZoom] = useState(view.camera ? Math.floor(view.camera.zoom + ZOOM_OFFSET + 1e-6) : 12);
   const [trips, setTrips] = useState<Trips | null>(null);
@@ -56,7 +58,8 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
   const [trail, setTrail] = useState(120);
   const handle = useRef<MapHandle>(null);
   const [versus, setVersus] = useState<{ usual: UsualValue | null; references: References } | null>(null);
-  const [start] = useState(() => ({ camera: view.camera, plots: view.plots })); // as the view was made
+  const [start] = useState(() => ({ camera: view.camera })); // as the view was made
+  const plots = view.plots ?? AT_FIRST; // the time series under the map and the findings beside it share it
 
   const change = useCallback((patch: Partial<ViewState>) => onChange(id, patch), [onChange, id]);
   const shown = useRef<MapLibre | null>(null);
@@ -94,7 +97,7 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
   }, [ranges, what, detail]);
 
   // The times this one is compared with, each as a selection of its own. A recurrent selection has none.
-  const { years } = useContext(Dataset);
+  const { years, sampleRate, neighborhoods: listable } = useContext(Dataset);
   const reference = useMemo(
     () => (view.reference === 'none' || view.recurrence || ranges.length !== 1 ? null : referenceRanges(ranges[0], view.reference, years).map((range) => [range])),
     [view.reference, view.recurrence, ranges, years],
@@ -235,6 +238,11 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
     [type, view.reference, outlines, own, openStretch, point, openFlow, onQuery, id, onExplore],
   );
 
+  const queryRange = useCallback((range: TimeRange) => onQuery(id, [range]), [onQuery, id]);
+  const filter = (next: Filter, add: boolean) => change({ filters: [...filters.filter((f) => add || f.attribute !== next.attribute), next] });
+  // Beside other maps, each says its trips in its title: the summary is of the active one only.
+  const counted = !trips ? '…' : sampleRate > 1 ? `${approx(trips.estimate, trips.margin)} trips` : `${trips.total.toLocaleString('en-US')} trips`;
+
   const wrong = error ?? (active ? alert : null);
   // One thing at a time over the map: what went wrong, what the selection lacks, or how the tool in hand draws.
   const notice = wrong ? null
@@ -244,11 +252,12 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
         : null;
   return (
     <section className="pane" aria-label={`Map ${number}`} data-active={active} onPointerDownCapture={() => onActivate(id)}>
-      {!alone && (
+      {(!alone || !findings) && (
         <header>
-          <b>{number}</b>
+          {!alone && <b>{number}</b>}
           <span>{describePeriods(ranges)}</span>
-          <button type="button" className="x" aria-label={`Close map ${number}`} title="Close this map" onClick={() => onClose(id)}>×</button>
+          <em data-testid="count">{counted}</em>
+          {!alone && <button type="button" className="x" aria-label={`Close map ${number}`} title="Close this map" onClick={() => onClose(id)}>×</button>}
         </header>
       )}
       <div className="stage" aria-busy={busy} data-playback={!!routes && routes.count > 0}>
@@ -272,10 +281,7 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
             </>
           )}
         </MapView>
-        <Legend
-          view={view} trips={trips} heat={heat} most={most} routes={routes} compared={versus} comparing={reference !== null}
-          nearby={nearby?.key === key ? nearby.results ?? 'asking' : null} onCheck={check} onChange={change}
-        />
+        <Legend view={view} heat={heat} most={most} routes={routes} comparing={reference !== null} onChange={change} />
         {routes && routes.count > 0 && (
           <Playback routes={routes} start={ranges.map((r) => r.start).sort()[0]} map={handle} trail={trail} onTrail={setTrail} />
         )}
@@ -284,10 +290,22 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
         {!wrong && !notice && active && view.tool !== 'select' && <div className="notice hint">{TOOL_HINT[view.tool]}</div>}
       </div>
       <Plots
-        ranges={ranges} graph={graph} filters={filters} reference={reference} onRange={(range) => onQuery(id, [range])} initial={start.plots} onState={plotted}
-        state={plotsLinked ? view.plots : undefined} yRange={yRange} onExtent={measured} unusual={listing}
-        onFilter={(filter, add) => change({ filters: [...filters.filter((f) => add || f.attribute !== filter.attribute), filter] })}
+        kinds={['series']} label="Time series" ranges={ranges} graph={graph} filters={filters} reference={reference} state={plots} onState={plotted}
+        yRange={yRange} onExtent={measured} onRange={queryRange} onFilter={filter}
       />
+      {active && findings && createPortal(
+        <>
+          <SummaryCard
+            view={view} number={alone ? null : number} trips={trips} compared={versus} comparing={reference !== null}
+            nearby={nearby?.key === key ? nearby.results ?? 'asking' : null} onCheck={check} onChange={change}
+          />
+          <Plots
+            kinds={[...(listable ? LISTED : []), 'histogram', 'scatter']} variant="column" label="Findings" ranges={ranges} graph={graph} filters={filters}
+            state={plots} onState={plotted} unusual={listing} onRange={queryRange} onFilter={filter}
+          />
+        </>,
+        findings,
+      )}
     </section>
   );
 }

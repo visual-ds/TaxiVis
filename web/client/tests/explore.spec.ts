@@ -99,7 +99,8 @@ test('compares the periods of a recurrent selection, up to ten', async ({ page }
   await expect(dialog.locator('.maplibregl-canvas')).toHaveCount(10);
   await expect(dialog.locator('.series')).toHaveCount(10);
   await dialog.getByRole('button', { name: 'Back to the map' }).click();
-  await expect(page.getByRole('region', { name: 'Plots' })).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Plots' })).toHaveCount(0); // those of the exploration went with it
+  await expect(page.getByRole('region', { name: 'Time series' })).toHaveCount(1);
 });
 
 test('colours the neighborhoods by their trips and names them', async ({ page }) => {

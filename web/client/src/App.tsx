@@ -30,6 +30,9 @@ export function App() {
   const [copied, setCopied] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exploration, setExploration] = useState<Exploration | null>(null);
+  // What was found goes beside the maps, and can be put away to give them the room.
+  const [showFindings, setShowFindings] = useState(true);
+  const [findings, setFindings] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     // What each day was like comes with the data set: a link may choose days by it.
@@ -46,6 +49,7 @@ export function App() {
         setLinked(saved?.linked ?? true);
         setTimeLinked(saved?.timeLinked ?? false);
         setPlotsLinked(saved?.plotsLinked ?? false);
+        setShowFindings(saved?.findings ?? true);
       },
       (reason: Error) => setError(`Cannot load the dataset: ${reason.message}`),
     );
@@ -82,8 +86,8 @@ export function App() {
     }
   }, []);
 
-  // The outlines of the neighborhoods, for their layer and for the list of what stands out.
-  const hoods = views?.some((view) => view.showHoods || (meta?.neighborhoods && (view.plots?.tab === 'unusual' || view.plots?.tab === 'flows'))) ?? false;
+  // The outlines of the neighborhoods, for their layer and for what is found by neighborhood.
+  const hoods = !!meta?.neighborhoods;
   useEffect(() => {
     if (!hoods || outlines) return;
     fetchNeighborhoods().then(setOutlines, (reason: Error) => setError(`Cannot load the neighborhoods: ${reason.message}`));
@@ -92,10 +96,13 @@ export function App() {
   // The address always leads back to what is on screen.
   useEffect(() => {
     if (!views) return;
-    const link = { views: views.map(saveView), active: Math.max(0, views.findIndex((view) => view.id === activeId)), linked, timeLinked, plotsLinked };
+    const link = {
+      views: views.map(saveView), active: Math.max(0, views.findIndex((view) => view.id === activeId)), linked, timeLinked, plotsLinked,
+      ...(!showFindings && { findings: false }),
+    };
     history.replaceState(null, '', `#${writeLink(link)}`);
     setCopied(false);
-  }, [views, activeId, linked, timeLinked, plotsLinked]);
+  }, [views, activeId, linked, timeLinked, plotsLinked, showFindings]);
 
   const dataset = useMemo(() => (meta ? { ...meta, ...calendar } : null), [meta, calendar]);
   if (!views || !meta || !dataset) return <div className="app">{error && <div className="notice error" role="alert">{error}</div>}</div>;
@@ -166,11 +173,11 @@ export function App() {
   const temperature = today?.high !== undefined && today.low !== undefined ? `From ${Math.round(today.low)} to ${Math.round(today.high)} °C in Central Park` : null;
   return (
     <Dataset.Provider value={dataset}>
-    <div className="app">
+    <div className="app" data-findings={showFindings}>
       <header className="top">
         <h1>TaxiVis</h1>
-        <p data-testid="period">
-          {describePeriods(ranges)}<small>New York time</small>
+        <p data-testid="period" title={`${describePeriods(ranges)}, New York time`}>
+          {views.length > 1 && <b className="badge">{number}</b>}{describePeriods(ranges)}<small>New York time</small>
           {like && <small data-testid="day" title={temperature ?? undefined}>{like}</small>}
         </p>
         <span className="dataset">{count.format(meta.trips)} trips · {meta.years.join(', ')}</span>
@@ -187,6 +194,12 @@ export function App() {
         )}
         <button type="button" disabled={views.length >= MOST_VIEWS} title="Open another map beside this one, to compare" onClick={add}>Add map</button>
         <button
+          type="button" aria-pressed={showFindings} title="What the selection amounts to and where to look, beside the maps"
+          onClick={() => setShowFindings(!showFindings)}
+        >
+          Findings
+        </button>
+        <button
           type="button" title="Copy a link that opens this view: time, regions, filters, maps and plots"
           onClick={() => navigator.clipboard.writeText(location.href).then(() => setCopied(true), () => setError('Cannot copy: copy the address instead'))}
         >
@@ -200,7 +213,6 @@ export function App() {
         {views.length > 1 && <p className="target">Controls of map <b>{number}</b><small>click a map to choose it</small></p>}
         <TimeControls
           key={view.id} ranges={ranges} recurrence={view.recurrence} years={meta.years} initialDay={meta.initialDay}
-          reference={view.reference} onReference={(reference) => set({ reference })}
           onChange={(next, from) => query(view.id, next, from)} onStep={step} onExplore={setExploration}
         />
         <RegionTools {...editing} onType={(next) => set({ type: next })} />
@@ -226,11 +238,13 @@ export function App() {
         {views.map((each, i) => (
           <MapPane
             key={each.id} view={each} number={i + 1} active={each.id === view.id} alone={views.length === 1} outlines={outlines} alert={error}
-            plotsLinked={plotsLinked && views.length > 1} yRange={yRange} onPlots={plot} onExtent={measure}
+            findings={showFindings ? findings : null}
+            yRange={yRange} onPlots={plot} onExtent={measure}
             onChange={change} onQuery={query} onSummary={summarize} onMap={register} onActivate={setActiveId} onClose={close} onExplore={setExploration}
           />
         ))}
       </div>
+      {showFindings && <aside className="findings" aria-label="Findings" ref={setFindings} />}
       {exploration && explored && (
         <Explore
           exploration={exploration} graph={graph} filters={filters} ends={type} view={{ center: explored.getCenter(), zoom: explored.getZoom() }}

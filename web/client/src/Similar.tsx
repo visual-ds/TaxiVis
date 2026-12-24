@@ -8,7 +8,7 @@ const MOST_DAYS = 7; // the server's limit
 const MOST_COMPARED = 9; // with the day itself, what the exploration shows at once
 const ENDS = { pickup: 'pickups', dropoff: 'dropoffs', either: 'pickups and dropoffs' };
 const count = new Intl.NumberFormat('en-US');
-const rounded = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 3 });
+const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 });
 const share = (part: number) => `${Math.round(100 * part)}%`;
 
 interface Props {
@@ -45,11 +45,11 @@ export function SimilarList({ ranges, type, onOpen, onExplore, onBusy }: Props) 
   const busy = !!query && !error && result?.query !== query;
   useEffect(() => onBusy(busy), [onBusy, busy]);
 
-  const say = (text: string) => <div className="unusual"><p className="message">{text}</p></div>;
+  const say = (text: string) => <div className="found"><p className="message">{text}</p></div>;
   if (!scope) return say('A recurrent selection has several times: query one of them to see the days like it.');
   if (scope.count > MOST_DAYS) return say('Query a week or less to see the days like it.');
-  if (error) return <div className="unusual"><p className="message error" role="alert">{error}</p></div>;
-  if (!result) return <div className="unusual" />;
+  if (error) return <div className="found"><p className="message error" role="alert">{error}</p></div>;
+  if (!result) return <div className="found" />;
   const { data } = result;
   const day = nameRange(scope.days);
   if (!data.trips) return say(`The data has no trips in ${day}.`);
@@ -58,55 +58,48 @@ export function SimilarList({ ranges, type, onOpen, onExplore, onBusy }: Props) 
   const span = (start: number) => ({ start: textAt(start), end: textAt(start + data.hours * 3600) });
   const top = Math.max(1, ...data.series, ...data.days.flatMap((each) => each.series));
   return (
-    <div className="unusual similar" data-stale={busy}>
-      <table>
-        <caption>
-          <b>Days like {day}</b> · by the {ENDS[type]} they have in common in each neighborhood and hour · every trip, whatever the regions and filters
-          <span>
-            <span data-testid="alike" className="count">The {data.days.length} most alike of {count.format(data.looked)}</span>
-            <button
-              type="button" title="Heat maps and plots of this day and the most alike, side by side"
-              onClick={() => onExplore([scope.days, ...data.days.slice(0, MOST_COMPARED).map((each) => span(each.start))])}
+    <div className="found" data-list="similar" data-stale={busy}>
+      <p className="scope">
+        <b>Days like {day}</b> · by the {ENDS[type]} they have in common in each neighborhood and hour, of every trip whatever the regions and filters. A row queries that day.
+        <span className="count">
+          <span data-testid="alike">The {data.days.length} most alike of {count.format(data.looked)}</span>
+          <button
+            type="button" title="Heat maps and plots of this day and the most alike, side by side"
+            onClick={() => onExplore([scope.days, ...data.days.slice(0, MOST_COMPARED).map((each) => span(each.start))])}
+          >
+            Explore them
+          </button>
+        </span>
+      </p>
+      <ol>
+        {data.days.map((each) => {
+          const more = each.trips / data.trips - 1;
+          return (
+            <li
+              key={each.start} onClick={() => onOpen(span(each.start))}
+              title={`${sampleRate > 1 ? '≈ ' : ''}${count.format(Math.round(each.trips))} trips, ${share(each.alike)} of them in common; two samples of ${day} itself would have ${share(data.ceiling)}, the mark on the bar`}
             >
-              Explore them
-            </button>
-          </span>
-        </caption>
-        <thead>
-          <tr>
-            <th>Day</th><th className="spark">The city hour by hour, over this day’s</th><th className="number">Trips</th>
-            <th className="number usually">Against this day</th>
-            <th className="number" title={`The share of trips the two days have in common. Two samples of this same day would have ${share(data.ceiling)}: the mark on each bar.`}>In common</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.days.map((each) => {
-            const more = each.trips / data.trips - 1;
-            return (
-              <tr key={each.start} onClick={() => onOpen(span(each.start))}>
-                <th scope="row">
-                  <button type="button" title="Query this day" onClick={(event) => { event.stopPropagation(); onOpen(span(each.start)); }}>{nameRange(span(each.start))}</button>
-                  {data.hours <= 24 && <small>{describeDay(days.get(textAt(each.start).slice(0, 10)))}</small>}
-                </th>
-                <td className="spark"><Spark own={data.series} other={each} top={top} /></td>
-                <td className="number">{sampleRate > 1 ? '≈ ' : ''}{rounded.format(each.trips)}</td>
-                <td className="number usually">{Math.abs(more) < 0.005 ? 'the same' : `${more < 0 ? '−' : '+'}${Math.round(100 * Math.abs(more))}%`}</td>
-                <td className="number away">
-                  <span className="bar"><i style={{ width: share(each.alike) }} /><u style={{ left: share(data.ceiling) }} /></span>
-                  {share(each.alike)}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+              <span className="what">
+                <button type="button" onClick={(event) => { event.stopPropagation(); onOpen(span(each.start)); }}>{nameRange(span(each.start))}</button>
+                <small>{(data.hours <= 24 && describeDay(days.get(textAt(each.start).slice(0, 10)))) || '\u00a0'}</small>
+              </span>
+              <Spark own={data.series} other={each} top={top} />
+              <span className="much">
+                <b>{share(each.alike)}</b>
+                <small>{compact.format(each.trips)} trips{Math.abs(more) < 0.005 ? '' : `, ${more < 0 ? '−' : '+'}${Math.round(100 * Math.abs(more))}%`}</small>
+                <span className="bar"><i style={{ width: share(each.alike) }} /><u style={{ left: share(data.ceiling) }} /></span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }
 
 /** A day hour by hour, as a line over the shape of the day it is compared with. */
 function Spark({ own, other, top }: { own: number[]; other: SimilarDay; top: number }) {
-  const [wide, tall] = [168, 24];
+  const [wide, tall] = [108, 26];
   const x = (hour: number) => ((hour + 0.5) / own.length) * wide;
   const y = (trips: number) => tall - 1 - (trips / top) * (tall - 2);
   const line = (series: number[]) => series.map((trips, hour) => `${x(hour)} ${y(trips)}`).join('L');

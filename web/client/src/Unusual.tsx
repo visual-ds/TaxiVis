@@ -9,6 +9,7 @@ const ENDS = { pickup: 'Pickups', dropoff: 'Dropoffs', either: 'Pickups and drop
 // The ends of the scale of the neighborhoods against usual: fewer trips, and more.
 const SIDE = { below: '#8c510a', above: '#01665e' };
 const rounded = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 3 });
+const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 });
 
 interface Props {
   ranges: TimeRange[];
@@ -54,12 +55,12 @@ export function UnusualList({ ranges, type, reference, ready, onOpen, onPoint, o
   useEffect(() => () => onPoint(null), [onPoint]); // nothing stays brought out when the list goes
 
   const against = REFERENCES.find((each) => each.kind === kind)!.label.toLowerCase();
-  const say = (text: string) => <div className="unusual"><p className="message">{text}</p></div>;
+  const say = (text: string) => <div className="found"><p className="message">{text}</p></div>;
   if (!scope) return say('A recurrent selection has several times: query one of them to see what stands out in it.');
   if (scope.count > MOST_DAYS) return say('Query a month or less to see what stands out in it.');
   if (!compared?.length) return say(`The data has no ${against} to compare ${nameRange(scope.days)} with.`);
-  if (error) return <div className="unusual"><p className="message error" role="alert">{error}</p></div>;
-  if (!result) return <div className="unusual" />;
+  if (error) return <div className="found"><p className="message error" role="alert">{error}</p></div>;
+  if (!result) return <div className="found" />;
   const { data } = result;
   const day = nameRange(scope.days);
   if (data.clock) return say(`The clock changes in ${day}: its hours are not those of other weeks. Query the days before or after it.`);
@@ -81,54 +82,51 @@ export function UnusualList({ ranges, type, reference, ready, onOpen, onPoint, o
     if (scope.count === 1) return `${clock(start)} – ${clock(end)}`;
     return start.slice(0, 10) === end.slice(0, 10) ? `${date(start)}, ${clock(start)} – ${clock(end)}` : `${date(start)}, ${clock(start)} – ${date(end)}, ${clock(end)}`;
   };
+  const full = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 3 });
   return (
-    <div className="unusual" data-stale={busy} onPointerLeave={() => onPoint(null)}>
-      <table>
-        <caption>
-          <b>{day}</b> · {ENDS[type].toLowerCase()} by neighborhood, against {against} · every trip, whatever the regions and filters
-          <span data-testid="stretches" className="count">
-            {data.found > data.stretches.length ? `The ${data.stretches.length} largest of ${data.found} differences` : `${data.found} ${data.found === 1 ? 'difference' : 'differences'}, the largest first`}
-          </span>
-        </caption>
-        <thead>
-          <tr><th>Neighborhood</th><th>When</th><th className="spark">Its hours, against the usual range</th><th className="number">Trips</th><th className="number usually">Usually</th><th className="number">Difference</th></tr>
-        </thead>
-        <tbody>
-          {data.stretches.map((stretch) => {
-            const away = stretch.trips - stretch.usual.median;
-            const side = away < 0 ? 'below' : 'above';
-            const sign = away < 0 ? '−' : '+';
-            return (
-              <tr key={`${stretch.place} ${stretch.ends} ${stretch.start}`} onClick={() => ready && onOpen(stretch, kind)} onPointerEnter={() => onPoint(stretch.place)}>
-                <th scope="row">
-                  <button
-                    type="button" disabled={!ready} onFocus={() => onPoint(stretch.place)}
-                    title="Query this neighborhood in these hours, as a region on the map"
-                    onClick={(event) => { event.stopPropagation(); onOpen(stretch, kind); }}
-                  >
-                    {type === 'either' && <i className={`dot ${stretch.ends}`} title={ENDS[stretch.ends]} />}{stretch.name}
-                  </button>
-                </th>
-                <td>{when(stretch)}</td>
-                <td className="spark"><Spark stretch={stretch} from={(stretch.start - data.start) / 3600} to={(stretch.end - data.start) / 3600} color={SIDE[side]} /></td>
-                <td className="number">{approx(stretch.trips, sampleRate > 1 ? stretch.margin : 0)}</td>
-                <td className="number usually">≈ {rounded.format(stretch.usual.median)}</td>
-                <td className="number away">
-                  <span className="bar"><i style={{ width: `${(100 * Math.abs(away)) / most}%`, background: SIDE[side] }} /></span>
-                  {stretch.usual.median >= 1 ? `${sign}${Math.round((100 * Math.abs(away)) / stretch.usual.median)}%` : `${sign}${rounded.format(Math.abs(away))}`}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="found" data-list="unusual" data-stale={busy} onPointerLeave={() => onPoint(null)}>
+      <p className="scope">
+        <b>{day}</b> · {ENDS[type].toLowerCase()} by neighborhood, against {against}, of every trip whatever the regions and filters. A row queries it.
+        <span data-testid="stretches" className="count">
+          {data.found > data.stretches.length ? `The ${data.stretches.length} largest of ${data.found} differences` : `${data.found} ${data.found === 1 ? 'difference' : 'differences'}, the largest first`}
+        </span>
+      </p>
+      <ol>
+        {data.stretches.map((stretch) => {
+          const away = stretch.trips - stretch.usual.median;
+          const side = away < 0 ? 'below' : 'above';
+          const sign = away < 0 ? '−' : '+';
+          return (
+            <li
+              key={`${stretch.place} ${stretch.ends} ${stretch.start}`} onClick={() => ready && onOpen(stretch, kind)} onPointerEnter={() => onPoint(stretch.place)}
+              title={`${approx(stretch.trips, sampleRate > 1 ? stretch.margin : 0)} trips; usually ≈ ${full.format(stretch.usual.median)} (${full.format(stretch.usual.low)} to ${full.format(stretch.usual.high)})`}
+            >
+              <span className="what">
+                <button
+                  type="button" disabled={!ready} onFocus={() => onPoint(stretch.place)}
+                  onClick={(event) => { event.stopPropagation(); onOpen(stretch, kind); }}
+                >
+                  {type === 'either' && <i className={`dot ${stretch.ends}`} title={ENDS[stretch.ends]} />}{stretch.name}
+                </button>
+                <small>{when(stretch)}</small>
+              </span>
+              <Spark stretch={stretch} from={(stretch.start - data.start) / 3600} to={(stretch.end - data.start) / 3600} color={SIDE[side]} />
+              <span className="much">
+                <b>{stretch.usual.median >= 1 ? `${sign}${Math.round((100 * Math.abs(away)) / stretch.usual.median)}%` : `${sign}${rounded.format(Math.abs(away))}`}</b>
+                <small>{compact.format(stretch.trips)} of {compact.format(stretch.usual.median)}</small>
+                <span className="bar"><i style={{ width: `${(100 * Math.abs(away)) / most}%`, background: SIDE[side] }} /></span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }
 
 /** A neighborhood hour by hour over the days in view: its trips over the band of what is usual, with the stretch brought out. */
 function Spark({ stretch, from, to, color }: { stretch: UnusualStretch; from: number; to: number; color: string }) {
-  const [wide, tall] = [168, 24];
+  const [wide, tall] = [108, 26];
   const { values, low, high } = stretch.series;
   const top = Math.max(1, ...values, ...high.map((each) => each ?? 0));
   const x = (hour: number) => ((hour + 0.5) / values.length) * wide;

@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState, type CSSProperties } from 'react';
 import type { TimeRange } from './api';
 import { Dataset } from './estimate';
-import { describeLength, KINDS, rangeError, recurrenceOf, recurrentRanges, REFERENCES, shiftRange, STEPS, type Recurrence, type ReferenceKind } from './time';
+import { describeLength, endAfter, KINDS, LENGTHS, rangeError, recurrenceOf, recurrentRanges, shiftRange, STEPS, type Recurrence } from './time';
 
 /** What to compare: a range and how far to move it each time, or separate periods. */
 export type Exploration = { range: TimeRange; step: number } | { periods: TimeRange[] };
@@ -12,8 +12,6 @@ interface Props {
   initialDay: string;
   recurrence: Recurrence | null; // of the ranges, when they come from one
   onChange: (ranges: TimeRange[], recurrence?: Recurrence) => void;
-  reference: ReferenceKind; // what a single range is compared with
-  onReference: (kind: ReferenceKind) => void;
   onStep?: (minutes: number) => void; // after stepping, for whatever follows this view
   onExplore: (exploration: Exploration) => void;
 }
@@ -48,7 +46,7 @@ export function TimeControls(props: Props) {
   );
 }
 
-function Regular({ range, reference, onReference, onChange, onStep, onExplore }: Props & { range: TimeRange }) {
+function Regular({ range, onChange, onStep, onExplore }: Props & { range: TimeRange }) {
   const [draft, setDraft] = useState(range);
   const [step, setStep] = useState(24 * 60);
   useEffect(() => setDraft(range), [range]);
@@ -78,6 +76,19 @@ function Regular({ range, reference, onReference, onChange, onStep, onExplore }:
         End
         <input type="datetime-local" value={draft.end} onChange={(e) => setDraft({ ...draft, end: e.target.value })} />
       </label>
+      <div className="row" title="The range from its start, as long as chosen">
+        Length
+        <div role="group" aria-label="Length" className="cells" style={{ '--columns': LENGTHS.length } as CSSProperties}>
+          {LENGTHS.map(({ label, minutes }) => {
+            const end = Number.isNaN(Date.parse(`${draft.start}Z`)) ? null : endAfter(draft.start, minutes);
+            return (
+              <button key={label} type="button" disabled={!end} aria-pressed={end !== null && end.slice(0, 16) === draft.end.slice(0, 16)} onClick={() => end && onChange([{ start: draft.start, end }])}>
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
       <div className="row">
         Step
         <div className="stepper">
@@ -88,12 +99,6 @@ function Regular({ range, reference, onReference, onChange, onStep, onExplore }:
           <button type="button" aria-label="Step forward" title="Move the range forward one step" onClick={() => move(1)}>►</button>
         </div>
       </div>
-      <label className="row" title={REFERENCES.find((each) => each.kind === reference)!.title || 'Other times to compare this one with, to tell what is usual'}>
-        Versus
-        <select aria-label="Compare with" value={reference} onChange={(e) => onReference(e.target.value as ReferenceKind)}>
-          {REFERENCES.map((each) => <option key={each.kind} value={each.kind}>{each.label}</option>)}
-        </select>
-      </label>
       </div>
       <div className="go">
         <p className="summary">{error ? <span role="alert">{error}</span> : edited ? 'Not queried yet' : describeLength(range)}</p>

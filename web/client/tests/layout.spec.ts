@@ -49,10 +49,9 @@ for (const height of [900, 720]) {
 
 test('each map carries its legend, which follows the data and folds away', async ({ page }) => {
   const legend = page.getByRole('complementary', { name: 'Legend' });
-  await expect(legend).toContainText('PickupDropoff');
-  await expect(legend).not.toContainText('per hour'); // only the layers that are on
+  await expect(legend).toHaveText('PickupDropoff');
   await page.getByLabel('Heat map').check();
-  await expect(legend).toContainText('Pickups per hourfewermore');
+  await expect(legend).toContainText('Pickups per hourfewermore'); // only the layers that are on
   await page.getByRole('button', { name: 'Dropoff', exact: true }).click();
   await expect(legend).toContainText('Dropoffs per hour');
   // It is inside the map, beside the zoom buttons and clear of them.
@@ -73,17 +72,65 @@ test('each map carries its legend, which follows the data and folds away', async
   await expect(page.getByTestId('most')).toHaveText(/^\d{1,2}$/);
 
   await page.getByRole('button', { name: 'Hide the legend' }).click();
-  await expect(legend).toHaveText('263 trips');
+  await expect(legend).toHaveText('Legend');
   expect((await legend.boundingBox())!.height).toBeLessThan(50);
   await page.getByRole('button', { name: 'Show the legend' }).click();
   await expect(legend).toContainText('Dropoffs in each neighborhood');
+  // With nothing drawn but the streets there is nothing to read.
+  for (const layer of ['Trips', 'Heat map', 'Neighborhoods']) await page.getByRole('checkbox', { name: layer, exact: true }).uncheck();
+  await expect(legend).toHaveCount(0);
+  await page.getByLabel('Heat map').check();
 
   // A second map has its own.
   await page.getByRole('button', { name: 'Add map' }).click();
   await expect(legend).toHaveCount(2);
   await page.getByLabel('Heat map').uncheck();
-  await expect(legend.nth(1)).not.toContainText('per hour');
-  await expect(legend.nth(0)).toContainText('Dropoffs per hour');
+  await expect(legend).toHaveCount(1);
+});
+
+test('what was found is beside the maps: the summary of the one in hand, and it can be put away', async ({ page }) => {
+  const found = page.getByRole('complementary', { name: 'Findings' });
+  const summary = page.getByRole('region', { name: 'Summary' });
+  await expect(summary.getByTestId('status')).toHaveText('9,795 trips');
+  await expect(summary.getByLabel('Compare with')).toHaveValue('none');
+  await expect(summary).toContainText('Choose other times to compare with');
+  await expect(found.getByRole('tab')).toHaveText(['Unusual', 'Similar days', 'Flows', 'Histogram', 'Scatter Plot']);
+  // The time series stays under the map, whatever is looked at beside it.
+  await found.getByRole('tab', { name: 'Histogram' }).click();
+  await expect(found.getByRole('img')).toHaveAttribute('aria-label', 'Trips by Fare (US$)');
+  await expect(page.getByRole('region', { name: 'Time series' }).getByRole('img')).toHaveAttribute('aria-label', 'Trips');
+  // Nothing in it overflows, and the columns do not overlap.
+  const [left, map, right] = await Promise.all([page.locator('.side'), page.getByTestId('map'), found].map((each) => each.boundingBox()));
+  expect(left!.x + left!.width).toBeLessThanOrEqual(map!.x);
+  expect(map!.x + map!.width).toBeLessThanOrEqual(right!.x);
+  expect(await found.evaluate((rail) => rail.scrollHeight - rail.clientHeight)).toBe(0);
+
+  // Of two maps, it is of the one in hand; each says its trips in its title.
+  await page.getByRole('button', { name: 'Add map' }).click();
+  await page.getByLabel('Start').fill('2013-01-13T08:00');
+  await page.getByLabel('End', { exact: true }).fill('2013-01-13T09:00');
+  await page.getByRole('button', { name: 'Query' }).click();
+  await expect(summary).toContainText('of map 2');
+  await expect(summary.getByTestId('status')).toHaveText('263 trips');
+  await expect(page.getByTestId('count')).toHaveText(['9,795 trips', '263 trips']);
+  await page.locator('.pane').first().locator('header').click();
+  await expect(summary).toContainText('of map 1');
+  await expect(summary.getByTestId('status')).toHaveText('9,795 trips');
+  await page.getByRole('button', { name: 'Close map 2' }).click();
+
+  // Put away, the map takes its room and says its trips itself; a link keeps it so.
+  const wide = (await page.getByTestId('map').boundingBox())!.width;
+  await page.getByRole('button', { name: 'Findings' }).click();
+  await expect(found).toHaveCount(0);
+  await expect(page.getByTestId('count')).toHaveText('9,795 trips');
+  expect((await page.getByTestId('map').boundingBox())!.width).toBeGreaterThan(wide + 300);
+  await expect.poll(() => page.url()).toContain('#');
+  await page.waitForTimeout(400);
+  await page.reload();
+  await expect(page.getByTestId('count')).toHaveText('9,795 trips');
+  await expect(found).toHaveCount(0);
+  await page.getByRole('button', { name: 'Findings' }).click();
+  await expect(summary.getByTestId('status')).toHaveText('9,795 trips');
 });
 
 test('says on the map how the tool in hand draws', async ({ page }) => {

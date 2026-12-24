@@ -9,9 +9,9 @@ const open = async (page: Page) => {
   await expect(page.getByTestId('status')).toHaveText('9,795 trips');
   await expect(plots(page)).toHaveAttribute('aria-busy', 'false');
 };
-const plots = (page: Page) => page.getByRole('region', { name: 'Plots' });
+const plots = (page: Page) => page.getByRole('region', { name: 'Findings' });
 const tab = (page: Page, name: string) => page.getByRole('tab', { name });
-const list = (page: Page) => page.locator('.unusual');
+const list = (page: Page) => page.locator('.found');
 
 test('asks for the days like the whole day in view, and keeps the list in a link', async ({ page, context }) => {
   await open(page);
@@ -25,7 +25,7 @@ test('asks for the days like the whole day in view, and keeps the list in a link
   // The bundled trips are of one day: at most the day after, which has almost none.
   await expect(list(page)).toContainText(/Days like Sun, Jan 13, 2013|no other days to compare Sun, Jan 13, 2013 with/);
   await expect(plots(page)).toHaveAttribute('aria-busy', 'false');
-  await expect(page.getByLabel('Attribute')).toHaveCount(0);
+  await expect(plots(page).getByLabel('Attribute')).toHaveCount(0);
 
   await expect.poll(() => page.url()).toContain('#');
   await page.waitForTimeout(400);
@@ -45,18 +45,19 @@ test('lists the days most alike, queries one and explores them together', async 
   await page.route('**/api/similar', (route) => route.fulfill({ json: {
     start: at('2013-01-13T05:00:00Z'), hours: 24, trips: 10000, ceiling: 0.9, looked: 1095, series: day,
     days: [
-      { start: at('2012-12-25T05:00:00Z'), alike: 0.84, trips: 9200, series: day.map((trips) => trips * 0.92) },
-      { start: at('2012-07-04T04:00:00Z'), alike: 0.45, trips: 20000, series: day.map((trips) => trips * 2) },
+      { start: at('2013-12-25T05:00:00Z'), alike: 0.84, trips: 9200, series: day.map((trips) => trips * 0.92) },
+      { start: at('2013-06-07T04:00:00Z'), alike: 0.45, trips: 20000, series: day.map((trips) => trips * 2) },
     ],
   } }));
   await open(page);
   await tab(page, 'Similar days').click();
-  await expect(list(page).locator('caption')).toContainText('Days like Sun, Jan 13, 2013 · by the pickups they have in common in each neighborhood and hour');
+  await expect(list(page).locator('.scope')).toContainText('Days like Sun, Jan 13, 2013 · by the pickups they have in common in each neighborhood and hour');
   await expect(page.getByTestId('alike')).toHaveText('The 2 most alike of 1,095');
-  const rows = list(page).locator('tbody tr');
+  const rows = list(page).locator('ol > li');
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toHaveText('Tue, Dec 25, 20129,200−8%84%');
-  await expect(rows.nth(1)).toHaveText('Wed, Jul 4, 201220,000+100%45%');
+  // Each with what the day was like: the weather of Central Park, and the holidays.
+  await expect(rows.nth(0)).toHaveText('Wed, Dec 25, 2013Christmas Day · dry84%9.2K trips, −8%');
+  await expect(rows.nth(1)).toHaveText('Fri, Jun 7, 2013Rain, 106 mm45%20K trips, +100%');
   // The bar is as long as what the days have in common, with a mark where two samples of the same day would be.
   const bars = await rows.locator('.bar').evaluateAll((all) => all.map((bar) => {
     const [whole, filled, mark] = [bar, bar.querySelector('i')!, bar.querySelector('u')!].map((each) => each.getBoundingClientRect());
@@ -71,11 +72,11 @@ test('lists the days most alike, queries one and explores them together', async 
   await page.getByRole('button', { name: 'Explore them' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('3 periods');
-  await expect(dialog).toContainText('Tue, Dec 25, 2012');
+  await expect(dialog).toContainText('Wed, Dec 25, 2013');
   await dialog.getByRole('button', { name: 'Back to the map' }).click();
 
   // A row queries that day, with the regions and filters as they were.
   await rows.nth(0).click();
-  await expect(page.getByTestId('period')).toContainText('Tue, Dec 25, 2012, 12:00 AM – Wed, Dec 26, 2012, 12:00 AM');
+  await expect(page.getByTestId('period')).toContainText('Wed, Dec 25, 2013, 12:00 AM – Thu, Dec 26, 2013, 12:00 AM');
   await expect(tab(page, 'Similar days')).toHaveAttribute('aria-selected', 'true'); // and its own days alike follow
 });

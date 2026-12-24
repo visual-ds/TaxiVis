@@ -10,7 +10,7 @@ const open = async (page: Page) => {
   await expect(page.getByTestId('status')).toHaveText('9,795 trips');
   await settled(page);
 };
-const plots = (page: Page) => page.getByRole('region', { name: 'Plots' });
+const plots = (page: Page) => page.getByRole('region', { name: 'Time series' });
 const settled = async (page: Page) => {
   await expect(page.locator('.stage')).toHaveAttribute('aria-busy', 'false');
   await expect(plots(page)).toHaveAttribute('aria-busy', 'false');
@@ -105,6 +105,7 @@ test('draws what is usual behind the series and says how far the selection is fr
   await page.getByLabel('Neighborhoods').check();
   // The legend on the map says what the colours stand for, and follows the data.
   const legend = page.getByRole('complementary', { name: 'Legend' });
+  await page.getByRole('button', { name: 'Hide', exact: true }).click(); // the map to itself
   await expect(legend).toContainText('Pickups in each neighborhood');
   const tinted = async () => {
     const image = (await page.getByTestId('map').screenshot({ mask: [legend], maskColor: '#808080' })).toString('base64');

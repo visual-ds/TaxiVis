@@ -40,8 +40,8 @@ test('a link brings back the whole view', async ({ page, context }) => {
   await page.getByLabel('Heat map').check();
   await page.getByRole('button', { name: 'Zoom in' }).click();
   await page.getByRole('tab', { name: 'Histogram' }).click();
-  await page.getByLabel('Num Bins').fill('12');
-  await page.getByLabel('Num Bins').press('Enter');
+  await page.getByRole('region', { name: 'Findings' }).getByLabel('Num Bins').fill('12');
+  await page.getByRole('region', { name: 'Findings' }).getByLabel('Num Bins').press('Enter');
   await expect(page.locator('.stage')).toHaveAttribute('aria-busy', 'false');
   const status = await page.getByTestId('status').innerText();
   expect(status).not.toBe('9,795 trips');
@@ -60,7 +60,7 @@ test('a link brings back the whole view', async ({ page, context }) => {
   await expect(copy.getByRole('group', { name: 'Distance (miles)' }).getByLabel('Minimum')).toHaveValue('2');
   await expect(copy.getByLabel('Heat map')).toBeChecked();
   await expect(copy.getByRole('tab', { name: 'Histogram' })).toHaveAttribute('aria-selected', 'true');
-  await expect(copy.getByLabel('Num Bins')).toHaveValue('12');
+  await expect(copy.getByRole('region', { name: 'Findings' }).getByLabel('Num Bins')).toHaveValue('12');
   await expect(copy.getByRole('button', { name: 'Dropoff', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 

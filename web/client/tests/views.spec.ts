@@ -7,8 +7,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 const panes = (page: Page) => page.locator('.pane');
-/** The count of trips on the legend of the map the side bar controls: each map has its own. */
-const status = (page: Page) => page.locator('.pane[data-active="true"]').getByTestId('status');
+/** The trips of the map the side bar controls, in the summary beside the maps; each map says its own in its title. */
+const status = (page: Page) => page.getByTestId('status');
 const settled = (pane: Locator) => expect(pane.locator('.stage')).toHaveAttribute('aria-busy', 'false');
 const changes = async (pane: Locator, action: () => Promise<void>) => {
   const before = await pane.getByTestId('map').screenshot();
@@ -133,12 +133,10 @@ test('linked plots show the same attribute on one vertical scale', async ({ page
   await second.getByLabel('Attribute').selectOption('Fare per Mile');
   await expect(chart(first)).toHaveAttribute('aria-label', 'US$ / mile');
   await expect(first.getByLabel('Attribute')).toHaveValue('fare_per_mile');
-  await first.getByRole('tab', { name: 'Histogram' }).click();
-  await expect(chart(second)).toHaveAttribute('aria-label', 'Trips by Fare (US$)');
   await expect.poll(async () => (await ticks(first)).join()).toBe((await ticks(second)).join());
 
   await page.getByRole('button', { name: 'Link plots' }).click();
-  await second.getByRole('tab', { name: 'Time Series' }).click();
-  await expect(chart(second)).toHaveAttribute('aria-label', 'US$ / mile');
-  await expect(chart(first)).toHaveAttribute('aria-label', 'Trips by Fare (US$)'); // on its own again
+  await second.getByLabel('Attribute').selectOption('Duration');
+  await expect(chart(second)).toHaveAttribute('aria-label', 'Minutes / trip');
+  await expect(chart(first)).toHaveAttribute('aria-label', 'US$ / mile'); // on its own again
 });

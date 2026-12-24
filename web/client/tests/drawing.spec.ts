@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// Room for the map: the plots are hidden, except for their bar.
+// Room for the map: the time series is hidden, except for its bar.
 test.use({ viewport: { width: 1400, height: 945 } });
 test.beforeEach(async ({ page }) => {
   await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
   await page.goto('/');
   await expect(page.getByTestId('status')).toHaveText('9,795 trips');
-  await page.getByRole('button', { name: 'Hide plots' }).click();
+  await page.getByRole('button', { name: 'Hide', exact: true }).click();
   await findCentre(page);
 });
 
@@ -146,7 +146,7 @@ test('a drawing tool stays on until it is turned off', async ({ page }) => {
   await button(page, 'Rectangle').click();
   await expect(page.locator('.toolbox [aria-pressed="true"]')).toHaveCount(0);
   const before = await outline(page);
-  await drag(page, [-400, -162], [-340, -122]); // the empty map: it moves, and nothing is drawn
+  await drag(page, [-300, -162], [-240, -122]); // the empty map: it moves, and nothing is drawn
   await expect(regions(page)).toHaveCount(1);
   await expect.poll(() => outline(page)).not.toBe(before);
 });
@@ -189,7 +189,7 @@ test('groups regions without repeating the query', async ({ page }) => {
   await expect(regions(page).nth(1)).toHaveAttribute('data-group', '1');
   await button(page, 'Ungroup').click();
   await expect(regions(page).nth(1)).toHaveAttribute('data-group', '2');
-  await page.mouse.click(...at(-400, -162)); // an empty place clears the selection
+  await page.mouse.click(...at(-300, -162)); // an empty place clears the selection
   await expect(page.locator('[data-selected="true"]')).toHaveCount(0);
   expect(queries).toBe(0);
 
@@ -212,7 +212,7 @@ test('reshapes a region, and the map still pans and zooms', async ({ page }) => 
   await expect.poll(() => trips(page)).toBeGreaterThan(before);
 
   const place = await outline(page);
-  await drag(page, [-400, -162], [-340, -122]);
+  await drag(page, [-300, -162], [-240, -122]);
   await expect.poll(() => outline(page)).not.toBe(place);
   const reshaped = await trips(page);
   const zoomed = await outline(page);
@@ -225,7 +225,7 @@ test('reshapes a region, and the map still pans and zooms', async ({ page }) => 
 test('regions are drawn over the trips', async ({ page }) => {
   await rectangle(page, ...MIDTOWN);
   await page.keyboard.press('Escape');
-  await page.mouse.click(...at(-400, -162)); // not selected: a solid outline
+  await page.mouse.click(...at(-300, -162)); // not selected: a solid outline
   await expect(page.locator('.stage')).toHaveAttribute('aria-busy', 'false');
   await page.waitForTimeout(500);
   // Its top edge crosses hundreds of trips, and none of them covers it.

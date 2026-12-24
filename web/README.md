@@ -12,17 +12,27 @@ comes from OpenStreetMap, so it needs an internet connection.
 
 ## The page
 
-The side bar on the left holds the query and never scrolls: Time, Regions, Filters
-and the switches of the Layers. Its spacing follows the height of the window, the
-list of regions takes the room that is left, and nothing in it moves when an option
-changes. It fits windows from 700 pixels tall.
+The page has three parts, by what each is for.
 
-Each map carries its own legend, at its top left: the trips of the selection, how
-that compares with what is usual, and a colour scale for every layer that is on,
-with the choices that change what the colours mean. Its numbers follow the data:
-the busiest neighborhood, or the busiest spot of the heat map. The arrow at its
-corner folds it down to the count. Messages, and how the drawing tool in hand
-works, appear at the foot of the map.
+On the left, the query: Time, Regions, Filters and the switches of the Layers. It
+never scrolls: its spacing follows the height of the window, the list of regions
+takes the room that is left, and nothing in it moves when an option changes. It
+fits windows from 700 pixels tall.
+
+In the middle, the maps, each with its time series under it. Dragging across the
+series queries that time; Hide gives its room to the map. A map carries a legend at
+its top left, with a colour scale for every layer that is on and the choices that
+change what the colours mean. Its numbers follow the data: the busiest neighborhood,
+or the busiest spot of the heat map. The arrow at its corner folds it. Messages,
+and how the drawing tool in hand works, appear at the foot of the map.
+
+On the right, what was found, of the map in hand. First the summary: the trips of
+the selection, the times to compare them with (Versus), how they stand against
+what is usual there, and whether that holds nearby. Under it, in tabs with the
+whole height for their rows: Unusual, where to look; Similar days; Flows, from
+where to where; and the Histogram and the Scatter Plot of the trips. Findings, in
+the bar at the top, puts all of it away and gives its room to the maps; each map
+then says its trips in its title.
 
 ## Sampled data
 
@@ -42,11 +52,11 @@ code whose trips record tips.
 
 ## Compared with what is usual
 
-"Versus", under Time, compares the query with other times: the four weeks before
+"Versus", in the summary, compares the query with other times: the four weeks before
 and the four after, the eight weeks before, or the five nearest weeks of each
 other year of the data. They all keep the weekday and the hours. The time series
 then draws what is usual behind each line, a dashed median and a band, and the
-legend of the map says how far the selection is from it: "74% below usual · usually ≈
+summary says how far the selection is from it: "74% below usual · usually ≈
 436,000 (376,000 to 496,000)". The Neighborhoods layer colours each one by that
 difference, from brown for fewer trips to teal for more.
 
@@ -66,11 +76,11 @@ not compared, and neither are the heat map and the histogram yet.
 ## Does it hold nearby?
 
 Where the regions and the hours of a query end is a choice, and so is what it is
-compared with. "Does it hold nearby?", under what the legend says against usual,
+compared with. "Does it hold nearby?", under what the summary says against usual,
 asks the same of queries a tenth away: every region moved north, east, south and
 west by a tenth of its shorter side, a tenth larger and a tenth smaller; the hours
 a tenth earlier, later, longer and shorter; and the other two choices of Versus.
-Each is compared with what is usual for it. The legend then says "Holds: all 12
+Each is compared with what is usual for it. The summary then says "Holds: all 12
 nearby queries are also below usual, by 77% to 83%", or "Fragile: only 10 of the 11
 nearby queries are also below usual. It changes with where the regions end", and
 draws each nearby query as a dot at how far it is from usual, full when it is
@@ -85,7 +95,7 @@ of other years, which are Memorial Days too.
 
 ## What stands out
 
-The Unusual tab, beside the plots, says where to look: the neighborhoods and hours
+The Unusual tab, the first among what was found, says where to look: the neighborhoods and hours
 of the day in view whose trips are far from what is usual, the largest differences
 first. Each row has the neighborhood, the hours, its trips hour by hour over the
 band of what is usual, the trips and what they usually are. Pointing at a row brings
@@ -197,8 +207,8 @@ an attribute over time, its histogram, or two attributes against each other.
 Dragging on the time series queries that time range. In the other two, the wheel
 zooms, dragging pans and a double click goes back.
 
-All attributes, beside the plots, opens a small plot of every attribute: the time
-series or the histograms, by the tab that is open. Dragging across any of them
+All attributes, beside the time series and beside the histogram, opens a small plot
+of every attribute: the series or the histograms. Dragging across any of them
 queries that time or filters the trips.
 
 ## Filters
@@ -226,11 +236,12 @@ trail each taxi leaves. It needs `--streets data/manhattan_with_weights.txt`, wh
 ## Several maps
 
 Add map opens another map beside the current one, as a copy of it, up to three.
-Each has its own time, regions, filters, layers and plots; the side bar controls
-the active one, chosen with a click on a map. With Link position, on at first, the
+Each has its own time, regions, filters, layers and time series; the query on the
+left and what was found on the right are of the active one, chosen with a click on
+a map, and each map says its trips in its title. With Link position, on at first, the
 maps move and zoom together. With Link time, the step buttons move the time of all
-of them; otherwise, only of the active map. With Link plots, the plots of every map
-show the same attribute on the same vertical scale.
+of them; otherwise, only of the active map. With Link plots, the time series of
+every map show the same attribute on the same vertical scale.
 
 ## Sharing
 

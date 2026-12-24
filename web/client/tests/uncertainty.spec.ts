@@ -8,7 +8,9 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('status')).toBeVisible();
 });
 
-const plots = (page: Page) => page.getByRole('region', { name: 'Plots' });
+// The time series under the map, and what was found beside it, where the histogram is.
+const plots = (page: Page) => page.getByRole('region', { name: 'Time series' });
+const found = (page: Page) => page.getByRole('region', { name: 'Findings' });
 const settled = async (page: Page) => {
   await expect(page.locator('.stage')).toHaveAttribute('aria-busy', 'false');
   await expect(plots(page)).toHaveAttribute('aria-busy', 'false');
@@ -47,21 +49,21 @@ test('gives the real trips, almost exactly for the whole city and with a margin 
   const chart = (await plots(page).getByRole('img').boundingBox())!;
   await page.mouse.move(chart.x + 74 + (chart.width - 108) * 0.4, chart.y + 80);
   await expect(page.getByRole('tooltip')).toContainText(/≈ [\d,]+ ± [\d,]+/);
-  await page.getByLabel('Attribute').selectOption('Fare per Trip');
+  await plots(page).getByLabel('Attribute').selectOption('Fare per Trip');
   await settled(page);
   await expect(page.getByRole('tooltip')).toContainText(/≈ \d+\.\d ± \d\.\d/); // dollars, not multiplied
   await page.mouse.move(chart.x + 74 + (chart.width - 108) * 0.9, chart.y + 80); // an hour without trips
   await expect(page.getByRole('tooltip')).toContainText('too few trips to tell');
   await page.getByRole('tab', { name: 'Histogram' }).click();
-  await settled(page);
-  expect((await plots(page).locator('.spread').getAttribute('d'))!.split('M').length).toBeGreaterThan(10);
+  await expect(found(page)).toHaveAttribute('aria-busy', 'false');
+  expect((await found(page).locator('.spread').getAttribute('d'))!.split('M').length).toBeGreaterThan(10);
 });
 
 test('takes tips over card trips, the only ones that record them', async ({ page }) => {
   await settled(page);
-  await expect(page.getByLabel('Card trips only')).toHaveCount(0); // nothing about tips on screen
-  await page.getByLabel('Attribute').selectOption('Tips per Trip');
-  await expect(page.getByLabel('Card trips only')).toBeChecked();
+  await expect(plots(page).getByLabel('Card trips only')).toHaveCount(0); // nothing about tips on screen
+  await plots(page).getByLabel('Attribute').selectOption('Tips per Trip');
+  await expect(plots(page).getByLabel('Card trips only')).toBeChecked();
   await settled(page);
   const value = async () => {
     const chart = (await plots(page).getByRole('img').boundingBox())!;
@@ -71,13 +73,13 @@ test('takes tips over card trips, the only ones that record them', async ({ page
   };
   const card = await value();
   const asked = page.waitForRequest((r) => r.url().endsWith('/api/aggregate') && r.postDataJSON().tips === 'all');
-  await page.getByLabel('Card trips only').uncheck();
+  await plots(page).getByLabel('Card trips only').uncheck();
   await asked;
   await settled(page);
   expect(await value()).toBeLessThan(card * 0.7); // about half the trips paid in cash, with no tip on record
   await page.getByRole('tab', { name: 'Histogram' }).click();
-  await page.getByLabel('Attribute').selectOption('Tip');
-  await expect(page.getByLabel('Card trips only')).not.toBeChecked(); // the same choice in every plot
+  await found(page).getByLabel('Attribute').selectOption('Tip');
+  await expect(found(page).getByLabel('Card trips only')).not.toBeChecked(); // the same choice in every plot
 });
 
 test('filters by payment and by passengers', async ({ page }) => {

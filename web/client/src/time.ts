@@ -32,6 +32,18 @@ export function rangeError(range: TimeRange): string | null {
   return range.start > range.end ? 'Start is after end' : null;
 }
 
+/** Ranges of round lengths: `minutes`, or a calendar month from the start. */
+export const LENGTHS: { label: string; minutes: number | null }[] = [
+  { label: '1 hour', minutes: 60 }, { label: '1 day', minutes: 24 * 60 }, { label: '1 week', minutes: 7 * 24 * 60 }, { label: '1 month', minutes: null },
+];
+/** The end of a range of one of those lengths from a start. */
+export function endAfter(start: string, minutes: number | null): string {
+  if (minutes !== null) return shift(start, minutes);
+  const date = new Date(toMs(start));
+  date.setUTCMonth(date.getUTCMonth() + 1);
+  return toText(date.getTime());
+}
+
 /** How long a range is by the clock: "1 day", "3 hours", "1 day 6 hours". */
 export function describeLength(range: TimeRange): string {
   const minutes = Math.round((toMs(range.end) - toMs(range.start)) / 60_000);

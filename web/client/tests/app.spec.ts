@@ -27,9 +27,10 @@ test('opens on the initial day and draws its trips', async ({ page }) => {
   await expect(page.getByLabel('End', { exact: true })).toHaveValue('2013-01-14T00:00');
   await expect(page.getByTestId('status')).toHaveText('9,795 trips');
   await expect.poll(() => redPixels(page)).toBeGreaterThan(3000);
-  // The controls are beside the map, not over it.
-  const [side, map] = await Promise.all([page.locator('.side').boundingBox(), page.getByTestId('map').boundingBox()]);
+  // The query is on one side of the map and what was found on the other, neither over it.
+  const [side, map, found] = await Promise.all([page.locator('.side').first(), page.getByTestId('map'), page.getByRole('complementary', { name: 'Findings' })].map((each) => each.boundingBox()));
   expect(side!.x + side!.width).toBeLessThanOrEqual(map!.x);
+  expect(map!.x + map!.width).toBeLessThanOrEqual(found!.x);
 });
 
 test('steps by days and hours', async ({ page }) => {
