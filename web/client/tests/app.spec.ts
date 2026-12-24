@@ -63,9 +63,10 @@ test('thins out large selections until asked for all', async ({ page }) => {
   let zoom: unknown = 'none';
   await page.route('/api/trips', async (route) => {
     zoom = route.request().postDataJSON().zoom;
-    const body = Buffer.alloc(8 + (zoom === undefined ? 32 : 16));
+    const body = Buffer.alloc(24 + (zoom === undefined ? 32 : 16)); // two counts, the estimate and its margin, then the points
     body.writeUInt32LE(2, 0);
     body.writeUInt32LE(zoom === undefined ? 2 : 1, 4);
+    body.writeDoubleLE(2, 8);
     await route.fulfill({ body, contentType: 'application/octet-stream' });
   });
   await page.getByRole('button', { name: 'Step forward' }).click();

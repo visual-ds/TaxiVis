@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { fetchPlot, type Filter, type PlotData, type PlotRequest, type TimeRange } from './api';
 import { AllPlots } from './AllPlots';
 import { Chart, type Mark } from './Chart';
+import { Dataset } from './estimate';
 import { describeGroup, GROUP_COLORS, groupedConstraints, type Graph } from './regions';
 import { describeElapsed, describeInstant, elapsedTicks, nameRange, textAt, timeTicks } from './time';
 
@@ -50,6 +51,7 @@ export interface PlotState {
   series: { attribute: string; bins: number };
   bars: { attribute: string; bins: number };
   axes: { x: string; y: string };
+  allTips?: boolean; // tips over every trip, though cash trips do not record them
 }
 const TABS: { tab: Tab; label: string }[] = [
   { tab: 'series', label: 'Time Series' },
@@ -100,11 +102,17 @@ export function Plots({ ranges, graph, filters, compare = false, emphasis, onRan
   const setSeries = (value: PlotState['series']) => update({ series: value });
   const setBars = (value: PlotState['bars']) => update({ bars: value });
   const setAxes = (value: PlotState['axes']) => update({ axes: value });
+  // Where tips are averaged or plotted, only card trips count unless asked: the others do not record them.
+  const { cardTips } = useContext(Dataset);
+  const tipped = cardTips && (tab === 'series' ? series.attribute.startsWith('tip_per') : tab === 'histogram' ? bars.attribute === 'tip' : axes.x === 'tip' || axes.y === 'tip');
   const [result, setResult] = useState<{ query: string; request: PlotRequest; compared: TimeRange[] | null; data: PlotData } | null>(null);
   const [failure, setFailure] = useState<{ query: string; message: string } | null>(null);
   const [all, setAll] = useState(false); // every attribute at once
 
-  const request: PlotRequest = tab === 'scatter' ? { plot: tab, ...axes } : { plot: tab, ...(tab === 'series' ? series : bars) };
+  const request: PlotRequest = {
+    ...(tab === 'scatter' ? { plot: tab, ...axes } : { plot: tab, ...(tab === 'series' ? series : bars) }),
+    ...(tipped && current.allTips && { tips: 'all' as const }),
+  };
   // The histogram of an attribute shows all its values, with the filtered ones marked.
   const own = tab === 'histogram' ? filters.filter((f) => f.attribute === bars.attribute) : [];
   const query = JSON.stringify([ranges, groupedConstraints(graph), filters.filter((f) => !own.includes(f)), compare, request]);
@@ -149,6 +157,12 @@ export function Plots({ ranges, graph, filters, compare = false, emphasis, onRan
             <Choice label="Horizontal" list={SCATTER} value={axes.x} onChange={(x) => setAxes({ ...axes, x })} />
             <Choice label="Vertical" list={SCATTER} value={axes.y} onChange={(y) => setAxes({ ...axes, y })} />
           </>
+        )}
+        {open && tipped && (
+          <label className="tips" title="Cash trips almost never record a tip, so they would count as trips without one">
+            <input type="checkbox" checked={!current.allTips} onChange={(e) => update({ allTips: !e.target.checked })} />
+            Card trips only
+          </label>
         )}
         {open && !compare && shown && shown.data.groups.some((g) => g.group >= 0) && (
           <ul className="groups" aria-label="Groups">
@@ -195,16 +209,16 @@ export function Plot({ request, data, compared, bands, emphasis, onRange, onFilt
       const { start, end, width } = data;
       const bins = request.bins;
       const until = (i: number) => (i === bins - 1 ? Math.max(end, start + i * width) : start + (i + 1) * width);
-      const values = data.groups.flatMap((g) => g.values);
-      const [low, high] = extent(values);
+      // With room for what the sample cannot tell.
+      const [low, high] = extent(data.groups.flatMap((g) => g.values.flatMap((v, i) => [Math.max(0, v - (g.margins?.[i] ?? 0)), v + (g.margins?.[i] ?? 0)])));
       return {
         x: [start, Math.max(end, start + 1)] as [number, number],
         y: (low === high ? [Math.min(0, low), high || 1] : [0.95 * low, 1.05 * high]) as [number, number],
         xLabel: '',
         yLabel: axisOf(SERIES, request.attribute),
         empty: false,
-        marks: data.groups.map(({ group, values: v }): Mark => ({
-          kind: 'line', group, x: v.map((_, i) => (start + i * width + until(i)) / 2), y: v,
+        marks: data.groups.map(({ group, values: v, margins }): Mark => ({
+          kind: 'line', group, x: v.map((_, i) => (start + i * width + until(i)) / 2), y: v, spread: margins,
         })),
         title: (i: number) => {
           if (!compared) return `${describeInstant(start + i * width)} – ${describeInstant(until(i))}`;
@@ -216,14 +230,16 @@ export function Plot({ request, data, compared, bands, emphasis, onRange, onFilt
       const { low, high } = data;
       const bins = data.groups[0]?.values.length ?? 1;
       const edge = (i: number) => low + ((high - low) * i) / bins;
-      const highest = extent(data.groups.flatMap((g) => g.values))[1];
+      const highest = extent(data.groups.flatMap((g) => g.values.map((v, i) => v + (g.margins?.[i] ?? 0))))[1];
       return {
         x: [low, high] as [number, number],
         y: [0, highest * 1.05 || 1] as [number, number],
         xLabel: axisOf(HISTOGRAM, request.plot === 'histogram' ? request.attribute : 'fare'),
         yLabel: 'Trips',
         empty: highest === 0,
-        marks: data.groups.map(({ group, values }): Mark => ({ kind: 'bars', group, x: values.map((_, i) => edge(i)), y: values, width: edge(1) - low })),
+        marks: data.groups.map(({ group, values, margins }): Mark => ({
+          kind: 'bars', group, x: values.map((_, i) => edge(i)), y: values, width: edge(1) - low, spread: margins,
+        })),
         title: (i: number) => `${number.format(edge(i))} – ${number.format(edge(i + 1))}`,
       };
     }

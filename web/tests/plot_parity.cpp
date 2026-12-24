@@ -135,6 +135,10 @@ int main(int argc, char **argv) {
                     for (int i = 0; i < bins; ++i, ++compared) {
                         close(t0 + i * slotWidth(t0, t1, bins), points->at(i)->key, "Slot start");
                         close(seriesAttributes().at(attribute.name)(cells[i]), points->at(i)->value, attribute.label);
+                        // With every trip in the data, the estimate is the value itself, without error.
+                        const Estimate same = seriesEstimates().at(attribute.name)(cells[i], cells[i], 1, false);
+                        close(same.value, points->at(i)->value, attribute.label);
+                        require(same.margin == 0, "A margin without sampling");
                     }
                 }
             }

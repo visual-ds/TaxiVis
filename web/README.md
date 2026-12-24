@@ -10,6 +10,22 @@ server has no authentication and only listens on this computer. The base map
 comes from OpenStreetMap, so it needs an internet connection.
 
 
+## Sampled data
+
+A file named `..._sampled_24.kdtrip` keeps one trip in 24, taken in order of
+pickup; `web/run.sh` then passes `--sample 24`. Counts and totals are shown as
+estimates of all the trips, with the range that holds the real number 95 times in
+100: "≈ 54,400 ± 2,100 trips". The whole city in a period is almost exact, because
+such a sample fixes how many trips it keeps of any period; a region or a filter
+brings a margin. Plots show it as a band or as a whisker on each bar. A mean of
+fewer than 10 trips has no margin, and a neighborhood with fewer is hatched. How
+often the margins hold is measured by `web_uncertainty_check DATA.kdtrip [DAYS]`.
+
+Tips are only recorded for card trips, so tips per trip and per mile, the tip
+histogram and scatter plots with tips use card trips only; "Card trips only" beside
+the plot can be unchecked. The server tells card from cash by the data: the payment
+code whose trips record tips.
+
 ## Regions
 
 The controls are in the side bar: time, regions and layers. Choose Pickup, Dropoff
@@ -39,7 +55,8 @@ queries that time or filters the trips.
 
 Dragging across the histogram keeps only the trips in that range of its
 attribute, on the map and in every plot. The Filters panel shows the limits, which
-can be typed, and adds filters by fare, tip, distance and duration. Dragging with
+can be typed, and adds filters by fare, tip, distance, duration and passengers;
+Payment keeps card or cash trips. Dragging with
 Shift adds another range of the same attribute. A trip has to be within some range
 of every filtered attribute. An empty limit leaves that side open.
 
@@ -104,23 +121,25 @@ Figure 12, explore October 28, 2012 with steps of one day.
 Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
 `Content-Type: application/json`: the server limits form data, curl's default, to 8 KB.
 
-- `GET /api/meta`: trip count, initial day, first and last day, years.
+- `GET /api/meta`: trip count, initial day, first and last day, years, `sampleRate`
+  (1 when the data has every trip) and `cardTips` (whether tips tell card from cash).
 - `POST /api/trips` with `{start, end, zoom?, constraints?}`. A trip must start
   and end in the range. Each constraint is `{pickup?, dropoff?}`, polygons of
   `[latitude, longitude]`; a trip needs to satisfy one of them. `zoom` limits
   the trips returned as the desktop application does. The answer is binary,
-  little-endian: uint32 total, uint32 drawn, then the drawn pickups and the
-  drawn dropoffs as float32 longitude, latitude pairs.
+  little-endian: uint32 total, uint32 drawn, float64 estimate of the real trips
+  and float64 half its 95% interval, then the drawn pickups and the drawn dropoffs
+  as float32 longitude, latitude pairs.
 - Instead of `start` and `end`, every request accepts `ranges`, a list of
   `{start, end}`.
 - Every request accepts `filters`, a list of `{attribute, min?, max?}` with the
-  histogram's attributes: a trip has to be within some range of each attribute
-  listed. Filtering leaves out trips that end before they start.
+  histogram's attributes, `passengers` or `card` (1 for card trips, 0 for the
+  others): a trip has to be within some range of each attribute listed. Filtering leaves out trips that end before they start.
 - `POST /api/export` with `{ranges, constraints?, filters?}` answers the trips as
   CSV, in order of pickup.
 - `GET /api/neighborhoods` answers their outlines as GeoJSON, and `POST` with
-  `{ranges, constraints?, filters?, ends}` the trips of each as `counts`, in the
-  same order; with `origin`, a position in that order, those picked up there by
+  `{ranges, constraints?, filters?, ends}` the trips of each in the data as `counts`, with
+  `estimates` and `margins`, in the same order; with `origin`, a position in that order, those picked up there by
   where they are dropped off.
 - `POST /api/routes` with `{ranges, constraints?, filters?, limit?}` answers the
   routes of the animation, with `straight: true` also of the trips off the street map: uint32 trips selected, trips looked at, routes, those of
@@ -128,7 +147,7 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
   latitude; and every time as float32 seconds since the first range starts.
 - `POST /api/heatmap` with `{ranges, constraints?, ends, step?}`, where `ends` is
   `"pickup"`, `"dropoff"` or `"either"`. The answer is uint32 trips, uint32 side,
-  256 RGBA colours and side × side palette positions, for the area in
+  float64 estimate and float64 half its 95% interval, 256 RGBA colours and side × side palette positions, for the area in
   `server/HeatMap.hpp`. `step` 2 or 4 skips pixels, and `relative: true` compares
   each place with the busiest.
 - `POST /api/aggregate` with `{start, end, constraints?, plot, ...}` answers JSON
@@ -141,6 +160,10 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
 
   With `compare: true` there is one group for each range, from 1, and all their
   series begin at the start of the first range.
+
+  Series and histograms give `values` as estimates of the real trips and `margins`,
+  half their 95% intervals (null when the trips are too few). `tips: "all"` takes
+  tips over every trip instead of card trips only.
 
   The attributes are listed in `server/Aggregate.hpp`.
 - Errors are `{"error": "..."}` with status 400.

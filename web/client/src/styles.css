@@ -114,6 +114,8 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .filter input::-webkit-inner-spin-button { display: none; }
 .filter .x { height: 22px; padding: 0; border: 0; background: none; font-size: 16px; line-height: 1; color: var(--muted); }
 .filter .x:hover { color: var(--danger); }
+.filter.paid { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+.filter.paid .seg button { height: 24px; padding: 0 6px; font-size: 12px; }
 .panel > select { width: 100%; color: var(--muted); }
 
 /* ---- Layers: everything keeps its place, off or on */
@@ -148,7 +150,8 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .plots nav label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .plots nav select, .plots nav input, .plots nav .toggle { height: 28px; }
 .plots nav input { width: 76px; }
-.plots nav .note { margin-left: auto; font-size: 12px; color: var(--muted); }
+/* The hint takes the room that is left, and gives it up before anything wraps. */
+.plots nav .note { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; font-size: 12px; color: var(--muted); }
 .pane:not(:only-child) .plots .note { display: none; } /* no room beside another map */
 .plots nav .note + .toggle { margin-left: 0; }
 .plots nav .toggle { margin-left: auto; }
@@ -179,6 +182,9 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .multiples[data-plot='histogram'] .chart { height: 300px; }
 .explore .top > small { font-size: 12px; color: var(--muted); margin-left: auto; }
 .plots nav .all { height: 28px; }
+.plots nav .tips { gap: 5px; cursor: pointer; }
+.plots nav .tips input { width: 14px; height: 14px; margin: 0; padding: 0; accent-color: var(--ink); }
+.tip small { color: var(--muted); }
 
 /* ---- Time exploration: a view of its own over the application */
 .explore { inset: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; color: inherit; }

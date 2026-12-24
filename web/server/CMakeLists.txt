@@ -12,6 +12,12 @@ if(BUILD_TESTING)
     add_test(NAME web_server_regression
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tests/server_regression.py
             $<TARGET_FILE:taxivis_server> ${SAMPLE})
+    # How often the intervals for sampled data hold.
+    add_executable(web_uncertainty_check ../tests/uncertainty_check.cpp)
+    target_compile_features(web_uncertainty_check PRIVATE cxx_std_17)
+    target_include_directories(web_uncertainty_check PRIVATE ../../src/TaxiVis ${Boost_INCLUDE_DIRS})
+    target_link_libraries(web_uncertainty_check PRIVATE Boost::iostreams)
+    add_test(NAME web_uncertainty_check COMMAND web_uncertainty_check ${SAMPLE})
     # The desktop application is the reference for queries, plots, map layers and routes.
     find_package(Qt6 REQUIRED COMPONENTS Test)
     foreach(check query plot heat route)

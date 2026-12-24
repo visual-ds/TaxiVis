@@ -1,6 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import type { Filter } from './api';
+import { Dataset } from './estimate';
 import { HISTOGRAM } from './Plots';
+
+// What a filter can be about: what the histogram shows, and the passengers.
+const ABOUT = [...HISTOGRAM, { name: 'passengers', label: 'Passengers', axis: 'Passengers' }];
+// How the trip was paid is told by whether its payment records tips: `card` is 1 or 0.
+const PAID = [
+  { label: 'Any', filter: null },
+  { label: 'Card', filter: { attribute: 'card', min: 1 } },
+  { label: 'Cash', filter: { attribute: 'card', max: 0 } },
+];
 
 interface Props {
   filters: Filter[];
@@ -11,7 +21,9 @@ interface Props {
 export function Filters({ filters, onChange }: Props) {
   const replace = (index: number, next: Filter) => onChange(filters.map((f, i) => (i === index ? next : f)));
   // The ranges of an attribute go together, in the order they were added.
-  const rows = filters.map((filter, index) => ({ filter, index }))
+  const { cardTips } = useContext(Dataset);
+  const paid = filters.find((f) => f.attribute === 'card');
+  const rows = filters.map((filter, index) => ({ filter, index })).filter((row) => row.filter !== paid)
     .sort((a, b) => filters.findIndex((f) => f.attribute === a.filter.attribute) - filters.findIndex((f) => f.attribute === b.filter.attribute));
   return (
     <section className="panel" aria-label="Filters">
@@ -19,9 +31,25 @@ export function Filters({ filters, onChange }: Props) {
         Filters
         <button type="button" className="quiet" disabled={!filters.length} onClick={() => onChange([])}>Remove all</button>
       </h2>
-      {filters.length === 0 && <p className="empty">No filters. Drag across the histogram, or add one here.</p>}
+      {cardTips && (
+        <div className="filter paid" role="group" aria-label="Payment">
+          <span>Payment</span>
+          <div className="seg">
+            {PAID.map((choice) => (
+              <button
+                key={choice.label} type="button" aria-pressed={choice.filter ? paid?.min === choice.filter.min && paid?.max === choice.filter.max : !paid}
+                title={choice.filter ? `Trips whose payment ${choice.filter.min ? 'records' : 'does not record'} tips` : undefined}
+                onClick={() => onChange([...filters.filter((f) => f !== paid), ...(choice.filter ? [choice.filter] : [])])}
+              >
+                {choice.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {rows.length === 0 && <p className="empty">Drag across the histogram to filter by what it shows, or add a filter here.</p>}
       {rows.map(({ filter, index }, row) => {
-        const label = HISTOGRAM.find((a) => a.name === filter.attribute)!.axis;
+        const label = ABOUT.find((a) => a.name === filter.attribute)?.axis ?? filter.attribute;
         const again = row > 0 && rows[row - 1].filter.attribute === filter.attribute;
         return (
           <div key={index} className="filter" role="group" aria-label={label}>
@@ -40,7 +68,7 @@ export function Filters({ filters, onChange }: Props) {
       })}
       <select aria-label="Add a filter" value="" onChange={(e) => onChange([...filters, { attribute: e.target.value }])}>
         <option value="" disabled>Add a filter…</option>
-        {HISTOGRAM.map((a) => <option key={a.name} value={a.name}>{a.label}{filters.some((f) => f.attribute === a.name) ? ', another range' : ''}</option>)}
+        {ABOUT.map((a) => <option key={a.name} value={a.name}>{a.label}{filters.some((f) => f.attribute === a.name) ? ', another range' : ''}</option>)}
       </select>
     </section>
   );

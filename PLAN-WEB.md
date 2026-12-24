@@ -6,8 +6,8 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 
     web/run.sh      # y abrir http://127.0.0.1:8080
 
-**Ahora:** fases 1 a 5 y la animación terminadas; se usa solo en este equipo.
-**Sigue:** las diferencias con Qt que queden por cerrar.
+**Ahora:** la versión web cubre la app Qt (fases 1 a 8) y empezó TaxiVis++: paso 1
+hecho. **Sigue:** paso 2, "comparado con lo usual".
 
 ## Decisiones
 
@@ -17,7 +17,9 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 - Mismo repositorio, rama `webapp`. Nada va a VIDA-NYU.
 - Servidor en C++ sin Qt, que reutiliza `KdTrip.hpp`; cliente en TypeScript con
   React, MapLibre y deck.gl. El servidor filtra y agrega; el cliente dibuja.
-- La app Qt es la referencia: los mismos filtros deben dar los mismos viajes.
+- La app Qt es la referencia para lo que ella hace: las consultas originales deben
+  dar los mismos resultados (tests `web_*_parity`). Desde el 2026-12-24 la web puede
+  ir más allá de Qt: es herramienta y también base de un paper (TaxiVis++).
 - Interfaz en inglés.
 - Hora de Nueva York siempre, sin depender del equipo ni del navegador.
 
@@ -92,6 +94,46 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 - [x] Atributo y escala vertical comunes entre mapas enlazados
 - [ ] Campos extra de `data/extra_fields.txt` (inactivos también en Qt)
 
+## TaxiVis++
+
+Qué añadir si TaxiVis se diseñara hoy. Sale de un análisis de la literatura de
+2013 a 2026, con 60 referencias comprobadas: [doc/taxivis-plus-literature.md](doc/taxivis-plus-literature.md).
+
+**Idea:** conservar el modelo de consulta visual de 2013 y volver cada consulta una
+pregunta comprobable: ¿comparado con qué?, ¿con cuánta certeza?, ¿resiste cambios
+pequeños?, ¿qué lo explica? La máquina solo propone consultas editables en ese
+mismo modelo, nunca respuestas sueltas.
+
+Etapa 1. Números en los que se puede confiar
+- [x] 1. Margen de error en conteos y gráficas; filtro por tipo de pago; propinas
+  solo con tarjeta
+- [ ] 2. "Comparado con lo usual": cada vista muestra la diferencia con días comparables
+
+Etapa 2. La herramienta dice dónde mirar
+- [ ] 3. Tabla interna de barrio por hora
+- [ ] 4. Lista de lugares y horas inusuales; un clic abre esa consulta
+- [ ] 5. "Días como este"
+- [ ] 6. Prueba de robustez: ¿el hallazgo se mantiene si muevo un poco la región o la hora?
+
+Etapa 3. Explicar y contar lo encontrado
+- [ ] 7. Clima, feriados y eventos como selección de tiempo
+- [ ] 8. Matriz origen-destino junto al mapa
+- [ ] 9. Historial del análisis, con notas y exportable
+- [ ] 10. "¿Por qué bajó?": respuestas como consultas editables
+
+Etapa 4. Abrir la herramienta
+- [ ] 11. Preguntar con palabras y recibir una consulta dibujada
+- [ ] 12. Datos actuales: Uber, Lyft y la tarifa de congestión de 2025
+- [ ] 13. Tabla, teclado y exportar a notebook
+
+Para el paper hará falta además un modo de estudio, con efectos plantados y
+registro de interacción. No se hará: reescribir el motor, pronóstico con redes
+profundas, un chat autónomo ni realidad virtual.
+
+Por confirmar con el equipo original: cómo se hizo la muestra de 1 en 24 y por qué
+falta 2010. Los márgenes de error suponen lo que muestran los datos: cada 24.º
+viaje en orden de recogida.
+
 ## Fuera de la primera versión
 
 Cuentas de usuario, subida de datos y publicación en Internet.
@@ -138,9 +180,36 @@ Cuentas de usuario, subida de datos y publicación en Internet.
   los de los aeropuertos, se pueden añadir en línea recta con la casilla "Outside
   Manhattan"; Qt no los anima. Los taxis solo se ven mientras viajan: Qt los deja quietos en su
   origen antes de salir y en su destino al llegar. No hay control del tamaño.
+- Con datos muestreados, la web muestra estimaciones de los viajes reales con su
+  margen; Qt muestra los conteos de la muestra. Sin `--sample`, los números son
+  los de Qt.
+- Propinas por viaje y por milla: la web usa solo viajes con tarjeta, salvo que se
+  pida lo contrario; Qt promedia sobre todos. Pago y pasajeros solo se filtran en la web.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: TaxiVis++, paso 1: números honestos
+
+- Con `--sample 24` el servidor da estimaciones de los viajes reales y la mitad de
+  su intervalo del 95 %: en el total, las series, los histogramas, los barrios y
+  Explore. Las medias llevan su propio margen y no se multiplican.
+- La muestra es sistemática: se quedó con un viaje de cada 24 en orden de
+  recogida. Por eso el total de la ciudad es casi exacto (452 088 ± 19 el 31 de
+  diciembre de 2012) y una región lleva margen (54 400 ± 2 100 en dos regiones).
+- Comprobado con `web_uncertainty_check`: tomando uno de cada ocho viajes de un
+  día y comparando con el día entero, los intervalos contienen el valor real el 95
+  a 96 % de las veces en conteos y totales, y el 93 a 94 % en medias y cocientes.
+  La fórmula habitual, sqrt(n), sería tres veces más ancha para selecciones grandes.
+- Con menos de 10 viajes en los datos, una media no lleva intervalo y un barrio se
+  dibuja tramado.
+- El efectivo casi nunca registra propina (0,0 % de sus viajes, frente al 97,5 %
+  con tarjeta), y la tarjeta pasó del 27 % de los viajes en 2009 al 50 % en 2012.
+  Las propinas por viaje y por milla, su histograma y su scatter usan ahora solo
+  viajes con tarjeta; "Card trips only" se puede desmarcar.
+- El código de pago cambia de un archivo a otro, así que el servidor reconoce la
+  tarjeta por los datos: el código cuyos viajes registran propina.
+- Filtros nuevos: pago (tarjeta o efectivo) y pasajeros.
 
 ### 2026-12-24: filtros con varios intervalos y gráficas enlazadas
 

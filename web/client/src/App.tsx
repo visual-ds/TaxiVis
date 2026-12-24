@@ -2,6 +2,7 @@ import type { Map as MapLibre } from 'maplibre-gl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchExport, fetchMeta, fetchNeighborhoods, type Meta, type TimeRange } from './api';
 import { Explore } from './Explore';
+import { approx, Dataset } from './estimate';
 import { Filters } from './Filters';
 import { HeatLegend } from './HeatLegend';
 import { readLink, writeLink } from './link';
@@ -149,6 +150,7 @@ export function App() {
   };
 
   const hidden = summary?.total != null && summary.drawn != null && summary.drawn < summary.total;
+  const sampled = meta.sampleRate > 1; // then what is shown are estimates of the real trips
   const editing = {
     graph, selection: view.selection, tool: view.tool, type,
     onGraph: (next: ViewState['graph']) => set({ graph: next }),
@@ -157,6 +159,7 @@ export function App() {
   };
   const explored = maps.current.get(view.id);
   return (
+    <Dataset.Provider value={meta}>
     <div className="app">
       <header className="top">
         <h1>TaxiVis</h1>
@@ -200,13 +203,26 @@ export function App() {
             <div className="status">
               {summary?.total != null && (
                 <span data-testid="status">
-                  {hidden ? `Showing ${count.format(summary.drawn!)} of ${count.format(summary.total)} trips` : `${count.format(summary.total)} trips`}
+                  {sampled ? `${approx(summary.estimate ?? 0, summary.margin)} trips`
+                    : hidden ? `Showing ${count.format(summary.drawn!)} of ${count.format(summary.total)} trips` : `${count.format(summary.total)} trips`}
                 </span>
               )}
-              {(hidden || view.showAll) && (
+              {!sampled && (hidden || view.showAll) && (
                 <button type="button" className="quiet" onClick={() => set({ showAll: !view.showAll })}>{view.showAll ? 'Thin out' : 'Show all'}</button>
               )}
             </div>
+            {sampled && (
+              <div className="status" title={`The data keeps one trip in ${meta.sampleRate}, taken in order of pickup. Counts are estimates of all the trips, with the range that holds the real number 95 times in 100.`}>
+                {summary?.total != null && (
+                  <span data-testid="sampled">
+                    {hidden ? `${count.format(summary.drawn!)} of ${count.format(summary.total)} in the data drawn` : `${count.format(summary.total)} in the data, 1 in ${meta.sampleRate}`}
+                  </span>
+                )}
+                {(hidden || view.showAll) && (
+                  <button type="button" className="quiet" onClick={() => set({ showAll: !view.showAll })}>{view.showAll ? 'Thin out' : 'Show all'}</button>
+                )}
+              </div>
+            )}
           </div>
           <div className="layer" data-on={view.showHeat}>
             <label className="switch"><input type="checkbox" checked={view.showHeat} onChange={(e) => set({ showHeat: e.target.checked })} />Heat map</label>
@@ -225,7 +241,7 @@ export function App() {
               <span>{view.hoodFlows ? 'Dropoffs of its pickups' : `${{ pickup: 'Pickups', dropoff: 'Dropoffs', either: 'Trips inside' }[type]} in each`}</span>
               <span>
                 0<i style={{ background: `linear-gradient(90deg, ${NEIGHBORHOOD_RAMP.join(', ')})` }} />
-                <span data-testid="most">{summary?.most != null ? count.format(summary.most) : 'most'}</span>
+                <span data-testid="most">{summary?.most != null ? approx(summary.most, sampled ? undefined : 0) : 'most'}</span>
               </span>
             </span>
             <label className="option" title="Point at a neighborhood: the others are coloured by how many of its pickups they receive">
@@ -279,5 +295,6 @@ export function App() {
         />
       )}
     </div>
+    </Dataset.Provider>
   );
 }

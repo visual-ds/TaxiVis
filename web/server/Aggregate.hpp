@@ -5,6 +5,8 @@
 // ScatterPlotWidget compute it. The web_plot_parity test compares them. Amounts
 // are in dollars, distances in miles and durations in minutes.
 #include "TripQuery.hpp"
+#include "Uncertainty.hpp"
+#include <array>
 #include <cstdint>
 #include <ctime>
 #include <limits>
@@ -35,21 +37,56 @@ inline Members membersOf(const Trips &trips, const Groups &groups)
 
 inline int64_t tripSeconds(const KdTrip::Trip &trip) { return int64_t(trip.dropoff_time) - trip.pickup_time; }
 
+// ---- Payment
+
+// The payment codes whose trips record their tip. The files do not say what a
+// code means, but they show it: tips are recorded for card payments and almost
+// never for cash. The server fills this in when it loads the data.
+inline std::array<bool, 256> &cardCodes()
+{
+    static std::array<bool, 256> codes{};
+    return codes;
+}
+inline bool paidByCard(const KdTrip::Trip &trip) { return cardCodes()[trip.payment_type]; }
+
 // ---- Time series
 
 struct Slot {
     uint64_t trips = 0, cabs = 0;
     double miles = 0, fares = 0, tips = 0, tolls = 0, minutes = 0, speeds = 0;
+    // For the sampling error: sums of squares and of products.
+    double miles2 = 0, fares2 = 0, tips2 = 0, tolls2 = 0, minutes2 = 0, speeds2 = 0, revenue2 = 0, fareMiles = 0, tipMiles = 0;
+    // Trips paid by card, the only ones whose tip is known.
+    struct { double trips = 0, tips = 0, tips2 = 0, miles = 0, miles2 = 0, tipMiles = 0; } card;
     void add(const KdTrip::Trip &trip) {
+        const double mile = trip.distance / 100.0, fare = trip.fare_amount / 100.0, tip = trip.tip_amount / 100.0, toll = trip.tolls_amount / 100.0;
         ++trips;
-        miles += trip.distance / 100.0;
-        fares += trip.fare_amount / 100.0;
-        tips += trip.tip_amount / 100.0;
-        tolls += trip.tolls_amount / 100.0;
+        miles += mile;
+        fares += fare;
+        tips += tip;
+        tolls += toll;
+        miles2 += mile * mile;
+        fares2 += fare * fare;
+        tips2 += tip * tip;
+        tolls2 += toll * toll;
+        revenue2 += (fare + tip) * (fare + tip);
+        fareMiles += fare * mile;
+        tipMiles += tip * mile;
+        if (paidByCard(trip)) {
+            card.trips += 1;
+            card.tips += tip;
+            card.tips2 += tip * tip;
+            card.miles += mile;
+            card.miles2 += mile * mile;
+            card.tipMiles += tip * mile;
+        }
         const int64_t seconds = tripSeconds(trip);
         if (seconds > 0) {
-            minutes += seconds / 60.0;
-            speeds += trip.distance * 36.0 / seconds;
+            const double minute = seconds / 60.0, speed = trip.distance * 36.0 / seconds;
+            minutes += minute;
+            speeds += speed;
+            minutes2 += minute * minute;
+            speeds2 += speed * speed;
         }
     }
     double perTrip(double sum) const { return trips ? sum / trips : 0; }
@@ -74,6 +111,41 @@ inline const std::map<std::string, SlotValue> &seriesAttributes()
         {"distance", [](const Slot &s) { return s.perTrip(s.miles); }},
         {"duration", [](const Slot &s) { return s.perTrip(s.minutes); }},
         {"speed", [](const Slot &s) { return s.perTrip(s.speeds); }},
+    };
+    return attributes;
+}
+
+// The same attributes as estimates for the real trips, with their sampling
+// error. `all` is the slot of every trip of the data in the same time, and
+// `cardTips` takes tips per trip and per mile over card trips only. With every
+// trip in the data and tips over all trips, the values are those above.
+typedef Estimate (*SlotEstimate)(const Slot &, const Slot &all, double rate, bool cardTips);
+inline const std::map<std::string, SlotEstimate> &seriesEstimates()
+{
+    static const std::map<std::string, SlotEstimate> attributes = {
+        {"trips", [](const Slot &s, const Slot &all, double rate, bool) { return Sampling{rate, 1, double(all.trips), &s == &all}.count(double(s.trips)); }},
+        {"cabs", [](const Slot &s, const Slot &all, double rate, bool) { return Sampling{rate, 1, double(all.cabs), &s == &all}.count(double(s.cabs)); }},
+        {"fare", [](const Slot &s, const Slot &all, double rate, bool) { return Sampling{rate, 1, double(all.trips), &s == &all}.total(double(s.trips), s.fares, s.fares2); }},
+        {"tip", [](const Slot &s, const Slot &all, double rate, bool) { return Sampling{rate, 1, double(all.trips), &s == &all}.total(double(s.trips), s.tips, s.tips2); }},
+        {"revenue", [](const Slot &s, const Slot &all, double rate, bool) {
+            return Sampling{rate, 1, double(all.trips), &s == &all}.total(double(s.trips), s.fares + s.tips, s.revenue2);
+        }},
+        {"tolls", [](const Slot &s, const Slot &all, double rate, bool) { return Sampling{rate, 1, double(all.trips), &s == &all}.total(double(s.trips), s.tolls, s.tolls2); }},
+        {"fare_per_trip", [](const Slot &s, const Slot &, double rate, bool) { return Sampling{rate}.mean(double(s.trips), s.fares, s.fares2); }},
+        {"tip_per_trip", [](const Slot &s, const Slot &, double rate, bool cardTips) {
+            return cardTips ? Sampling{rate}.mean(s.card.trips, s.card.tips, s.card.tips2) : Sampling{rate}.mean(double(s.trips), s.tips, s.tips2);
+        }},
+        {"tolls_per_trip", [](const Slot &s, const Slot &, double rate, bool) { return Sampling{rate}.mean(double(s.trips), s.tolls, s.tolls2); }},
+        {"distance", [](const Slot &s, const Slot &, double rate, bool) { return Sampling{rate}.mean(double(s.trips), s.miles, s.miles2); }},
+        {"duration", [](const Slot &s, const Slot &, double rate, bool) { return Sampling{rate}.mean(double(s.trips), s.minutes, s.minutes2); }},
+        {"speed", [](const Slot &s, const Slot &, double rate, bool) { return Sampling{rate}.mean(double(s.trips), s.speeds, s.speeds2); }},
+        {"fare_per_mile", [](const Slot &s, const Slot &, double rate, bool) {
+            return Sampling{rate}.ratio(double(s.trips), s.fares, s.miles, s.fares2, s.miles2, s.fareMiles);
+        }},
+        {"tip_per_mile", [](const Slot &s, const Slot &, double rate, bool cardTips) {
+            return cardTips ? Sampling{rate}.ratio(s.card.trips, s.card.tips, s.card.miles, s.card.tips2, s.card.miles2, s.card.tipMiles)
+                            : Sampling{rate}.ratio(double(s.trips), s.tips, s.miles, s.tips2, s.miles2, s.tipMiles);
+        }},
     };
     return attributes;
 }
@@ -144,7 +216,20 @@ inline Histogram histogram(const Members &members, TripValue value, int bins)
 
 // ---- Filters by attribute
 
-// Trips whose value of a histogram attribute is within [min, max].
+// What a filter can be about: the histogram's attributes, how the trip was
+// paid (1 by card, 0 otherwise) and its passengers.
+inline const std::map<std::string, TripValue> &filterAttributes()
+{
+    static const std::map<std::string, TripValue> attributes = [] {
+        std::map<std::string, TripValue> all = histogramAttributes();
+        all["card"] = [](const KdTrip::Trip &t) { return paidByCard(t) ? 1.f : 0.f; };
+        all["passengers"] = [](const KdTrip::Trip &t) { return float(t.passengers); };
+        return all;
+    }();
+    return attributes;
+}
+
+// Trips whose value of an attribute is within [min, max].
 struct Filter {
     TripValue value;
     float min = std::numeric_limits<float>::lowest(), max = std::numeric_limits<float>::max();

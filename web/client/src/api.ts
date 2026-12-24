@@ -8,6 +8,8 @@ export interface Meta {
   years: number[];
   neighborhoods: boolean; // whether the server has their outlines
   streets: boolean; // and the street map, for the animation
+  sampleRate: number; // the data keeps one trip in so many; 1 when it has them all
+  cardTips: boolean; // tips are only recorded for card trips
 }
 
 /** New York wall-clock times, "yyyy-mm-ddThh:mm". */
@@ -24,8 +26,10 @@ export interface Filter {
 }
 
 export interface Trips {
-  total: number;
+  total: number; // in the data
   drawn: number;
+  estimate: number; // of the real trips, when the data is a sample
+  margin: number; // half its 95% interval
   pickups: Float32Array; // longitude, latitude pairs
   dropoffs: Float32Array;
 }
@@ -49,25 +53,35 @@ export async function fetchTrips(
   );
   const buffer = await response.arrayBuffer();
   const [total, drawn] = new Uint32Array(buffer, 0, 2);
+  const [estimate, margin] = new Float64Array(buffer, 8, 2);
   return {
     total,
     drawn,
-    pickups: new Float32Array(buffer, 8, drawn * 2),
-    dropoffs: new Float32Array(buffer, 8 + drawn * 8, drawn * 2),
+    estimate,
+    margin,
+    pickups: new Float32Array(buffer, 24, drawn * 2),
+    dropoffs: new Float32Array(buffer, 24 + drawn * 8, drawn * 2),
   };
 }
 
 /** What to plot; attributes are named as in the server. */
 export type PlotRequest =
-  | { plot: 'series' | 'histogram'; attribute: string; bins: number }
-  | { plot: 'scatter'; x: string; y: string };
+  | { plot: 'series' | 'histogram'; attribute: string; bins: number; tips?: 'card' | 'all' }
+  | { plot: 'scatter'; x: string; y: string; tips?: 'card' | 'all' };
+
+/** Values are estimates of the real trips; `margins` are half their 95% intervals, null when the trips are too few to tell. */
+interface Series {
+  group: number;
+  values: number[];
+  margins?: (number | null)[];
+}
 
 /** Group -1 holds every trip, when there are no regions; with `compare`, 1 is the first range. */
 export type PlotData =
-  | { plot: 'series'; start: number; end: number; width: number; groups: { group: number; values: number[] }[] } // seconds
-  | { plot: 'histogram'; low: number; high: number; groups: { group: number; values: number[] }[] }
+  | { plot: 'series'; start: number; end: number; width: number; groups: Series[]; tips?: 'card' | 'all' } // seconds
+  | { plot: 'histogram'; low: number; high: number; groups: Series[]; tips?: 'card' | 'all' }
   | {
-      plot: 'scatter'; total: number; drawn: number; xRange: [number, number]; yRange: [number, number];
+      plot: 'scatter'; total: number; drawn: number; xRange: [number, number]; yRange: [number, number]; tips?: 'card' | 'all';
       groups: { group: number; x: number[]; y: number[] }[];
     };
 
@@ -79,7 +93,9 @@ export async function fetchPlot(
 }
 
 export interface HeatMap {
-  trips: number;
+  trips: number; // in the data
+  estimate: number; // of the real trips
+  margin: number;
   canvas: HTMLCanvasElement;
 }
 
@@ -90,15 +106,16 @@ export async function fetchHeatMap(
   const body = JSON.stringify({ ranges, constraints, filters, ends, step, relative });
   const buffer = await (await checked(await fetch('/api/heatmap', { method: 'POST', body, signal }))).arrayBuffer();
   const [trips, side] = new Uint32Array(buffer, 0, 2);
-  const palette = new Uint32Array(buffer, 8, 256);
-  const positions = new Uint8Array(buffer, 8 + 1024);
+  const [estimate, margin] = new Float64Array(buffer, 8, 2);
+  const palette = new Uint32Array(buffer, 24, 256);
+  const positions = new Uint8Array(buffer, 24 + 1024);
   const image = new ImageData(side, side);
   const pixels = new Uint32Array(image.data.buffer);
   positions.forEach((position, i) => { pixels[i] = palette[position]; });
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = side;
   canvas.getContext('2d')!.putImageData(image, 0, 0);
-  return { trips, canvas };
+  return { trips, estimate, margin, canvas };
 }
 
 /** The selected trips as a CSV file, like the desktop application's. */
@@ -111,12 +128,19 @@ export async function fetchNeighborhoods(): Promise<GeoJSON.FeatureCollection> {
   return (await checked(await fetch('/api/neighborhoods'))).json();
 }
 
-/** Trips of each neighborhood, in the order of the outlines; with `either`, those that start and end in it. */
+/** Trips of each neighborhood, in the order of the outlines: those in the data, and the estimates of the real ones with their margins. */
+export interface NeighborhoodCounts {
+  counts: number[];
+  estimates: number[];
+  margins: number[];
+}
+
+/** With `either`, the trips that start and end in the neighborhood. */
 export async function fetchNeighborhoodCounts(
   ranges: TimeRange[], constraints: Constraint[], filters: Filter[], ends: RegionType, signal: AbortSignal,
-): Promise<number[]> {
+): Promise<NeighborhoodCounts> {
   const body = JSON.stringify({ ranges, constraints, filters, ends });
-  return (await (await checked(await fetch('/api/neighborhoods', { method: 'POST', body, signal }))).json()).counts;
+  return (await checked(await fetch('/api/neighborhoods', { method: 'POST', body, signal }))).json();
 }
 
 /** The ways of the trips along the streets, for deck.gl's trips layer. */

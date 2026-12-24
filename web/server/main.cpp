@@ -1,7 +1,7 @@
 // TaxiVis web server: answers trip queries over HTTP and serves the web client.
 //
 //   taxivis_server DATA.kdtrip [--port 8080] [--host 127.0.0.1] [--client DIR] [--neighborhoods FILE]
-//                  [--streets FILE]
+//                  [--streets FILE] [--sample RATE]
 //
 // For internal use: there is no authentication, so it only listens on this
 // computer unless --host says otherwise. The API is described in web/README.md.
@@ -22,6 +22,12 @@
 namespace json = boost::json;
 
 struct BadRequest : std::runtime_error { using std::runtime_error::runtime_error; };
+
+// What is known of the data set as a whole, set once before serving.
+static struct {
+    double rate = 1;       // it keeps one trip in so many (--sample)
+    bool cardTips = false; // tips are recorded for some payment codes and not for others
+} dataset;
 
 // "2012-12-31T00:00" or with seconds, New York wall-clock time.
 static uint32_t parseTime(const json::object &request, const char *name)
@@ -107,7 +113,7 @@ static Value parseAttribute(const json::object &request, const char *name, const
     return found->second;
 }
 
-// "filters": [{attribute, min?, max?}], of the histogram's attributes.
+// "filters": [{attribute, min?, max?}], of the attributes a filter can be about.
 static std::vector<Filter> parseFilters(const json::object &request)
 {
     std::vector<Filter> filters;
@@ -116,7 +122,7 @@ static std::vector<Filter> parseFilters(const json::object &request)
     for (const json::value &item : list->as_array()) {
         const json::object &object = item.as_object();
         Filter filter;
-        filter.value = parseAttribute(object, "attribute", histogramAttributes());
+        filter.value = parseAttribute(object, "attribute", filterAttributes());
         if (const json::value *min = object.if_contains("min")) filter.min = min->to_number<float>();
         if (const json::value *max = object.if_contains("max")) filter.max = max->to_number<float>();
         filters.push_back(filter);
@@ -129,6 +135,30 @@ static Trips selectedTrips(const KdTrip &data, const std::vector<Period> &period
                            const std::vector<Filter> &filters)
 {
     return filtered(queryTrips(data, periods, constraints), filters);
+}
+
+// How many trips of the data are in the periods, wherever they are: what the
+// sampling error of a selection is measured against.
+static Sampling samplingOf(const KdTrip &data, const std::vector<Period> &periods, const Trips &selected, bool everything)
+{
+    Sampling sampling{dataset.rate, int(periods.size()), double(selected.size()), everything};
+    if (sampling.sampled() && !everything) sampling.all = double(queryTrips(data, periods, {}).size());
+    return sampling;
+}
+
+// Whether tips are taken over card trips only: "tips": "all" asks for every trip.
+static bool cardTipsOnly(const json::object &request)
+{
+    const json::value *tips = request.if_contains("tips");
+    if (!tips) return dataset.cardTips;
+    const std::string choice(tips->as_string().c_str());
+    if (choice != "card" && choice != "all") throw BadRequest("tips is card or all");
+    return dataset.cardTips && choice == "card";
+}
+
+static json::value marginValue(double margin)
+{
+    return margin < 0 ? json::value(nullptr) : json::value(margin);
 }
 
 static std::string dayText(int day)
@@ -152,14 +182,21 @@ static std::string metaResponse(const KdTrip &data, bool neighborhoods, bool str
         {"lastDay", dayText(days.empty() ? initial : *days.rbegin())},
         {"years", json::value_from(years)},
         {"neighborhoods", neighborhoods},
-        {"streets", streets}});
+        {"streets", streets},
+        {"sampleRate", dataset.rate},
+        {"cardTips", dataset.cardTips}});
 }
 
-// Little-endian: uint32 total, uint32 drawn, then `drawn` pickup positions and
-// `drawn` dropoff positions, each float32 longitude, latitude.
+// Little-endian: uint32 total, uint32 drawn, float64 estimate of the real trips
+// and float64 half its 95% interval, then `drawn` pickup positions and `drawn`
+// dropoff positions, each float32 longitude, latitude.
 static std::string tripsResponse(const KdTrip &data, const json::object &request)
 {
-    const Trips trips = selectedTrips(data, parsePeriods(request), parseConstraints(request), parseFilters(request));
+    const std::vector<Period> periods = parsePeriods(request);
+    const std::vector<Constraint> constraints = parseConstraints(request);
+    const std::vector<Filter> filters = parseFilters(request);
+    const Trips trips = selectedTrips(data, periods, constraints, filters);
+    const Estimate real = samplingOf(data, periods, trips, constraints.empty() && filters.empty()).count(double(trips.size()));
     size_t limit = trips.size();
     if (const json::value *zoom = request.if_contains("zoom")) limit = tripLimit(zoom->to_number<double>());
     const Trips drawn = thinned(trips, limit);
@@ -169,7 +206,9 @@ static std::string tripsResponse(const KdTrip &data, const json::object &request
     positions.reserve(drawn.size() * 4);
     for (const KdTrip::Trip *trip : drawn) { positions.push_back(trip->pickup_long); positions.push_back(trip->pickup_lat); }
     for (const KdTrip::Trip *trip : drawn) { positions.push_back(trip->dropoff_long); positions.push_back(trip->dropoff_lat); }
+    const double estimate[2] = {real.value, real.margin};
     std::string body(reinterpret_cast<const char*>(counts), sizeof(counts));
+    body.append(reinterpret_cast<const char*>(estimate), sizeof(estimate));
     body.append(reinterpret_cast<const char*>(positions.data()), positions.size() * sizeof(float));
     return body;
 }
@@ -207,31 +246,55 @@ static std::string aggregateResponse(const KdTrip &data, const json::object &req
     const bool compare = option && option->as_bool();
     // Either the trips of all the periods by region group, or those of each
     // period, whose series all start together and last as the longest one.
-    Members members;
+    // `everything` holds, for each of them, all the trips of the data in the same
+    // time: what the sampling error is measured against. It is only needed, and
+    // only filled in, when the data is a sample and something narrows the selection.
+    Members members, everything;
+    const bool narrowed = dataset.rate > 1 && !(constraints.empty() && filters.empty());
     uint32_t start = periods.front().start, end = periods.back().end;
     if (compare) {
         uint32_t longest = 0;
         for (size_t i = 0; i < periods.size(); ++i) {
             members[int(i) + 1] = selectedTrips(data, {periods[i]}, constraints, filters);
+            if (narrowed) everything[int(i) + 1] = queryTrips(data, periods[i].start, periods[i].end, {});
             longest = std::max(longest, periods[i].end - periods[i].start);
         }
         end = start + longest;
     } else {
         for (const Period &period : periods) { start = std::min(start, period.start); end = std::max(end, period.end); }
         members = membersOf(selectedTrips(data, periods, constraints, filters), parseGroups(request, constraints));
+        if (narrowed) {
+            const Trips all = queryTrips(data, periods, {});
+            for (const auto &group : members) everything[group.first] = all;
+        }
     }
+    const auto allOf = [&](int group) -> const Trips & { return narrowed ? everything.at(group) : members.at(group); };
+    const bool cardTips = cardTipsOnly(request);
+    const auto cardOnly = [&] { // tips are only known for these
+        for (auto &group : members)
+            group.second.erase(std::remove_if(group.second.begin(), group.second.end(), [](const KdTrip::Trip *trip) { return !paidByCard(*trip); }),
+                               group.second.end());
+    };
     const std::string plot(request.at("plot").as_string().c_str());
     json::object response{{"plot", plot}};
     json::array list;
 
     if (plot == "series") {
-        const SlotValue value = parseAttribute(request, "attribute", seriesAttributes());
+        const SlotEstimate estimate = parseAttribute(request, "attribute", seriesEstimates());
         const int bins = parseBins(request);
         for (const auto &group : members) {
             const uint32_t from = compare ? periods[group.first - 1].start : start;
-            json::array values;
-            for (const Slot &slot : timeSeries(group.second, from, from + (end - start), bins)) values.push_back(value(slot));
-            list.push_back(json::object{{"group", group.first}, {"values", std::move(values)}});
+            const std::vector<Slot> slots = timeSeries(group.second, from, from + (end - start), bins);
+            // The same slots stand for every trip when nothing narrows the selection: then there is no error to speak of.
+            const std::vector<Slot> others = narrowed ? timeSeries(allOf(group.first), from, from + (end - start), bins) : std::vector<Slot>();
+            const std::vector<Slot> &all = narrowed ? others : slots;
+            json::array values, margins;
+            for (int i = 0; i < bins; ++i) {
+                const Estimate each = estimate(slots[i], all[i], dataset.rate, cardTips);
+                values.push_back(each.value);
+                margins.push_back(marginValue(each.margin));
+            }
+            list.push_back(json::object{{"group", group.first}, {"values", std::move(values)}, {"margins", std::move(margins)}});
         }
         response["start"] = start;
         response["end"] = end;
@@ -239,13 +302,24 @@ static std::string aggregateResponse(const KdTrip &data, const json::object &req
     } else if (plot == "histogram") {
         const TripValue value = parseAttribute(request, "attribute", histogramAttributes());
         const int bins = parseBins(request);
+        if (cardTips && std::string(request.at("attribute").as_string().c_str()) == "tip") cardOnly();
         const Histogram result = histogram(members, value, bins);
-        for (const auto &group : result.counts)
-            list.push_back(json::object{{"group", group.first}, {"values", json::value_from(group.second)}});
+        for (const auto &group : result.counts) {
+            const Sampling sampling{dataset.rate, int(compare ? 1 : periods.size()), double(allOf(group.first).size())};
+            json::array values, margins;
+            for (uint32_t count : group.second) {
+                const Estimate each = sampling.count(count);
+                values.push_back(each.value);
+                margins.push_back(each.margin);
+            }
+            list.push_back(json::object{{"group", group.first}, {"values", std::move(values)}, {"margins", std::move(margins)}});
+        }
         response["low"] = result.low;
         response["high"] = result.high;
     } else if (plot == "scatter") {
         const TripCoordinate x = parseAttribute(request, "x", scatterAttributes()), y = parseAttribute(request, "y", scatterAttributes());
+        const TripCoordinate tip = scatterAttributes().at("tip");
+        if (cardTips && (x == tip || y == tip)) cardOnly();
         size_t total = 0, drawn = 0;
         for (const auto &group : members) total += group.second.size();
         for (const auto &group : members) {
@@ -272,6 +346,7 @@ static std::string aggregateResponse(const KdTrip &data, const json::object &req
         response["drawn"] = drawn;
     } else throw BadRequest("unknown plot: " + plot);
     response["groups"] = std::move(list);
+    response["tips"] = cardTips ? "card" : "all";
     return json::serialize(response);
 }
 
@@ -283,8 +358,9 @@ static std::string endsOf(const json::object &request)
     return ends;
 }
 
-// Little-endian: uint32 trips, uint32 side, 256 palette entries as RGBA bytes,
-// then side * side palette positions by rows from the northwest corner.
+// Little-endian: uint32 trips, uint32 side, float64 estimate of the real trips
+// and float64 half its 95% interval, 256 palette entries as RGBA bytes, then
+// side * side palette positions by rows from the northwest corner.
 static std::string heatMapResponse(const KdTrip &data, const json::object &request)
 {
     const std::vector<Period> periods = parsePeriods(request);
@@ -295,13 +371,18 @@ static std::string heatMapResponse(const KdTrip &data, const json::object &reque
     if (step != 1 && step != 2 && step != 4) throw BadRequest("step must be 1, 2 or 4");
     double seconds = 0;
     for (const Period &period : periods) seconds += period.end - period.start;
-    const Trips trips = selectedTrips(data, periods, parseConstraints(request), parseFilters(request));
+    const std::vector<Constraint> constraints = parseConstraints(request);
+    const std::vector<Filter> filters = parseFilters(request);
+    const Trips trips = selectedTrips(data, periods, constraints, filters);
+    const Estimate real = samplingOf(data, periods, trips, constraints.empty() && filters.empty()).count(double(trips.size()));
     const json::value *relative = request.if_contains("relative");
     const HeatMap map(trips, ends != "dropoff", ends != "pickup", std::max(1.0, seconds) / 3600, relative && relative->as_bool());
 
     const uint32_t header[2] = {uint32_t(trips.size()), uint32_t(HeatMap::kSize / step)};
+    const double estimate[2] = {real.value, real.margin};
     std::string body(reinterpret_cast<const char*>(header), sizeof(header));
-    body.reserve(sizeof(header) + 1024 + size_t(header[1]) * header[1]);
+    body.append(reinterpret_cast<const char*>(estimate), sizeof(estimate));
+    body.reserve(body.size() + 1024 + size_t(header[1]) * header[1]);
     for (uint32_t color : HeatMap::palette()) for (int shift : {16, 8, 0, 24}) body.push_back(char(color >> shift & 255));
     for (int y = 0; y < HeatMap::kSize; y += step)
         for (int x = 0; x < HeatMap::kSize; x += step) body.push_back(char(map.pixels[size_t(y) * HeatMap::kSize + x]));
@@ -319,6 +400,7 @@ int main(int argc, char **argv)
     tzset();
 
     std::string file, host = "127.0.0.1", client, neighborhoodFile, streetFile;
+    double rate = 1;
     int port = 8080;
     for (int i = 1; i < argc; ++i) {
         const std::string option = argv[i];
@@ -327,16 +409,38 @@ int main(int argc, char **argv)
         else if (option == "--client" && i + 1 < argc) client = argv[++i];
         else if (option == "--neighborhoods" && i + 1 < argc) neighborhoodFile = argv[++i];
         else if (option == "--streets" && i + 1 < argc) streetFile = argv[++i];
+        else if (option == "--sample" && i + 1 < argc) rate = std::atof(argv[++i]);
         else if (file.empty() && option[0] != '-') file = option;
         else { file.clear(); break; }
     }
-    if (file.empty()) {
-        std::cerr << "Usage: taxivis_server DATA.kdtrip [--port 8080] [--host 127.0.0.1] [--client DIR] [--neighborhoods FILE] [--streets FILE]\n";
+    if (file.empty() || !(rate >= 1)) {
+        std::cerr << "Usage: taxivis_server DATA.kdtrip [--port 8080] [--host 127.0.0.1] [--client DIR] [--neighborhoods FILE] [--streets FILE]\n"
+                     "                      [--sample RATE]   the data keeps one trip in RATE, taken in order of pickup\n";
         return 2;
     }
 
     try {
-        const KdTrip data(file);
+        KdTrip loaded(file);
+        // Which payment codes record tips: at least half of their trips have one.
+        // The data distinguishes them when a common code almost never does.
+        {
+            std::array<uint64_t, 256> trips{}, tipped{};
+            for (auto trip = loaded.begin(); trip != loaded.end(); trip++) {
+                ++trips[trip->payment_type];
+                tipped[trip->payment_type] += trip->tip_amount > 0;
+            }
+            bool card = false, cash = false;
+            for (int code = 0; code < 256; ++code) {
+                if (trips[code] * 200 < loaded.tripCount()) continue; // under 0.5% of the trips
+                cardCodes()[code] = tipped[code] * 2 >= trips[code];
+                card = card || cardCodes()[code];
+                cash = cash || (trips[code] * 20 >= loaded.tripCount() && tipped[code] * 20 <= trips[code]);
+            }
+            dataset.cardTips = card && cash;
+            if (!dataset.cardTips) cardCodes().fill(false);
+        }
+        dataset.rate = rate;
+        const KdTrip &data = loaded;
         std::unique_ptr<const Neighborhoods> neighborhoods;
         if (!neighborhoodFile.empty()) neighborhoods.reset(new Neighborhoods(neighborhoodFile));
         const std::string outlines = neighborhoods ? neighborhoods->geoJson() : std::string();
@@ -380,7 +484,10 @@ int main(int argc, char **argv)
             });
             // Trips of each neighborhood, in the order of the outlines.
             post("/api/neighborhoods", [&](const KdTrip &trips, const json::object &request) {
-                const Trips selected = selectedTrips(trips, parsePeriods(request), parseConstraints(request), parseFilters(request));
+                const std::vector<Period> periods = parsePeriods(request);
+                const std::vector<Constraint> constraints = parseConstraints(request);
+                const std::vector<Filter> filters = parseFilters(request);
+                const Trips selected = selectedTrips(trips, periods, constraints, filters);
                 // With an origin, where its pickups are dropped off.
                 if (const json::value *origin = request.if_contains("origin")) {
                     const int64_t id = origin->to_number<int64_t>();
@@ -388,7 +495,18 @@ int main(int argc, char **argv)
                     return json::serialize(json::object{{"counts", json::value_from(neighborhoods->destinations(selected, size_t(id)))}});
                 }
                 const std::string ends = endsOf(request);
-                return json::serialize(json::object{{"counts", json::value_from(neighborhoods->counts(selected, ends != "dropoff", ends != "pickup"))}});
+                // `counts` are the trips in the data; `estimates` the real trips, and `margins` half their 95% intervals.
+                const std::vector<uint32_t> counts = neighborhoods->counts(selected, ends != "dropoff", ends != "pickup");
+                Sampling sampling = samplingOf(trips, periods, selected, constraints.empty() && filters.empty());
+                sampling.whole = false; // a neighborhood is never all the trips
+                json::array estimates, margins;
+                for (uint32_t count : counts) {
+                    const Estimate each = sampling.count(count);
+                    estimates.push_back(each.value);
+                    margins.push_back(each.margin);
+                }
+                return json::serialize(json::object{
+                    {"counts", json::value_from(counts)}, {"estimates", std::move(estimates)}, {"margins", std::move(margins)}});
             }, "application/json");
         }
 

@@ -1,6 +1,6 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { fetchDestinations, fetchHeatMap, fetchNeighborhoodCounts, fetchRoutes, fetchTrips, type HeatMap, type Routes, type TimeRange, type Trips } from './api';
+import { fetchDestinations, fetchHeatMap, fetchNeighborhoodCounts, fetchRoutes, fetchTrips, type HeatMap, type NeighborhoodCounts, type Routes, type TimeRange, type Trips } from './api';
 import { MapView, ZOOM_OFFSET, type Camera, type MapHandle } from './MapView';
 import { Playback } from './Playback';
 import { NeighborhoodLayer } from './Neighborhoods';
@@ -12,7 +12,9 @@ import type { ViewState } from './view';
 
 /** What the side bar says of a view's results. */
 export interface Summary {
-  total: number | null; // trips selected
+  total: number | null; // trips selected, in the data
+  estimate: number | null; // of the real trips, and half its 95% interval
+  margin: number | null;
   drawn: number | null;
   busy: boolean;
   most: number | null; // trips of the busiest neighborhood
@@ -47,7 +49,7 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [heat, setHeat] = useState<HeatMap | null>(null);
-  const [hoodCounts, setHoodCounts] = useState<number[] | null>(null);
+  const [hoodCounts, setHoodCounts] = useState<NeighborhoodCounts | null>(null);
   const [routes, setRoutes] = useState<Routes | null>(null);
   const [trail, setTrail] = useState(120);
   const handle = useRef<MapHandle>(null);
@@ -115,7 +117,7 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
     return () => controller.abort();
   }, [ranges, what, showRoutes, straightRoutes]);
 
-  const most = showHoods && !hoodFlows && hoodCounts ? Math.max(...hoodCounts) : null;
+  const most = showHoods && !hoodFlows && hoodCounts ? Math.max(...hoodCounts.estimates) : null;
   const destinations = useMemo(() => {
     const [where, limits] = JSON.parse(what);
     return (origin: number, signal: AbortSignal) => fetchDestinations(ranges, where, limits, origin, signal);
@@ -128,7 +130,7 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
     change({ graph: addRegion(before, kind, outline), selection: new Set([before.nextId]) });
   }, [change]);
   useEffect(
-    () => onSummary(id, { total: trips?.total ?? null, drawn: trips?.drawn ?? null, busy, most, routed: routes?.count ?? null, straight: routes?.straight ?? null }),
+    () => onSummary(id, { total: trips?.total ?? null, estimate: trips?.estimate ?? null, margin: trips?.margin ?? null, drawn: trips?.drawn ?? null, busy, most, routed: routes?.count ?? null, straight: routes?.straight ?? null }),
     [onSummary, id, trips, busy, most, routes],
   );
 

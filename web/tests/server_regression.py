@@ -21,9 +21,10 @@ def get(path, body=None):
 def trips(**request):
     status, body = get('/api/trips', request)
     assert status == 200, body
-    total, drawn = struct.unpack_from('<II', body)
-    assert len(body) == 8 + drawn * 16
-    values = struct.unpack_from(f'<{drawn * 4}f', body, 8)
+    total, drawn, estimate, margin = struct.unpack_from('<IIdd', body)
+    assert len(body) == 24 + drawn * 16
+    assert (estimate, margin) == (total, 0)                    # every trip is in the data: nothing to estimate
+    values = struct.unpack_from(f'<{drawn * 4}f', body, 24)
     points = list(zip(values[::2], values[1::2]))
     return total, points[:drawn], points[drawn:]
 
@@ -39,7 +40,8 @@ try:
 
     meta = json.loads(get('/api/meta')[1])
     assert meta == {'trips': 10000, 'initialDay': '2013-01-13', 'firstDay': '2013-01-13',
-                    'lastDay': '2013-01-13', 'years': [2013], 'neighborhoods': True, 'streets': True}, meta
+                    'lastDay': '2013-01-13', 'years': [2013], 'neighborhoods': True, 'streets': True,
+                    'sampleRate': 1, 'cardTips': True}, meta
 
     day = {'start': '2013-01-13T00:00', 'end': '2013-01-14T00:00'}
     total, pickups, dropoffs = trips(**day)
@@ -71,6 +73,7 @@ try:
 
     series = aggregate(plot='series', attribute='trips', bins=24)
     assert series['width'] == 3600 and series['end'] - series['start'] == 86400
+    assert series['groups'][0]['margins'] == [0] * 24 and series['tips'] in ('card', 'all')
     assert [g['group'] for g in series['groups']] == [-1]
     assert len(series['groups'][0]['values']) == 24 and sum(series['groups'][0]['values']) == 9795
     regions = [{'pickup': midtown, 'group': 3}, {'dropoff': midtown, 'group': 1}, {'dropoff': midtown, 'group': 3}]
@@ -105,8 +108,8 @@ try:
     assert [sum(g['values']) for g in series['groups']] == each and series['groups'][0]['values'][1] < each[0] / 10
 
     status, body = get('/api/heatmap', {**day, 'ends': 'pickup', 'step': 4})
-    assert status == 200 and struct.unpack_from('<II', body) == (9795, 512) and len(body) == 8 + 1024 + 512 * 512
-    pixels = body[1032:]
+    assert status == 200 and struct.unpack_from('<IIdd', body) == (9795, 512, 9795, 0) and len(body) == 24 + 1024 + 512 * 512
+    pixels = body[1048:]
     assert sum(p < 230 for p in pixels) > 500 and pixels.count(255) > 100000
     for path, bad in [('trips', {'ranges': []}), ('trips', {'ranges': [{}]}), ('trips', {'ranges': [morning] * 5001}),
                       ('heatmap', day), ('heatmap', {**day, 'ends': 'x'}), ('heatmap', {**day, 'ends': 'pickup', 'step': 3}),
@@ -151,7 +154,7 @@ try:
     assert get('/api/neighborhoods', {**day, 'origin': 132})[0] == 400
     plain = get('/api/heatmap', {**day, 'ends': 'pickup', 'step': 4})[1]
     relative = get('/api/heatmap', {**day, 'ends': 'pickup', 'step': 4, 'relative': True})[1]
-    assert len(relative) == len(plain) and relative != plain and min(relative[1032:]) < 128
+    assert len(relative) == len(plain) and relative != plain and min(relative[1048:]) < 128
     # Routes along the streets: each trip within its own times.
     morning = {'start': '2013-01-13T08:00', 'end': '2013-01-13T09:00'}
     status, body = get('/api/routes', morning)
@@ -183,9 +186,70 @@ try:
     assert struct.unpack_from('<5I', get('/api/routes', {**morning, 'limit': 20})[1])[:2] == (263, 20)
     for bad in [{}, {**morning, 'limit': 0}, {**morning, 'limit': 50001}, {**morning, 'limit': 'x'}, {**morning, 'straight': 1}]:
         assert get('/api/routes', bad)[0] == 400, bad
+    # Payment: tips are recorded for card trips only, so that is where tips are averaged, unless asked.
+    card, cash = ([{'attribute': 'card', 'min': 1}], [{'attribute': 'card', 'max': 0}])
+    by_card, by_cash = trips(**day, filters=card)[0], trips(**day, filters=cash)[0]
+    assert by_card + by_cash == 9795 and 4000 < by_card < 5500
+    per_trip = {tips: aggregate(plot='series', attribute='tip_per_trip', bins=1, **({'tips': tips} if tips else {})) for tips in ('', 'card', 'all')}
+    assert per_trip['']['tips'] == per_trip['card']['tips'] == 'card' and per_trip['all']['tips'] == 'all'
+    of_card, of_all = per_trip['card']['groups'][0]['values'][0], per_trip['all']['groups'][0]['values'][0]
+    assert per_trip['']['groups'][0]['values'][0] == of_card and 1.5 < of_card < 4
+    assert -0.01 < of_all * 9795 - of_card * by_card < 60        # the same tips over all the trips, plus the odd cash tip
+    assert sum(aggregate(plot='histogram', attribute='tip', bins=5)['groups'][0]['values']) == by_card
+    assert sum(aggregate(plot='histogram', attribute='tip', bins=5, tips='all')['groups'][0]['values']) == 9795
+    assert aggregate(plot='scatter', x='tip', y='fare')['total'] == by_card
+    assert aggregate(plot='scatter', x='distance', y='fare')['total'] == 9795
+    assert trips(**day, filters=[{'attribute': 'passengers', 'min': 5}])[0] == 1272 + 756   # five and six passengers
+    assert get('/api/aggregate', {**day, 'plot': 'series', 'attribute': 'tip', 'bins': 1, 'tips': 'cash'})[0] == 400
     assert get('/api/unknown')[0] == 404
     assert process.poll() is None
+    exact = {'series': aggregate(plot='series', attribute='trips', bins=24, constraints=[{'pickup': midtown}]),
+             'fares': aggregate(plot='series', attribute='fare_per_trip', bins=24, constraints=[{'pickup': midtown}]),
+             'bars': aggregate(plot='histogram', attribute='distance', bins=10),
+             'hoods': json.loads(get('/api/neighborhoods', {**day, 'ends': 'pickup'})[1])['counts'],
+             'midtown': trips(**day, constraints=[{'pickup': midtown}])[0]}
+finally:
+    process.terminate()
+    process.wait(10)
+
+# The same file as a sample of one trip in 24: answers are estimates of the real trips, with the half of their 95% interval.
+process = subprocess.Popen([server, sample, '--port', '0', '--neighborhoods', hoods, '--sample', '24'], stdout=subprocess.PIPE, text=True)
+try:
+    process.stdout.readline()
+    url = process.stdout.readline().split()[1]
+    assert json.loads(get('/api/meta')[1])['sampleRate'] == 24
+
+    def estimate(**request):
+        return struct.unpack_from('<IIdd', get('/api/trips', {**day, 'zoom': 12, **request})[1])
+
+    total, _, real, margin = estimate()
+    assert (total, real) == (9795, 24 * 9795) and 0 < margin < 20      # every trip of the day: almost exact
+    total, _, real, margin = estimate(constraints=[{'pickup': midtown}])
+    usual = 24 * 1.96 * total ** 0.5                                   # what a random sample would give
+    assert total == exact['midtown'] and real == 24 * total and 0.5 * usual < margin < usual
+    assert struct.unpack_from('<IIdd', get('/api/heatmap', {**day, 'ends': 'pickup', 'step': 4})[1])[2] == 24 * 9795
+
+    whole = aggregate(plot='series', attribute='trips', bins=24)['groups'][0]
+    assert sum(whole['values']) == 24 * 9795 and all(0 < m < 20 for m in whole['margins'])
+    series = aggregate(plot='series', attribute='trips', bins=24, constraints=[{'pickup': midtown}])['groups'][0]
+    assert series['values'] == [24 * v for v in exact['series']['groups'][0]['values']]
+    assert all(m > 15 for m in series['margins'])                      # even where no trip was seen
+    assert max(series['margins']) > 500
+    fares = aggregate(plot='series', attribute='fare_per_trip', bins=24, constraints=[{'pickup': midtown}])['groups'][0]
+    assert fares['values'] == exact['fares']['groups'][0]['values']     # a mean is not scaled
+    seen = exact['series']['groups'][0]['values']
+    assert all((m is None) == (n < 10) for m, n in zip(fares['margins'], seen)) and any(m for m in fares['margins'])
+    assert all(m is None or 0 < m < 40 for m in fares['margins'])
+    bars = aggregate(plot='histogram', attribute='distance', bins=10)['groups'][0]
+    assert bars['values'] == [24 * v for v in exact['bars']['groups'][0]['values']] and all(m > 0 for m in bars['margins'])
+    places = json.loads(get('/api/neighborhoods', {**day, 'ends': 'pickup'})[1])
+    assert places['counts'] == exact['hoods'] and places['estimates'] == [24 * n for n in exact['hoods']]
+    assert all(m > 0 for m in places['margins']) and max(places['margins']) < 24 * 2 * max(exact['hoods']) ** 0.5
+    assert get('/api/meta', None)[0] == 200 and process.poll() is None
     print('Server API passed')
 finally:
     process.terminate()
     process.wait(10)
+
+# A rate under 1 makes no sense.
+assert subprocess.run([server, sample, '--sample', '0.5'], capture_output=True).returncode == 2

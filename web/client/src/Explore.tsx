@@ -1,6 +1,7 @@
 import { Map as MapLibre, type GeoJSONSource, type LngLatLike } from 'maplibre-gl';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { fetchHeatMap, type Filter, type HeatMap, type TimeRange } from './api';
+import { approx, Dataset } from './estimate';
 import { HeatLegend } from './HeatLegend';
 import { showHeatMap } from './heat';
 import { STYLE } from './MapView';
@@ -114,6 +115,7 @@ function Slice({ range, color, graph, filters, ends, camera, register, share, ac
   const [map, setMap] = useState<MapLibre | null>(null);
   const [heat, setHeat] = useState<HeatMap | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { sampleRate } = useContext(Dataset);
 
   useEffect(() => {
     const created = new MapLibre({
@@ -167,7 +169,7 @@ function Slice({ range, color, graph, filters, ends, camera, register, share, ac
         <strong>{nameRange(range)}</strong>
         <button type="button" className="quiet" title="Query this time on the main map" onClick={onOpen}>Open</button>
         <span className="total"><i style={{ width: `${share * 100}%` }} /></span>
-        <span>{error ?? (heat ? `${heat.trips.toLocaleString('en-US')} trips` : '…')}</span>
+        <span>{error ?? (heat ? `${sampleRate > 1 ? approx(heat.estimate, heat.margin) : heat.trips.toLocaleString('en-US')} trips` : '…')}</span>
       </figcaption>
       <div ref={container} />
     </figure>

@@ -1,10 +1,12 @@
+import { approx } from './estimate';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 
 type Range = [low: number, high: number];
 
+/** `spread` is half the 95% interval of each value: null when it cannot be told, absent when the values are exact. */
 export type Mark =
-  | { kind: 'line' | 'points'; group: number; x: number[]; y: number[] }
-  | { kind: 'bars'; group: number; x: number[]; y: number[]; width: number }; // x is the left edge
+  | { kind: 'line' | 'points'; group: number; x: number[]; y: number[]; spread?: (number | null)[] }
+  | { kind: 'bars'; group: number; x: number[]; y: number[]; width: number; spread?: (number | null)[] }; // x is the left edge
 
 export interface Tick {
   at: number;
@@ -169,7 +171,9 @@ export function Chart(props: Props) {
         <>
           <p>{title(index)}</p>
           {marks.map((mark) => (
-            <div key={mark.group}><i style={{ background: color(mark.group) }} /><strong>{format.format(mark.y[index])}</strong>{name ? name(mark.group) : yLabel}</div>
+            <div key={mark.group}><i style={{ background: color(mark.group) }} /><strong>{mark.spread ? approx(mark.y[index], mark.spread[index]) : format.format(mark.y[index])}</strong>{name ? name(mark.group) : yLabel}
+              {mark.spread && mark.spread[index] === null && <small> · too few trips to tell</small>}
+            </div>
           ))}
         </>
       ),
@@ -230,8 +234,15 @@ export function Chart(props: Props) {
             const d = mark.kind === 'line'
               ? `M${mark.x.map((value, i) => `${toX(value)} ${toY(mark.y[i])}`).join('L')}`
               : mark.x.map((left, i) => (mark.y[i] ? `M${toX(left)} ${toY(0)}V${toY(mark.y[i])}H${toX(left + right)}V${toY(0)}` : '')).join('');
+            // What the sample cannot tell: a band around a line, a whisker on a bar. No value is below zero.
+            const spread = mark.spread?.some((each) => each) ? mark.spread : null;
+            const edge = (i: number, side: number) => toY(Math.max(0, mark.y[i] + side * (spread![i] ?? 0)));
+            const doubt = !spread ? '' : mark.kind === 'line'
+              ? `M${mark.x.map((value, i) => `${toX(value)} ${edge(i, 1)}`).join('L')}L${mark.x.map((value, i) => `${toX(value)} ${edge(i, -1)}`).reverse().join('L')}Z`
+              : mark.x.map((left, i) => (spread[i] ? `M${toX(left + right / 2)} ${edge(i, -1)}V${edge(i, 1)}` : '')).join('');
             return (
               <g key={mark.group} className="series" data-group={mark.group} opacity={emphasis !== undefined && mark.group !== emphasis ? 0.15 : 1}>
+                {doubt && <path className="spread" d={doubt} fill={mark.kind === 'line' ? ink : 'none'} fillOpacity={0.16} stroke={mark.kind === 'line' ? 'none' : ink} strokeWidth={1.5} />}
                 <path d={d} fill={mark.kind === 'bars' ? ink : 'none'} fillOpacity={0.18} stroke={ink} strokeWidth={mark.kind === 'bars' ? 1.2 : mark.group === emphasis ? 3 : 2} strokeLinejoin="round" />
                 {mark.kind === 'line' && mark.x.length === 1 && <circle cx={toX(mark.x[0])} cy={toY(mark.y[0])} r={4} fill={ink} />}
               </g>
