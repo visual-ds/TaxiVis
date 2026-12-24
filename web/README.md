@@ -1,6 +1,6 @@
 # TaxiVis Web
 
-Browser version of TaxiVis, for internal use. Progress: [plan-web.md](../plan-web.md).
+Browser version of TaxiVis, for internal use. Progress: [PLAN-WEB.md](../PLAN-WEB.md).
 
     web/run.sh                      # then open http://127.0.0.1:8080
     web/run.sh other.kdtrip --port 9000
