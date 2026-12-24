@@ -398,8 +398,10 @@ int main(int argc, char **argv)
                 if (limit < 1 || limit > 50000) throw BadRequest("limit must be between 1 and 50000");
                 const Trips selected = selectedTrips(trips, periods, parseConstraints(request), parseFilters(request));
                 const Trips some = thinned(selected, size_t(limit));
+                // Whether trips without a route along the streets go in a straight line.
+                const json::value *option = request.if_contains("straight");
                 size_t alongStreets = 0;
-                const Routes routes = routesOf(*streets, some, epoch, true, &alongStreets);
+                const Routes routes = routesOf(*streets, some, epoch, option && option->as_bool(), &alongStreets);
                 const uint32_t header[5] = {uint32_t(selected.size()), uint32_t(some.size()), uint32_t(routes.size()), uint32_t(alongStreets),
                                             uint32_t(routes.times.size())};
                 std::string body(reinterpret_cast<const char*>(header), sizeof(header));

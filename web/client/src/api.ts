@@ -135,8 +135,11 @@ export interface Routes {
 const FROM = [26, 77, 128];
 const TO = [255, 51, 26];
 
-export async function fetchRoutes(ranges: TimeRange[], constraints: Constraint[], filters: Filter[], signal: AbortSignal): Promise<Routes> {
-  const body = JSON.stringify({ ranges, constraints, filters, limit: 20000 });
+/** With `straight`, trips off the street map go in a straight line; without it, they are left out. */
+export async function fetchRoutes(
+  ranges: TimeRange[], constraints: Constraint[], filters: Filter[], straight: boolean, signal: AbortSignal,
+): Promise<Routes> {
+  const body = JSON.stringify({ ranges, constraints, filters, straight, limit: 20000 });
   const buffer = await (await checked(await fetch('/api/routes', { method: 'POST', body, signal }))).arrayBuffer();
   const [selected, , count, alongStreets, points] = new Uint32Array(buffer, 0, 5);
   const sizes = new Uint32Array(buffer, 20, count);

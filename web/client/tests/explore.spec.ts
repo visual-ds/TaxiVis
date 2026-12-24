@@ -146,7 +146,13 @@ test('animates the taxis along the streets', async ({ page }) => {
   const map = page.getByTestId('map');
   const empty = await map.screenshot();
   await page.getByRole('checkbox', { name: 'Animation' }).check();
+  await expect(page.getByTestId('routed')).toHaveText(/^Animating \d{3} of 263 trips$/);
+  // Trips with an end outside Manhattan join in a straight line, when asked.
+  const onStreets = Number((await page.getByTestId('routed').innerText()).match(/\d+/)![0]);
+  await page.getByLabel('Outside Manhattan, in a straight line').check();
   await expect(page.getByTestId('routed')).toHaveText(/^Animating 2\d\d of 263 trips, \d+ in a straight line$/);
+  const [all, straight] = (await page.getByTestId('routed').innerText()).match(/\d+/g)!.filter((n) => n !== '263').map(Number);
+  expect(all - straight).toBe(onStreets);
 
   // It plays by itself; paused, the slider chooses the moment.
   const controls = page.getByRole('group', { name: 'Animation' });
@@ -175,6 +181,7 @@ test('animates the taxis along the streets', async ({ page }) => {
   // A link keeps the layer; without it, the controls go away.
   await page.reload();
   await expect(page.getByRole('checkbox', { name: 'Animation' })).toBeChecked();
+  await expect(page.getByLabel('Outside Manhattan, in a straight line')).toBeChecked();
   await expect(page.getByRole('group', { name: 'Animation' })).toBeVisible();
   await page.getByRole('checkbox', { name: 'Animation' }).uncheck();
   await expect(page.getByRole('group', { name: 'Animation' })).toHaveCount(0);

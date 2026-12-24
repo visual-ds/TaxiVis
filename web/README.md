@@ -44,8 +44,9 @@ The Animation switch under Layers plays the selected trips as taxis moving along
 Manhattan's streets: a point with a trail, from blue at the pickup to red at the
 dropoff. Meanwhile the fixed points of the Trips layer are faded. The routes are
 estimates: the shortest way between both ends, in the time the trip took. Trips
-with an end off the street map, like those of the airports, go in a straight line.
-At most 20,000 are animated. The
+with an end off the street map, like those of the airports, are left out unless
+"Outside Manhattan" is checked: then they go in a straight line. At most 20,000
+are animated. The
 controls on the map play and pause, choose the moment, the speed and how long a
 trail each taxi leaves. It needs `--streets data/manhattan_with_weights.txt`, which
 `web/run.sh` passes.
@@ -111,7 +112,7 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
   `{ranges, constraints?, filters?, ends}` the trips of each as `counts`, in the
   same order.
 - `POST /api/routes` with `{ranges, constraints?, filters?, limit?}` answers the
-  routes of the animation: uint32 trips selected, trips looked at, routes, those of
+  routes of the animation, with `straight: true` also of the trips off the street map: uint32 trips selected, trips looked at, routes, those of
   them along the streets (first; the others are straight) and points; the points of each route as uint32; every point as float32 longitude,
   latitude; and every time as float32 seconds since the first range starts.
 - `POST /api/heatmap` with `{ranges, constraints?, ends, step?}`, where `ends` is

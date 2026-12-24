@@ -144,6 +144,8 @@ try:
     # Routes along the streets: each trip within its own times.
     morning = {'start': '2013-01-13T08:00', 'end': '2013-01-13T09:00'}
     status, body = get('/api/routes', morning)
+    assert struct.unpack_from('<5I', body)[2] == struct.unpack_from('<5I', body)[3] > 150   # along the streets only, unless asked
+    status, body = get('/api/routes', {**morning, 'straight': True})
     selected, looked, routed, along, points = struct.unpack_from('<5I', body)
     assert status == 200 and selected == looked == 263 and len(body) == 20 + routed * 4 + points * 12
     assert 150 < along < routed <= 263                         # most along the streets, the others straight
@@ -156,7 +158,8 @@ try:
     assert all(40.69 < lat < 40.89 for lat in positions[1:on_streets * 2:2])
     # Trips from the airport, off the street map, go straight from there.
     jfk = [[40.652, -73.799], [40.652, -73.767], [40.637, -73.767], [40.637, -73.799]]
-    flown = get('/api/routes', {**day, 'constraints': [{'pickup': jfk}]})[1]
+    assert struct.unpack_from('<5I', get('/api/routes', {**day, 'constraints': [{'pickup': jfk}]})[1])[2] == 0
+    flown = get('/api/routes', {**day, 'constraints': [{'pickup': jfk}], 'straight': True})[1]
     selected_jfk, _, routed_jfk, along_jfk, points_jfk = struct.unpack_from('<5I', flown)
     assert selected_jfk > 20 and routed_jfk > selected_jfk * 0.9 and along_jfk == 0 and points_jfk == routed_jfk * 2
     first = struct.unpack_from('<2f', flown, 20 + routed_jfk * 4)
@@ -167,7 +170,7 @@ try:
         assert list(route) == sorted(route) and 0 <= route[0] < route[-1] <= 3600
         at += size
     assert struct.unpack_from('<5I', get('/api/routes', {**morning, 'limit': 20})[1])[:2] == (263, 20)
-    for bad in [{}, {**morning, 'limit': 0}, {**morning, 'limit': 50001}, {**morning, 'limit': 'x'}]:
+    for bad in [{}, {**morning, 'limit': 0}, {**morning, 'limit': 50001}, {**morning, 'limit': 'x'}, {**morning, 'straight': 1}]:
         assert get('/api/routes', bad)[0] == 400, bad
     assert get('/api/unknown')[0] == 404
     assert process.poll() is None

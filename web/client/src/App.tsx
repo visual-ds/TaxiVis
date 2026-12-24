@@ -210,9 +210,16 @@ export function App() {
               Animation
             </label>
             <span className="heat-legend">
-              <span>Taxis on their way</span>
+              <span>Taxis along Manhattan's streets</span>
               <span>pickup<i style={{ background: 'linear-gradient(90deg, var(--pickup), var(--dropoff))' }} />dropoff</span>
             </span>
+            <label className="option" title="Trips with an end off the street map, like those of the airports, in a straight line">
+              <input
+                type="checkbox" checked={view.straightRoutes} disabled={!view.showRoutes}
+                onChange={(e) => set({ straightRoutes: e.target.checked })}
+              />
+              Outside Manhattan, in a straight line
+            </label>
             <div className="status">
               {view.showRoutes && summary?.routed != null && summary.total != null && (
                 <span data-testid="routed">

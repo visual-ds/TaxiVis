@@ -125,6 +125,8 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .switch input:checked { background: var(--ink); }
 .switch input:disabled { opacity: 0.4; cursor: default; }
 .switch input:checked::before { transform: translateX(12px); }
+.option { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.option input { width: 14px; height: 14px; margin: 0; padding: 0; accent-color: var(--ink); }
 .key { display: flex; align-items: center; gap: 5px; }
 .key .dot:not(:first-child) { margin-left: 10px; }
 .status { display: flex; justify-content: space-between; align-items: center; min-height: 22px; font-variant-numeric: tabular-nums; }

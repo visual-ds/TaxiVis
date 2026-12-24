@@ -37,7 +37,7 @@ interface Props {
 
 /** A view: its map with the layers it asks the server for, and its plots. */
 export function MapPane({ view, number, active, alone, outlines, alert, onChange, onQuery, onSummary, onMap, onActivate, onClose }: Props) {
-  const { id, ranges, graph, filters, type, showAll, showTrips, showHeat, showHoods, showRoutes } = view;
+  const { id, ranges, graph, filters, type, showAll, showTrips, showHeat, showHoods, showRoutes, straightRoutes } = view;
   const [zoom, setZoom] = useState(view.camera ? Math.floor(view.camera.zoom + ZOOM_OFFSET + 1e-6) : 12);
   const [trips, setTrips] = useState<Trips | null>(null);
   const [busy, setBusy] = useState(false);
@@ -104,11 +104,11 @@ export function MapPane({ view, number, active, alone, outlines, alert, onChange
     if (!showRoutes) return setRoutes(null);
     const controller = new AbortController();
     const [where, limits] = JSON.parse(what);
-    fetchRoutes(ranges, where, limits, controller.signal).then(setRoutes, () => {
+    fetchRoutes(ranges, where, limits, straightRoutes, controller.signal).then(setRoutes, () => {
       if (!controller.signal.aborted) setRoutes(null);
     });
     return () => controller.abort();
-  }, [ranges, what, showRoutes]);
+  }, [ranges, what, showRoutes, straightRoutes]);
 
   const most = showHoods && hoodCounts ? Math.max(...hoodCounts) : null;
   useEffect(
@@ -145,7 +145,11 @@ export function MapPane({ view, number, active, alone, outlines, alert, onChange
         {routes && routes.count > 0 && (
           <Playback routes={routes} start={ranges.map((r) => r.start).sort()[0]} map={handle} trail={trail} onTrail={setTrail} />
         )}
-        {!shown && !busy && routes?.count === 0 && !!trips?.total && <div className="notice">None of these trips can be animated</div>}
+        {!shown && !busy && routes?.count === 0 && !!trips?.total && (
+          <div className="notice">
+            {straightRoutes ? 'None of these trips can be animated' : 'None of these trips is on Manhattan’s streets: turn on “Outside Manhattan” under Animation'}
+          </div>
+        )}
         {shown && <div className="notice error" role="alert">{shown}</div>}
         {!shown && !busy && trips?.total === 0 && (
           <div className="notice">{graph.regions.length || filters.length ? 'No trips match this selection' : 'No trips in this time range'}</div>

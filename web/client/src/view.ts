@@ -21,6 +21,7 @@ export interface ViewState {
   showHeat: boolean;
   showHoods: boolean;
   showRoutes: boolean; // the animation
+  straightRoutes: boolean; // and in it, trips off the street map, in a straight line
   camera?: Camera;
   plots?: PlotState;
 }
@@ -28,7 +29,7 @@ export interface ViewState {
 export function newView(id: number, range: TimeRange): ViewState {
   return {
     id, ranges: [range], recurrence: null, graph: EMPTY, selection: new Set(), tool: 'select', type: 'pickup', filters: [],
-    showAll: false, showTrips: true, showHeat: false, showHoods: false, showRoutes: false,
+    showAll: false, showTrips: true, showHeat: false, showHoods: false, showRoutes: false, straightRoutes: false,
   };
 }
 
@@ -37,7 +38,7 @@ export function saveView(view: ViewState): View {
   return {
     ...(view.recurrence ? { recurrence: view.recurrence } : { range: view.ranges[0] }),
     graph: view.graph, filters: view.filters, type: view.type,
-    trips: view.showTrips, heat: view.showHeat, hoods: view.showHoods, routes: view.showRoutes, all: view.showAll, map: view.camera, plots: view.plots,
+    trips: view.showTrips, heat: view.showHeat, hoods: view.showHoods, routes: view.showRoutes, straight: view.straightRoutes, all: view.showAll, map: view.camera, plots: view.plots,
   };
 }
 
@@ -46,6 +47,6 @@ export function restoreView(saved: View, id: number, range: TimeRange): ViewStat
     ...newView(id, saved.range ?? range),
     ...(saved.recurrence && { ranges: recurrentRanges(saved.recurrence), recurrence: saved.recurrence }),
     graph: saved.graph, filters: saved.filters, type: saved.type,
-    showTrips: saved.trips, showHeat: saved.heat, showHoods: saved.hoods ?? false, showRoutes: saved.routes ?? false, showAll: saved.all, camera: saved.map, plots: saved.plots,
+    showTrips: saved.trips, showHeat: saved.heat, showHoods: saved.hoods ?? false, showRoutes: saved.routes ?? false, straightRoutes: saved.straight ?? false, showAll: saved.all, camera: saved.map, plots: saved.plots,
   };
 }
