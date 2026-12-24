@@ -31,6 +31,10 @@ an attribute over time, its histogram, or two attributes against each other.
 Dragging on the time series queries that time range. In the other two, the wheel
 zooms, dragging pans and a double click goes back.
 
+All attributes, beside the plots, opens a small plot of every attribute: the time
+series or the histograms, by the tab that is open. Dragging across any of them
+queries that time or filters the trips.
+
 ## Filters
 
 Dragging across the histogram keeps only the trips in that range of its
@@ -84,10 +88,6 @@ queries that range on the main map. Recurrent
 picks years, months, weekdays and hours, such as the Mondays of May; Query joins
 those periods and Explore compares them. For Hurricane Sandy, as in the paper's
 Figure 12, explore October 28, 2012 with steps of one day.
-
-All attributes, beside the plots, opens a small plot of every attribute: the time
-series or the histograms, by the tab that is open. Dragging across any of them
-queries that time or filters the trips.
 
 ## Layout
 
