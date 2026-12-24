@@ -1,0 +1,69 @@
+"""Start the real server on a free port and exercise its HTTP API."""
+import json
+import struct
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+server, sample = sys.argv[1:]
+
+
+def get(path, body=None):
+    data = None if body is None else body if isinstance(body, bytes) else json.dumps(body).encode()
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url + path, data), timeout=20) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.read()
+
+
+def trips(**request):
+    status, body = get('/api/trips', request)
+    assert status == 200, body
+    total, drawn = struct.unpack_from('<II', body)
+    assert len(body) == 8 + drawn * 16
+    values = struct.unpack_from(f'<{drawn * 4}f', body, 8)
+    points = list(zip(values[::2], values[1::2]))
+    return total, points[:drawn], points[drawn:]
+
+
+process = subprocess.Popen([server, sample, '--port', '0'], stdout=subprocess.PIPE, text=True)
+try:
+    assert process.stdout.readline() == '10000 trips\n'
+    url = process.stdout.readline().split()[1]
+    assert url.startswith('http://127.0.0.1:')
+
+    meta = json.loads(get('/api/meta')[1])
+    assert meta == {'trips': 10000, 'initialDay': '2013-01-13', 'firstDay': '2013-01-13',
+                    'lastDay': '2013-01-13', 'years': [2013]}, meta
+
+    day = {'start': '2013-01-13T00:00', 'end': '2013-01-14T00:00'}
+    total, pickups, dropoffs = trips(**day)
+    assert total == len(pickups) == 9795                      # same as the desktop application
+    assert sum(-75 < lon < -73 and 40 < lat < 42 for lon, lat in pickups) > 9000
+    assert trips(**day, zoom=12)[0] == 9795
+    week = {'start': '2013-01-08T00:00:00', 'end': '2013-01-15T00:00:00'}
+    assert trips(**week)[0] == len(trips(**week, zoom=10)[1])  # below the limit, nothing hidden
+
+    midtown = [[40.75, -74.0], [40.75, -73.97], [40.77, -73.97], [40.77, -74.0]]
+    total, pickups, _ = trips(**day, constraints=[{'pickup': midtown}])
+    assert 0 < total < 9795 and all(40.75 <= lat <= 40.77 and -74.0 <= lon <= -73.97 for lon, lat in pickups)
+    linked = trips(**day, constraints=[{'pickup': midtown, 'dropoff': midtown}])[0]
+    either = trips(**day, constraints=[{'pickup': midtown}, {'dropoff': midtown}])[0]
+    assert 0 < linked < total < either
+
+    assert trips(start='1990-01-01T00:00', end='1990-01-02T00:00') == (0, [], [])
+    for bad in [b'', b'[]', b'{', b'null', {}, {**day, 'start': 5}, {**day, 'start': 'yesterday'},
+                {**day, 'start': '2013-13-01T00:00'}, {**day, 'end': '2013-01-14T00:00junk'},
+                {'start': day['end'], 'end': day['start']}, {**day, 'zoom': 'x'}, {**day, 'constraints': 3},
+                {**day, 'constraints': [{}]}, {**day, 'constraints': [{'pickup': [[1, 2]]}]},
+                {**day, 'constraints': [{'pickup': [[1, 2, 3]] * 3}]}, {**day, 'constraints': [{'pickup': [[400, 0]] * 3}]}]:
+        status, body = get('/api/trips', bad)
+        assert status == 400 and json.loads(body)['error'], (bad, status, body)
+    assert get('/api/unknown')[0] == 404
+    assert process.poll() is None
+    print('Server API passed')
+finally:
+    process.terminate()
+    process.wait(10)

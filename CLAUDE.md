@@ -37,6 +37,15 @@ against brute-force filtering. Julia scripts require CSV and DataFrames.
 - OpenGL/GLEW (2.2+)
 - Boost (1.42+): iostreams, filesystem, timer components
 
+## Web Version
+
+`web/` holds a browser version for internal use: a Qt-free C++ server that reuses
+`KdTrip.hpp`, and a TypeScript client. See `web/README.md`; the steps and their
+progress are in `plan-web.md`, which must be updated with every web change. The
+desktop application is the reference: `web_query_parity` (CTest) compares results,
+so query changes go in both. Run it with `web/run.sh`; `npm test` in `web/client`
+drives the built client in Chrome. `-DTAXIVIS_WEB=OFF` leaves the server out.
+
 ## Data Management
 
 ### Data Location

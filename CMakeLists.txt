@@ -12,3 +12,7 @@ set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type")
 # Add subdirectories
 add_subdirectory(src/preprocess)
 add_subdirectory(src/TaxiVis)
+option(TAXIVIS_WEB "Build the web server" ON)
+if(TAXIVIS_WEB)
+    add_subdirectory(web/server)
+endif()

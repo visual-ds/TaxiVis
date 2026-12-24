@@ -8,3 +8,8 @@ data/*.kdtrip
 
 # macOS Finder metadata
 .DS_Store
+
+# Web client
+web/client/node_modules/
+web/client/dist/
+web/client/test-results/

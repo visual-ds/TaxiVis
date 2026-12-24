@@ -1,0 +1,89 @@
+import { ScatterplotLayer } from '@deck.gl/layers';
+import { MapboxOverlay } from '@deck.gl/mapbox';
+import { AttributionControl, Map as MapLibre, NavigationControl, setWorkerUrl, type StyleSpecification } from 'maplibre-gl';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { useEffect, useRef } from 'react';
+import type { Trips } from './api';
+
+setWorkerUrl(workerUrl);
+
+const STYLE: StyleSpecification = {
+  version: 8,
+  sources: {
+    osm: {
+      type: 'raster',
+      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    },
+  },
+  layers: [
+    { id: 'background', type: 'background', paint: { 'background-color': '#e4e3df' } },
+    // Grey and light, so the trips stand out.
+    { id: 'osm', type: 'raster', source: 'osm', paint: { 'raster-saturation': -1, 'raster-brightness-min': 0.3, 'raster-opacity': 0.6 } },
+  ],
+};
+
+// MapLibre counts zoom levels for 512-pixel tiles, one below OpenStreetMap's.
+const ZOOM_OFFSET = 1;
+
+const PICKUP: [number, number, number, number] = [26, 77, 128, 204];
+const DROPOFF: [number, number, number, number] = [255, 51, 26, 204];
+
+function pointLayer(id: string, positions: Float32Array, color: typeof PICKUP, zoom: number) {
+  return new ScatterplotLayer({
+    id,
+    data: { length: positions.length / 2, attributes: { getPosition: { value: positions, size: 2 } } },
+    getFillColor: color,
+    getRadius: Math.min(5, Math.max(1.3, 3 * 2 ** (zoom - 15))),
+    radiusUnits: 'pixels',
+    updateTriggers: { getRadius: zoom },
+  });
+}
+
+interface Props {
+  trips: Trips | null;
+  zoom: number;
+  onZoom: (zoom: number) => void; // whole OpenStreetMap level
+}
+
+export function MapView({ trips, zoom, onZoom }: Props) {
+  const container = useRef<HTMLDivElement>(null);
+  const overlay = useRef<MapboxOverlay>(null);
+
+  useEffect(() => {
+    const map = new MapLibre({
+      container: container.current!,
+      style: STYLE,
+      center: [-73.978, 40.757], // most of Manhattan, as in the desktop application
+      zoom: 12 - ZOOM_OFFSET,
+      dragRotate: false,
+      pitchWithRotate: false,
+      attributionControl: false,
+    });
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
+    map.addControl(new NavigationControl({ showCompass: false }), 'top-left');
+    map.addControl(new AttributionControl({ compact: false }), 'bottom-left');
+    const deck = new MapboxOverlay({ layers: [] });
+    map.addControl(deck);
+    overlay.current = deck;
+    map.on('zoomend', () => onZoom(Math.floor(map.getZoom() + ZOOM_OFFSET + 1e-6)));
+    return () => {
+      overlay.current = null;
+      map.remove();
+    };
+  }, [onZoom]);
+
+  useEffect(() => {
+    overlay.current?.setProps({
+      layers: trips
+        ? [pointLayer('pickups', trips.pickups, PICKUP, zoom), pointLayer('dropoffs', trips.dropoffs, DROPOFF, zoom)]
+        : [],
+    });
+  }, [trips, zoom]);
+
+  return <div ref={container} className="map" data-testid="map" />;
+}
