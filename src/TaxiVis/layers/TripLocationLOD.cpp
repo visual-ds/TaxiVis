@@ -92,15 +92,7 @@ void TripLocationLOD::renderGL()
 
   float zoomLevel = this->geoWidget->mapView()->zoomLevel();
   float pointSize = 7.0*std::min(2.0, std::max(0.4, exp2(zoomLevel-15.0)));
-  int vCount = this->vertices.size()/4;
-  if (this->lod) {
-    // specify the most # points at the highest level, aka 23
-    // and at least # points at any level
-    const int maxPoint = 512*1024;
-    const int minPoint = 256;
-    vCount = std::max(std::min((int)(maxPoint*exp2(zoomLevel-23)), vCount),
-                      std::min(vCount, minPoint));
-  }
+  int vCount = this->drawnTripCount();
 
 #if USE_VBO
   this->shader->bind();
@@ -161,6 +153,20 @@ void TripLocationLOD::renderGL()
   
   this->shader->release();
   glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+int TripLocationLOD::tripLimit(double zoomLevel)
+{
+  // Enough to fill the city without hiding it at zoom 12 and below, doubling
+  // with each level because the same trips spread over a larger map.
+  const double base = 10000, most = 1000000;
+  return int(std::min(most, base*exp2(std::max(0.0, zoomLevel-12.0))));
+}
+
+int TripLocationLOD::drawnTripCount() const
+{
+  const int count = this->tripCount();
+  return this->lod ? std::min(count, tripLimit(this->geoWidget->mapView()->zoomLevel())) : count;
 }
 
 bool TripLocationLOD::lodEnabled()

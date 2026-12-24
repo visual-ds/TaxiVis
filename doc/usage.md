@@ -168,7 +168,7 @@ The map must have focus (click it first).
 | Space | Play / pause the trip animation |
 | A | Enable / disable the animation layer |
 | F5 | Reset the animation |
-| L | Toggle level-of-detail rendering for trip locations |
+| L | Draw every trip, or thin out large selections (10,000 trips at zoom 12, doubling per level); the map shows "Showing … of …" when some are hidden |
 | N | Toggle heat map normalisation |
 | E | Export the current selection |
 | / | Show / hide the query description overlay |

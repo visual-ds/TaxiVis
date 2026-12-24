@@ -13,6 +13,11 @@ public:
   bool lodEnabled();
   void setLodEnabled(bool b);
 
+  // Trips drawn at most at a zoom level while level of detail is on.
+  static int tripLimit(double zoomLevel);
+  int tripCount() const { return int(vertices.size()/4); }
+  int drawnTripCount() const;
+
 protected:
   void buildLocations();
   void renderGL();

@@ -39,7 +39,10 @@ QueryManager::QueryManager(){
     qDebug() << "Taxi trip data loaded successfully";
     qDebug() << "  Number of trips:" << tripCount;
 
-    firstDay = ::initialDay(kdtrip->pickupsPerHour(), QDate(2013, 1, 1));
+    const auto populated = populatedDays(kdtrip->pickupsPerHour());
+    firstDay = ::initialDay(populated, QDate(2013, 1, 1));
+    dataYears = populatedYears(populated);
+    if (dataYears.isEmpty()) dataYears.push_back(firstDay.year());
     qDebug() << "  Initial day:" << firstDay.toString(Qt::ISODate);
 
     if (tripCount > 0) {

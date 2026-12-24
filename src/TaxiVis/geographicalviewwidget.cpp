@@ -293,10 +293,35 @@ void GeographicalViewWidget::paintOverlay(QPainter *painter){
     //
     colorbar->paint(painter);
     //
+    this->renderTripCount(painter);
     if (this->selectionTimeVisible)
       this->renderSelectionTime(painter);
     if (this->queryDescriptionVisible)
       this->renderQueryDescription(painter);
+}
+
+// Say so when level of detail hides part of the selection.
+void GeographicalViewWidget::renderTripCount(QPainter *painter)
+{
+  auto layer = dynamic_cast<TripLocationLOD*>(this->layerLocation);
+  if (!layer || !layer->isEnabled() || layer->drawnTripCount() >= layer->tripCount()) return;
+  const QLocale locale(QLocale::English);
+  const QString count = tr("%1 of %2 trips").arg(locale.toString(layer->drawnTripCount()),
+                                               locale.toString(layer->tripCount()));
+  painter->save();
+  QFont font("Arial", 12);
+  QFontMetrics metrics(font);
+  painter->setFont(font);
+  const QRect window = this->viewport()->rect();
+  QString text = tr("Showing %1 (L: show all)").arg(count);
+  if (metrics.horizontalAdvance(text) + 26 > window.width()) text = count;
+  const QSize size(metrics.horizontalAdvance(text) + 16, metrics.height() + 8);
+  const QRect box(QPoint(window.width() - size.width() - 5, window.height() - size.height() - 5), size);
+  painter->setPen(Qt::black);
+  painter->setBrush(QColor(255, 255, 255, 220));
+  painter->drawRoundedRect(box, 4, 4);
+  painter->drawText(box, Qt::AlignCenter, text);
+  painter->restore();
 }
 
 void GeographicalViewWidget::renderSelectionTime(QPainter *painter)
@@ -316,15 +341,15 @@ void GeographicalViewWidget::renderSelectionTime(QPainter *painter)
   QFontMetrics metrics(font);
   painter->setFont(font);  
   painter->setPen(Qt::black);
-  painter->drawText(QRectF(0, 1, painter->window().width(), metrics.height()), Qt::AlignRight, dateStr);
+  painter->drawText(QRectF(0, 1, this->viewport()->rect().width(), metrics.height()), Qt::AlignRight, dateStr);
   painter->setPen(this->selectionTimeColor);
-  painter->drawText(QRectF(0, 0, painter->window().width()-1, metrics.height()), Qt::AlignRight, dateStr);
+  painter->drawText(QRectF(0, 0, this->viewport()->rect().width()-1, metrics.height()), Qt::AlignRight, dateStr);
 
   if (!timeStr.isEmpty()) {
     painter->setPen(Qt::black);
-    painter->drawText(QRectF(0, metrics.height()+1, painter->window().width(), metrics.height()), Qt::AlignRight, timeStr);
+    painter->drawText(QRectF(0, metrics.height()+1, this->viewport()->rect().width(), metrics.height()), Qt::AlignRight, timeStr);
     painter->setPen(this->selectionTimeColor);
-    painter->drawText(QRectF(0, metrics.height(), painter->window().width()-1, metrics.height()), Qt::AlignRight, timeStr);
+    painter->drawText(QRectF(0, metrics.height(), this->viewport()->rect().width()-1, metrics.height()), Qt::AlignRight, timeStr);
   }
 }
 
@@ -342,7 +367,7 @@ void GeographicalViewWidget::renderQueryDescription(QPainter *painter)
   int spacing = 5;
   int lineHeight = metrics.height()+spacing;
   int height = desc.count()*lineHeight-spacing;
-  int topY = painter->window().height()-height-margin;
+  int topY = this->viewport()->rect().height()-height-margin;
   int width = 0;
 
   for (int i=0; i<desc.count(); i++)

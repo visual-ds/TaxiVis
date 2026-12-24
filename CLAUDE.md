@@ -159,8 +159,9 @@ approach to regenerate every screenshot under `doc/figs` (see `doc/figures.md`).
 
 `DatasetTime.hpp`: `useNewYorkTime()` sets `TZ` first thing in `main()`, so Qt local
 time and the C library both use New York time on any host; new executables that show
-or build dates must call it too. `initialDay()` picks the day a map opens on from
-`KdTrip::pickupsPerHour()`. `dataset_time_regression` covers both under a Lima host zone.
+or build dates must call it too. `populatedDays()` derives from
+`KdTrip::pickupsPerHour()` the day a map opens on and the recurrent-selection years.
+`dataset_time_regression` covers all of this under a Lima host zone.
 
 ### Background computation
 

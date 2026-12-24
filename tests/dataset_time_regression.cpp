@@ -5,6 +5,8 @@
 #include "timeselectionwidget.h"
 #include "DatasetTime.hpp"
 #include "global.h"
+#include "layers/TripLocationLOD.hpp"
+#include "timewidget.h"
 #include <QApplication>
 #include <iostream>
 #include <stdexcept>
@@ -30,7 +32,7 @@ int main(int argc, char **argv) {
         require(KdTrip::Query::createTime(2011, 5, 1, 8, 0, 0) == uint64_t(summer), "Query::createTime");
 
         const QDate preferred(2013, 1, 1);
-        require(initialDay({}, preferred) == preferred, "No data keeps the preferred day");
+        require(initialDay(populatedDays({}), preferred) == preferred, "No data keeps the preferred day");
         std::vector<uint32_t> hours;
         hours.assign(1, 1);                              // broken timestamp in 1970
         for (int d = 1; d <= 31; ++d) addDay(hours, QDate(2012, 12, d), 100);
@@ -38,15 +40,26 @@ int main(int argc, char **argv) {
         const size_t end = QDateTime(preferred, QTime(0, 0)).toSecsSinceEpoch() / 3600;
         hours.resize(end + 1);
         hours[end] = 40;                                 // the data ends just after midnight
-        require(initialDay(hours, preferred) == QDate(2012, 12, 31), "Nearly empty preferred day replaced");
+        require(initialDay(populatedDays(hours), preferred) == QDate(2012, 12, 31), "Nearly empty preferred day replaced");
         addDay(hours, QDate(2030, 1, 1), 1);             // stray future records
-        require(initialDay(hours, preferred) == QDate(2012, 12, 31), "Stray future day chosen");
+        require(initialDay(populatedDays(hours), preferred) == QDate(2012, 12, 31), "Stray future day chosen");
         addDay(hours, preferred, 80);
-        require(initialDay(hours, preferred) == preferred, "Populated preferred day kept");
+        require(initialDay(populatedDays(hours), preferred) == preferred, "Populated preferred day kept");
         // One dominant day among many sparse ones, like the bundled sample.
         hours.clear();
         for (int d = 1; d <= 18; ++d) addDay(hours, QDate(2013, 1, d), d == 13 ? 400 : 1);
-        require(initialDay(hours, preferred) == QDate(2013, 1, 13), "Dominant day not chosen");
+        require(initialDay(populatedDays(hours), preferred) == QDate(2013, 1, 13), "Dominant day not chosen");
+
+        // Years: a gap, a broken timestamp and a few minutes of the next year.
+        hours.assign(1, 1);
+        for (int year : {2009, 2011, 2012}) addDay(hours, QDate(year, 6, 1), 100);
+        hours.resize(end + 1);
+        hours[end] = 40;
+        require(populatedYears(populatedDays(hours)) == QVector<int>({2009, 2011, 2012}), "Years with trips");
+        require(populatedYears(populatedDays({})).isEmpty(), "Years without data");
+
+        require(TripLocationLOD::tripLimit(10) == 10000 && TripLocationLOD::tripLimit(12) == 10000
+                && TripLocationLOD::tripLimit(15) == 80000 && TripLocationLOD::tripLimit(23) == 1000000, "Trip limits");
 
         const auto data = Global::getInstance()->dataset();
         uint64_t counted = 0;
@@ -58,6 +71,13 @@ int main(int argc, char **argv) {
         require(times != nullptr, "Time selection widget");
         require(times->getStartTime() == QDateTime(QDate(2013, 1, 13), QTime(0, 0))
                 && times->getEndTime() == QDateTime(QDate(2013, 1, 14), QTime(0, 0)), "Initial view range");
+        QVector<int> years;
+        Global::getInstance()->getDataYears(years);
+        require(years == QVector<int>({2013}), "Sample years");
+        TimeWidget recurrent; // opens on the initial year, month and weekday
+        require(recurrent.getSelectedDays().contains(QDate(2013, 1, 13)), "Recurrent selection misses the initial day");
+        require(Global::getInstance()->numExtraFields() == 4, "Extra fields not loaded");
+        require(!Global::getInstance()->getExtraField(0).active, "Placeholder field shown");
         std::cout << "New York time and initial day passed\n";
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';

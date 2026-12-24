@@ -135,6 +135,30 @@ int main(int argc, char **argv) {
                && geo->getSelectedTrips()->size() == reference(geo, times->getStartTime(), times->getEndTime()),
            QString("Startup: %1 trips from %2").arg(geo->getSelectedTrips()->size()).arg(times->getStartTime().toString(Qt::ISODate)));
     shot("00-startup");
+    {
+        TripLocationLOD *lod = nullptr;
+        for (int i = 0; i < 9 && !lod; ++i) lod = dynamic_cast<TripLocationLOD*>(geo->mapView()->getRenderingLayer(i));
+        const QDateTime first = times->getStartTime();
+        const int zoom = geo->mapView()->zoomLevel();
+        const QPointF centre = geo->mapView()->center();
+        bool ok = lod && lod->drawnTripCount() == lod->tripCount();
+        times->setTimes(first.addDays(-6), first.addDays(1)); // a week, zoomed out
+        child<QPushButton>(times, "queryButton")->click();
+        geo->mapView()->setView(QPointF(40.7500, -73.9800), 12);
+        settle(geo, view);
+        QTest::qWaitFor([&] { return !lod->computationBusy(); }, 30000);
+        const int all = lod->tripCount(), limited = lod->drawnTripCount();
+        ok = ok && all == int(geo->getSelectedTrips()->size()) && limited == std::min(all, 10000);
+        QTest::qWait(3000); // tiles
+        shot("00-week");
+        vp->setFocus();
+        QTest::keyClick(geo, Qt::Key_L);
+        ok = ok && lod->drawnTripCount() == all;
+        QTest::keyClick(geo, Qt::Key_L);
+        ok = ok && lod->drawnTripCount() == limited;
+        report(ok, QString("Level of detail: a day complete; a week draws %1 of %2, L toggles").arg(limited).arg(all));
+        geo->mapView()->setView(centre, zoom);
+    }
 
     // --- Query button
     times->setTimes(start, end);

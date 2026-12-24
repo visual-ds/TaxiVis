@@ -146,6 +146,7 @@ protected:
     void loadFinished();
     void initGL();
     void paintOverlay(QPainter *painter);
+    void renderTripCount(QPainter *painter);
 
     void drawArrow(QPainter *painter, QLineF line);
 

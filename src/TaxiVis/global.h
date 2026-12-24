@@ -23,7 +23,6 @@ private:
     static Global* instance;
 
     void loadExtraFieldsData(QString filename);
-    void loadDataYears(QString filename);
 private:
     QueryManager      queryManger;
     CityMap*          cityMap;
@@ -31,7 +30,6 @@ private:
     NeighborhoodSet*  neighSet;
     //
     QVector<ExtraField> extraFields;
-    QVector<int>        dataYears;
 public:
     static Global* getInstance();
   

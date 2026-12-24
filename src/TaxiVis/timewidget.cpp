@@ -86,6 +86,7 @@ void CellsWidget::mouseReleaseEvent(QMouseEvent *e) {
             for ( int i = 1; i <= _numCells; ++i, index++ )
                 if ( e->pos().x() < i * step )
                     break;
+            index = std::min(index, _numCells - 1); // the last cell is wider than step
             _selecteds.push_back( index );
             emit currentCellChanged( index, _type );
         } else if ( e->button() == Qt::RightButton ) {
@@ -127,9 +128,10 @@ TimeWidget::TimeWidget( QWidget *parent ) :
     _ui->widgetHours->setType( HOURS );
 
     // Forcing to select
-    _ui->widgetYears->changeCurrentSelection(1);
-    _ui->widgetMonths->changeCurrentSelection(4);
-    _ui->widgetDays->changeCurrentSelection(1);
+    const QDate day = global->initialDay();
+    _ui->widgetYears->changeCurrentSelection(std::max(0, int(dataYears.indexOf(day.year()))));
+    _ui->widgetMonths->changeCurrentSelection(day.month() - 1);
+    _ui->widgetDays->changeCurrentSelection(day.dayOfWeek() - 1);
 
     connect( _ui->widgetMonths, SIGNAL( currentCellChanged( int, TimeType ) ),
              this, SLOT( selectionChanged( int, TimeType ) ) );

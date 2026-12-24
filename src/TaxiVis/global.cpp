@@ -12,8 +12,6 @@ Global::Global(){
   neighSet->loadGeometry();
   //
   loadExtraFieldsData((std::string(DATA_DIR)+"extra_fields.txt").c_str());
-  //
-  loadDataYears((std::string(DATA_DIR)+"data_years.txt").c_str());
 }
 
 Global::~Global(){
@@ -49,26 +47,6 @@ void Global::loadExtraFieldsData(QString filename){
             field.active = false;
         }
         this->extraFields.push_back(field);
-    }
-}
-
-void Global::loadDataYears(QString filename){
-    QFile file(filename);
-    if(!file.open(QIODevice::ReadOnly | QIODevice::Text)){
-        qDebug() << "Could not open " << filename;
-        assert(false);
-    }
-
-    this->dataYears.clear();
-
-    QTextStream stream(&file);
-    extraFields.clear();
-    while(!stream.atEnd()){
-        QString line = stream.readLine();
-        bool ok;
-        int year = line.toInt(&ok);
-        assert(ok);
-        this->dataYears.push_back(year);
     }
 }
 
@@ -117,6 +95,5 @@ ExtraField Global::getExtraField(int index){
 }
 
 void Global::getDataYears(QVector<int>& result){
-    result.clear();
-    result = dataYears;
+    result = queryManger.years();
 }
