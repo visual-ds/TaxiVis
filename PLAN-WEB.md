@@ -6,7 +6,8 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 
     web/run.sh      # y abrir http://127.0.0.1:8080
 
-**Ahora:** fase 5 terminada. **Sigue:** fase 6, uso en el equipo.
+**Ahora:** fases 1 a 5 terminadas; se usa solo en este equipo. **Sigue:** las
+diferencias con Qt que valga la pena cerrar.
 
 ## Decisiones
 
@@ -67,8 +68,10 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 
 ## Fase 6. Uso en el equipo
 
-- [ ] Decidir si basta con cada equipo o conviene un servidor en la red interna
-- [ ] Si es en red: acceso restringido y límites por consulta
+- [x] Decidido el 2026-12-24: por ahora solo se ejecuta localmente. El servidor
+  escucha únicamente en este equipo y la rama `webapp` no se sube: `origin` es un
+  repositorio público.
+- [ ] Si más adelante se comparte en red: acceso restringido y límites por consulta
 
 ## Fuera de la primera versión
 
