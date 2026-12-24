@@ -110,9 +110,19 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
   lateral controla el mapa activo (en Qt, cada mapa es una ventana con sus
   controles). Se enlazan por separado la posición y los pasos de tiempo; no el
   atributo ni la escala vertical de las gráficas, como hace Qt.
+- Colores de los grupos de regiones: seis (verde, rosa, violeta, aguamarina, dorado
+  y púrpura) más gris cuando se acaban, en lugar de los diez de Qt, para que
+  ninguno se parezca al azul y al rojo de los puntos. Los intervalos de Explore,
+  donde no hay puntos, conservan los diez colores.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: regiones más visibles
+
+- Las regiones se dibujan sobre los viajes; antes los puntos tapaban el contorno.
+- Colores de grupo nuevos, sin azul, naranja ni rojo, comprobados para que se
+  distingan también con daltonismo.
 
 ### 2026-12-24: herramientas de dibujo
 

@@ -237,7 +237,7 @@ test('regions are drawn over the trips', async ({ page }) => {
     canvas.drawImage(bitmap, 0, 0);
     const { data: rgba } = canvas.getImageData(0, 0, bitmap.width, bitmap.height);
     let other = 0;
-    for (let i = 0; i < rgba.length; i += 4) if (Math.abs(rgba[i] - 31) > 12 || Math.abs(rgba[i + 1] - 119) > 12 || Math.abs(rgba[i + 2] - 180) > 12) ++other;
+    for (let i = 0; i < rgba.length; i += 4) if (Math.abs(rgba[i]) > 12 || Math.abs(rgba[i + 1] - 138) > 12 || Math.abs(rgba[i + 2] - 23) > 12) ++other; // the first group's green
     return other;
   }, row);
   expect(covered).toBe(0);

@@ -34,10 +34,9 @@ export interface Constraint {
 
 export const EMPTY: Graph = { regions: [], links: [], nextId: 1 };
 
-// qualitative.colors; the first one is only used when the others run out.
-export const GROUP_COLORS = [
-  '#ffffff', '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf',
-];
+// None of them is close to the blue of pickups or the red of dropoffs, nor to each other for
+// people who see colours differently. The first one, grey, is only used when the others run out.
+export const GROUP_COLORS = ['#6b747d', '#008a17', '#ee7fac', '#6a4ce2', '#00b894', '#c9a800', '#a13d9b'];
 
 export function availableGroup(graph: Graph): number {
   const used = new Set([...graph.regions, ...graph.links].map((item) => item.group));

@@ -4,7 +4,7 @@ import { fetchHeatMap, type Filter, type HeatMap, type TimeRange } from './api';
 import { HeatLegend } from './HeatLegend';
 import { showHeatMap } from './heat';
 import { STYLE } from './MapView';
-import { plotColor, Plots } from './Plots';
+import { Plots, rangeColor } from './Plots';
 import { centre, constraints, type Graph, type RegionType } from './regions';
 import { nameRange, STEPS, steppedRanges } from './time';
 import type { Exploration } from './TimeControls';
@@ -82,7 +82,7 @@ export function Explore({ exploration, graph, filters, ends, view, onOpen, onClo
       <div className="slices" style={{ '--columns': Math.ceil(ranges.length / rows) } as CSSProperties}>
         {ranges.map((range, i) => (
           <Slice
-            key={i} range={range} color={plotColor(i + 1)} graph={graph} filters={filters} ends={ends} camera={camera.current}
+            key={i} range={range} color={rangeColor(i + 1)} graph={graph} filters={filters} ends={ends} camera={camera.current}
             register={register} share={(totals[range.start + range.end] ?? 0) / most} active={hovered === i}
             onTrips={report} onHover={(over) => setHovered(over ? i : null)} onOpen={() => { onOpen(range); dialog.current!.close(); }}
           />

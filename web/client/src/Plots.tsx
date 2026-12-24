@@ -58,8 +58,13 @@ const TABS: { tab: Tab; label: string }[] = [
 
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 
-/** Every trip is drawn in ink; the group for when colours run out, in grey instead of white. */
-export const plotColor = (group: number) => (group < 0 ? '#1d2329' : group === 0 ? '#9aa1a8' : GROUP_COLORS[group]);
+/** The colour of a region group; every trip is drawn in ink. */
+export const plotColor = (group: number) => (group < 0 ? '#1d2329' : GROUP_COLORS[group]);
+
+// Time ranges compared with each other, where no trips are drawn: more colours fit.
+const RANGE_COLORS = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf'];
+/** The colour of the n-th range, from 1. */
+export const rangeColor = (range: number) => RANGE_COLORS[(range - 1) % RANGE_COLORS.length];
 
 interface Props {
   ranges: TimeRange[];
@@ -220,7 +225,7 @@ function Plot({ request, data, compared, band, emphasis, onRange, onFilter }: {
     <>
       <Chart
         {...chart}
-        color={plotColor}
+        color={compared ? rangeColor : plotColor}
         name={compared ? (group) => nameRange(compared[group - 1]) : undefined}
         ticks={!time ? undefined : compared
           ? (from, to, count) => elapsedTicks(from - data.start, to - data.start, count, compared).map((t) => ({ ...t, at: t.at + data.start }))

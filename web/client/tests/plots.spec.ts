@@ -105,7 +105,7 @@ test('gives each group its own series', async ({ page }) => {
   }
   const series = plots(page).locator('.series');
   await expect(series).toHaveCount(2);
-  await expect(series.nth(0).locator('path')).toHaveAttribute('stroke', '#1f77b4');
+  await expect(series.nth(0).locator('path')).toHaveAttribute('stroke', '#008a17');
   await expect(plots(page).getByRole('listitem')).toHaveText(['1 · 1 region', '2 · 1 region']);
   await page.mouse.click(...at(10, -4));
   await page.keyboard.down('Shift');

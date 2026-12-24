@@ -285,8 +285,6 @@ export function RegionEditor(props: Props) {
         const linked = isLinked(graph, region.id);
         const chosen = selection.has(region.id);
         return [
-          // A white edge, so that the outline stands out among the trips.
-          <path key={`edge ${region.id}`} d={path(region.points)} fill="none" stroke="#fff" strokeOpacity={0.95} strokeWidth={chosen ? 9 : 7} strokeLinejoin="round" />,
           <path
             key={region.id}
             className="region"
