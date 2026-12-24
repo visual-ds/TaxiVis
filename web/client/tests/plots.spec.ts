@@ -167,3 +167,29 @@ test('filters the trips by a range of the histogram', async ({ page }) => {
   await page.getByRole('button', { name: 'Remove all' }).click();
   await expect.poll(count).toBe(9795);
 });
+
+test('plots every attribute at once', async ({ page }) => {
+  await page.getByRole('button', { name: 'All attributes' }).click();
+  const all = page.getByRole('dialog', { name: 'All attributes' });
+  await expect(all.getByRole('figure')).toHaveCount(14);
+  await expect(all.getByRole('figure', { name: 'Average Speed' }).locator('.series')).toHaveCount(1);
+  await expect(all.locator('figure[aria-busy="false"]')).toHaveCount(14);
+  // Dragging across any of them queries that time, for all.
+  const box = (await all.getByRole('figure', { name: 'Tip', exact: true }).locator('svg').boundingBox())!;
+  await page.mouse.move(box.x + 74 + (box.width - 108) * 0.25, box.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 74 + (box.width - 108) * 0.5, box.y + 70, { steps: 5 });
+  await page.mouse.up();
+  await expect(all).toContainText(/Sun, Jan 13, 2013, (5:5\d|6:0\d) AM/);
+  await all.getByRole('button', { name: 'Back to the map' }).click();
+  await expect(page.getByLabel('Start')).toHaveValue(/2013-01-13T0(5:5|6:0)\d/);
+
+  await page.getByRole('tab', { name: 'Histogram' }).click();
+  await page.getByRole('button', { name: 'All attributes' }).click();
+  await expect(all.getByRole('figure')).toHaveText([/^Fare Amount/, /^Tip/, /^Distance/, /^Duration/]);
+  await expect(all.locator('.series')).toHaveCount(4);
+  await page.keyboard.press('Escape');
+  await expect(all).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Scatter Plot' }).click();
+  await expect(page.getByRole('button', { name: 'All attributes' })).toHaveCount(0);
+});

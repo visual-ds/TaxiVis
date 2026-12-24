@@ -24,7 +24,7 @@ async function heatPixels(page: Page, target = page.getByTestId('map')): Promise
 test('shows the heat map instead of the trips', async ({ page }) => {
   expect(await heatPixels(page)).toBeLessThan(200);
   await page.getByLabel('Heat map').check();
-  await page.getByRole('checkbox', { name: 'Trips' }).uncheck();
+  await page.getByRole('checkbox', { name: 'Trips', exact: true }).uncheck();
   await expect(page.getByText('Pickups per hour')).toBeVisible();
   await expect.poll(() => heatPixels(page)).toBeGreaterThan(5000);
   const request = page.waitForRequest('/api/heatmap');
@@ -115,7 +115,7 @@ test('colours the neighborhoods by their trips and names them', async ({ page })
       return count;
     }, image);
   };
-  await page.getByRole('checkbox', { name: 'Trips' }).uncheck();
+  await page.getByRole('checkbox', { name: 'Trips', exact: true }).uncheck();
   expect(await purple()).toBeLessThan(200);
   await page.getByLabel('Neighborhoods').check();
   await expect(page.getByTestId('most')).toHaveText(/^[\d,]{3,}$/);
@@ -127,7 +127,7 @@ test('colours the neighborhoods by their trips and names them', async ({ page })
   const box = (await page.getByTestId('map').boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.move(box.x + box.width / 2 + 3, box.y + box.height / 2 + 3);
-  await expect(page.getByRole('tooltip')).toHaveText(/^[A-Z][A-Za-z .'-]+[\d,]+pickups$/);
+  await expect(page.getByRole('tooltip')).toHaveText(/^[A-Z][A-Za-z .'-]+[\d,]+pickupsDouble-click to make it a region$/);
   await page.getByRole('button', { name: 'Dropoff', exact: true }).click();
   await expect(page.getByRole('tooltip')).toHaveCount(0); // the pointer left the map
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -142,7 +142,7 @@ test('animates the taxis along the streets', async ({ page }) => {
   await page.getByLabel('End', { exact: true }).fill('2013-01-13T09:00');
   await page.getByRole('button', { name: 'Query' }).click();
   await expect(page.getByTestId('status')).toHaveText('263 trips');
-  await page.getByRole('checkbox', { name: 'Trips' }).uncheck();
+  await page.getByRole('checkbox', { name: 'Trips', exact: true }).uncheck();
   const map = page.getByTestId('map');
   const empty = await map.screenshot();
   await page.getByRole('checkbox', { name: 'Animation' }).check();
@@ -185,4 +185,37 @@ test('animates the taxis along the streets', async ({ page }) => {
   await expect(page.getByRole('group', { name: 'Animation' })).toBeVisible();
   await page.getByRole('checkbox', { name: 'Animation' }).uncheck();
   await expect(page.getByRole('group', { name: 'Animation' })).toHaveCount(0);
+});
+
+test('compares places in the heat map, and hides the base map', async ({ page }) => {
+  await page.getByLabel('Heat map').check();
+  await expect(page.getByText('Pickups per hour')).toBeVisible();
+  const request = page.waitForRequest((r) => r.url().endsWith('/api/heatmap') && r.postDataJSON().relative === true);
+  await page.getByLabel('Relative to the busiest place').check();
+  await request;
+  await expect(page.getByText('Pickups, by place')).toBeVisible();
+  await page.getByLabel('Base map').uncheck();
+  await page.reload();
+  await expect(page.getByLabel('Relative to the busiest place')).toBeChecked();
+  await expect(page.getByLabel('Base map')).not.toBeChecked();
+});
+
+test('shows where the trips of a neighborhood go, and makes a region of it', async ({ page }) => {
+  await page.getByLabel('Neighborhoods').check();
+  await expect(page.getByTestId('most')).toHaveText(/^[\d,]{3,}$/);
+  await page.getByLabel('Destinations of the one pointed at').check();
+  const box = (await page.getByTestId('map').boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  const asked = page.waitForRequest((r) => r.url().endsWith('/api/neighborhoods') && Number.isInteger(r.postDataJSON()?.origin));
+  await page.mouse.move(x, y);
+  await page.mouse.move(x + 3, y + 3);
+  await asked;
+  await expect(page.getByRole('tooltip')).toHaveText(/^[A-Z][A-Za-z .'-]+[\d,]+pickups, dropped off in the coloured onesDouble-click to make it a region$/);
+
+  await page.mouse.dblclick(x + 3, y + 3);
+  await expect(page.locator('.region')).toHaveCount(1);
+  await expect(page.locator('.region')).toHaveAttribute('data-selected', 'true');
+  await expect(page.getByRole('button', { name: 'Region 1 Pickup' })).toBeVisible();
+  await expect(page.getByTestId('status')).not.toHaveText('9,795 trips');
+  expect((await page.locator('.region').getAttribute('d'))!.split('L').length).toBeGreaterThan(4); // its outline, not a box
 });

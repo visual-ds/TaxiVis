@@ -72,7 +72,10 @@ The switches under Layers show or hide the trips, the heat map and the
 neighborhoods. The heat map counts pickups, dropoffs or both, as chosen in the
 region type. Neighborhoods are coloured by their pickups or dropoffs, or by the
 trips that start and end inside with Either; pointing at one shows its name and
-number. They need `--neighborhoods data/neighborhoods.txt`, which `web/run.sh` passes.
+number, and a double click makes a region of it. With "Destinations of the one
+pointed at", the others are coloured by how many of its pickups they receive.
+"Relative to the busiest place" makes the heat map compare places instead of
+counting trips per hour, and Base map hides the streets and names. They need `--neighborhoods data/neighborhoods.txt`, which `web/run.sh` passes.
 
 Explore compares the current time range with the next ones, one step apart: a
 heat map of each, all with the same scale, and their plots together. Pointing at
@@ -81,6 +84,10 @@ queries that range on the main map. Recurrent
 picks years, months, weekdays and hours, such as the Mondays of May; Query joins
 those periods and Explore compares them. For Hurricane Sandy, as in the paper's
 Figure 12, explore October 28, 2012 with steps of one day.
+
+All attributes, beside the plots, opens a small plot of every attribute: the time
+series or the histograms, by the tab that is open. Dragging across any of them
+queries that time or filters the trips.
 
 ## Layout
 
@@ -110,7 +117,8 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
   CSV, in order of pickup.
 - `GET /api/neighborhoods` answers their outlines as GeoJSON, and `POST` with
   `{ranges, constraints?, filters?, ends}` the trips of each as `counts`, in the
-  same order.
+  same order; with `origin`, a position in that order, those picked up there by
+  where they are dropped off.
 - `POST /api/routes` with `{ranges, constraints?, filters?, limit?}` answers the
   routes of the animation, with `straight: true` also of the trips off the street map: uint32 trips selected, trips looked at, routes, those of
   them along the streets (first; the others are straight) and points; the points of each route as uint32; every point as float32 longitude,
@@ -118,7 +126,8 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
 - `POST /api/heatmap` with `{ranges, constraints?, ends, step?}`, where `ends` is
   `"pickup"`, `"dropoff"` or `"either"`. The answer is uint32 trips, uint32 side,
   256 RGBA colours and side × side palette positions, for the area in
-  `server/HeatMap.hpp`. `step` 2 or 4 skips pixels.
+  `server/HeatMap.hpp`. `step` 2 or 4 skips pixels, and `relative: true` compares
+  each place with the busiest.
 - `POST /api/aggregate` with `{start, end, constraints?, plot, ...}` answers JSON
   with one entry in `groups` for each `group` number of the constraints, or
   group -1 without constraints. Dollars, miles and minutes.

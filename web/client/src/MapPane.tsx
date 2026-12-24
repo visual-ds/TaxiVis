@@ -1,12 +1,12 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { fetchHeatMap, fetchNeighborhoodCounts, fetchRoutes, fetchTrips, type HeatMap, type Routes, type TimeRange, type Trips } from './api';
+import { fetchDestinations, fetchHeatMap, fetchNeighborhoodCounts, fetchRoutes, fetchTrips, type HeatMap, type Routes, type TimeRange, type Trips } from './api';
 import { MapView, ZOOM_OFFSET, type Camera, type MapHandle } from './MapView';
 import { Playback } from './Playback';
 import { NeighborhoodLayer } from './Neighborhoods';
 import { Plots, type PlotState } from './Plots';
 import { RegionEditor } from './RegionEditor';
-import { constraints } from './regions';
+import { addRegion, constraints, type LatLon } from './regions';
 import { describePeriods, type Recurrence } from './time';
 import type { ViewState } from './view';
 
@@ -37,7 +37,7 @@ interface Props {
 
 /** A view: its map with the layers it asks the server for, and its plots. */
 export function MapPane({ view, number, active, alone, outlines, alert, onChange, onQuery, onSummary, onMap, onActivate, onClose }: Props) {
-  const { id, ranges, graph, filters, type, showAll, showTrips, showHeat, showHoods, showRoutes, straightRoutes } = view;
+  const { id, ranges, graph, filters, type, showAll, showTrips, showHeat, showHoods, showRoutes, straightRoutes, heatRelative, hoodFlows } = view;
   const [zoom, setZoom] = useState(view.camera ? Math.floor(view.camera.zoom + ZOOM_OFFSET + 1e-6) : 12);
   const [trips, setTrips] = useState<Trips | null>(null);
   const [busy, setBusy] = useState(false);
@@ -84,11 +84,11 @@ export function MapPane({ view, number, active, alone, outlines, alert, onChange
     if (!showHeat) return;
     const controller = new AbortController();
     const [where, limits] = JSON.parse(what);
-    fetchHeatMap(ranges, where, limits, type, 1, controller.signal).then(setHeat, () => {
+    fetchHeatMap(ranges, where, limits, type, 1, heatRelative, controller.signal).then(setHeat, () => {
       if (!controller.signal.aborted) setHeat(null); // the trips report the error
     });
     return () => controller.abort();
-  }, [ranges, what, type, showHeat]);
+  }, [ranges, what, type, showHeat, heatRelative]);
 
   useEffect(() => {
     if (!showHoods) return;
@@ -110,7 +110,18 @@ export function MapPane({ view, number, active, alone, outlines, alert, onChange
     return () => controller.abort();
   }, [ranges, what, showRoutes, straightRoutes]);
 
-  const most = showHoods && hoodCounts ? Math.max(...hoodCounts) : null;
+  const most = showHoods && !hoodFlows && hoodCounts ? Math.max(...hoodCounts) : null;
+  const destinations = useMemo(() => {
+    const [where, limits] = JSON.parse(what);
+    return (origin: number, signal: AbortSignal) => fetchDestinations(ranges, where, limits, origin, signal);
+  }, [ranges, what]);
+  // A neighborhood becomes a region of the current type, selected like one just drawn.
+  const latest = useRef(view);
+  latest.current = view;
+  const fromNeighborhood = useCallback((outline: LatLon[]) => {
+    const { graph: before, type: kind } = latest.current;
+    change({ graph: addRegion(before, kind, outline), selection: new Set([before.nextId]) });
+  }, [change]);
   useEffect(
     () => onSummary(id, { total: trips?.total ?? null, drawn: trips?.drawn ?? null, busy, most, routed: routes?.count ?? null, straight: routes?.straight ?? null }),
     [onSummary, id, trips, busy, most, routes],
@@ -128,13 +139,16 @@ export function MapPane({ view, number, active, alone, outlines, alert, onChange
       )}
       <div className="stage" aria-busy={busy}>
         <MapView
-          ref={handle} routes={routes} trail={trail}
+          ref={handle} routes={routes} trail={trail} base={view.showBase}
           trips={showTrips ? trips : null} heat={showHeat ? heat?.canvas ?? null : null}
           zoom={zoom} onZoom={setZoom} onMap={register} view={start.camera} onView={moved}
         >
           {(ready) => (
             <>
-              {showHoods && outlines && <NeighborhoodLayer map={ready} outlines={outlines} counts={hoodCounts} ends={type} />}
+              {showHoods && outlines && <NeighborhoodLayer
+                  map={ready} outlines={outlines} counts={hoodCounts} ends={type}
+                  destinations={hoodFlows ? destinations : undefined} onRegion={fromNeighborhood}
+                />}
               <RegionEditor
                 map={ready} active={active} graph={graph} selection={view.selection} tool={view.tool} type={type}
                 onGraph={(next) => change({ graph: next })} onSelection={(selection) => change({ selection })} onTool={(tool) => change({ tool })}

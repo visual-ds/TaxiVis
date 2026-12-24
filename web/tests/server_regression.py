@@ -141,6 +141,14 @@ try:
     assert all(within <= picked for within, picked in zip(by_end['either'], by_end['pickup']))
     assert sum(json.loads(get('/api/neighborhoods', {**day, 'ends': 'pickup', 'filters': [cheap, short]})[1])['counts']) <= counts[2]
     assert get('/api/neighborhoods', day)[0] == 400
+    busiest = by_end['pickup'].index(max(by_end['pickup']))
+    going = json.loads(get('/api/neighborhoods', {**day, 'origin': busiest})[1])['counts']
+    assert len(going) == 132 and 0.9 * by_end['pickup'][busiest] < sum(going) <= by_end['pickup'][busiest]
+    assert going[busiest] == by_end['either'][busiest]         # those that stay in it
+    assert get('/api/neighborhoods', {**day, 'origin': 132})[0] == 400
+    plain = get('/api/heatmap', {**day, 'ends': 'pickup', 'step': 4})[1]
+    relative = get('/api/heatmap', {**day, 'ends': 'pickup', 'step': 4, 'relative': True})[1]
+    assert len(relative) == len(plain) and relative != plain and min(relative[1032:]) < 128
     # Routes along the streets: each trip within its own times.
     morning = {'start': '2013-01-13T08:00', 'end': '2013-01-13T09:00'}
     status, body = get('/api/routes', morning)

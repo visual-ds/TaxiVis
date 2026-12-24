@@ -296,7 +296,8 @@ static std::string heatMapResponse(const KdTrip &data, const json::object &reque
     double seconds = 0;
     for (const Period &period : periods) seconds += period.end - period.start;
     const Trips trips = selectedTrips(data, periods, parseConstraints(request), parseFilters(request));
-    const HeatMap map(trips, ends != "dropoff", ends != "pickup", std::max(1.0, seconds) / 3600);
+    const json::value *relative = request.if_contains("relative");
+    const HeatMap map(trips, ends != "dropoff", ends != "pickup", std::max(1.0, seconds) / 3600, relative && relative->as_bool());
 
     const uint32_t header[2] = {uint32_t(trips.size()), uint32_t(HeatMap::kSize / step)};
     std::string body(reinterpret_cast<const char*>(header), sizeof(header));
@@ -379,8 +380,14 @@ int main(int argc, char **argv)
             });
             // Trips of each neighborhood, in the order of the outlines.
             post("/api/neighborhoods", [&](const KdTrip &trips, const json::object &request) {
-                const std::string ends = endsOf(request);
                 const Trips selected = selectedTrips(trips, parsePeriods(request), parseConstraints(request), parseFilters(request));
+                // With an origin, where its pickups are dropped off.
+                if (const json::value *origin = request.if_contains("origin")) {
+                    const int64_t id = origin->to_number<int64_t>();
+                    if (id < 0 || id >= int64_t(neighborhoods->size())) throw BadRequest("unknown neighborhood");
+                    return json::serialize(json::object{{"counts", json::value_from(neighborhoods->destinations(selected, size_t(id)))}});
+                }
+                const std::string ends = endsOf(request);
                 return json::serialize(json::object{{"counts", json::value_from(neighborhoods->counts(selected, ends != "dropoff", ends != "pickup"))}});
             }, "application/json");
         }

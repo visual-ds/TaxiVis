@@ -61,6 +61,18 @@ public:
         return out;
     }
 
+    // Where the trips picked up in a neighborhood are dropped off: trips by
+    // neighborhood of the dropoff. Trips dropped off outside all of them do not count.
+    std::vector<uint32_t> destinations(const Trips &trips, size_t origin) const {
+        std::vector<uint32_t> out(cells_.size(), 0);
+        for (const KdTrip::Trip *trip : trips) {
+            if (find(trip->pickup_lat, trip->pickup_long) != int(origin)) continue;
+            const int to = find(trip->dropoff_lat, trip->dropoff_long);
+            if (to >= 0) ++out[to];
+        }
+        return out;
+    }
+
     // GeoJSON, with the position of each neighborhood as its id.
     std::string geoJson() const {
         boost::json::array features;
@@ -90,6 +102,11 @@ private:
             return false;
         }
     };
+    // The first neighborhood with a place, or -1.
+    int find(double lat, double lon) const {
+        for (size_t i = 0; i < cells_.size(); ++i) if (cells_[i].contains(lat, lon)) return int(i);
+        return -1;
+    }
     std::vector<Cell> cells_;
 };
 

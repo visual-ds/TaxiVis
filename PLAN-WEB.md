@@ -7,7 +7,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
     web/run.sh      # y abrir http://127.0.0.1:8080
 
 **Ahora:** fases 1 a 5 y la animación terminadas; se usa solo en este equipo.
-**Sigue:** las diferencias con Qt que valga la pena cerrar.
+**Sigue:** las diferencias con Qt que queden por cerrar.
 
 ## Decisiones
 
@@ -81,6 +81,17 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 - [x] Controles sobre el mapa: reproducir y pausar, tiempo, velocidad y estela
 - [x] Tests: `web_route_parity`, API y navegador
 
+## Fase 8. Lo que faltaba de Qt
+
+- [x] Exploración de atributos: todas las series o todos los histogramas a la vez
+- [x] Destinos por barrio: a dónde van los viajes del barrio señalado
+- [x] Barrio como región, con doble clic
+- [x] Escala relativa del mapa de calor
+- [x] Ocultar el mapa base
+- [ ] Varios intervalos por atributo en los filtros
+- [ ] Atributo y escala vertical comunes entre mapas enlazados
+- [ ] Campos extra de `data/extra_fields.txt` (inactivos también en Qt)
+
 ## Fuera de la primera versión
 
 Cuentas de usuario, subida de datos y publicación en Internet.
@@ -101,7 +112,7 @@ Cuentas de usuario, subida de datos y publicación en Internet.
 - 24 intervalos en la serie y 50 en el histograma al abrir (10 en Qt).
 - La escala del mapa de calor va de "fewer" a "more", sin números: cada color suma
   los viajes de los lugares cercanos, y los números de la barra de Qt no son
-  exactos. Falta la escala normalizada (tecla N en Qt).
+  exactos. La escala relativa (tecla N en Qt) no se usa en Explore.
 - Explore compara hasta 10 intervalos (12 en Qt), uno por color disponible. De
   una selección recurrente con más periodos muestra los 10 primeros y lo avisa.
 - En la selección recurrente, otro clic quita una casilla; en Qt, el clic derecho
@@ -111,9 +122,9 @@ Cuentas de usuario, subida de datos y publicación en Internet.
   del atributo filtrado sigue mostrando todos sus valores, con el intervalo marcado.
 - El CSV tiene las mismas filas que el de Qt, ordenadas por hora de recogida (en
   Qt, sin orden).
-- Barrios: falta la segunda capa de Qt (tecla 4), que al señalar un barrio colorea
-  los demás según a dónde van sus viajes, y la serie temporal por barrio (doble
-  clic en Qt). Los barrios sin viajes no se rellenan. Explore no la muestra.
+- Barrios: la serie temporal por barrio (doble clic en Qt) se obtiene aquí
+  convirtiendo el barrio en región con doble clic. Los barrios sin viajes no se
+  rellenan. Explore no muestra esta capa.
 - Varios mapas: van lado a lado en la misma página, hasta tres, y una sola barra
   lateral controla el mapa activo (en Qt, cada mapa es una ventana con sus
   controles). Se enlazan por separado la posición y los pasos de tiempo; no el
@@ -130,6 +141,17 @@ Cuentas de usuario, subida de datos y publicación en Internet.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: lo que faltaba de Qt (fase 8)
+
+- "All attributes", junto a las gráficas, abre una gráfica pequeña por atributo:
+  14 series o 4 histogramas. Arrastrar sobre cualquiera consulta o filtra.
+- Barrios: "Destinations of the one pointed at" colorea los demás por cuántas
+  recogidas del barrio señalado reciben. Doble clic convierte el barrio en región.
+- Mapa de calor: "Relative to the busiest place" compara lugares en vez de
+  contar viajes por hora.
+- La escala relativa y los destinos coinciden con Qt (`web_heat_parity`: 6 mapas
+  y 18 920 viajes por destino con el dataset grande).
 
 ### 2026-12-24: animación de viajes
 

@@ -169,6 +169,16 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .plots .message { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
 .sample { position: absolute; right: 30px; top: 6px; padding: 2px 8px; border-radius: 6px; background: rgb(255 255 255 / 90%); font-size: 12px; color: var(--muted); pointer-events: none; }
 
+/* ---- Every attribute at once */
+.multiples { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; padding: 12px 16px; align-content: start; }
+.multiples[data-plot='histogram'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.multiples figure { margin: 0; border: 1px solid var(--line); border-radius: 8px; }
+.multiples figcaption { padding: 8px 12px 0; font-weight: 600; color: var(--ink); }
+.multiples .chart { height: 170px; }
+.multiples[data-plot='histogram'] .chart { height: 300px; }
+.explore .top > small { font-size: 12px; color: var(--muted); margin-left: auto; }
+.plots nav .all { height: 28px; }
+
 /* ---- Time exploration: a view of its own over the application */
 .explore { inset: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; color: inherit; }
 .explore[open] { display: flex; flex-direction: column; }

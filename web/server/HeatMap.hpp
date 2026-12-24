@@ -35,7 +35,8 @@ struct HeatMap {
         return colors;
     }
 
-    HeatMap(const Trips &trips, bool pickups, bool dropoffs, double hours) : pixels(size_t(kSize) * kSize, 255) {
+    // Colours say trips per hour or, when `relative`, how a place compares with the busiest one.
+    HeatMap(const Trips &trips, bool pickups, bool dropoffs, double hours, bool relative = false) : pixels(size_t(kSize) * kSize, 255) {
         std::vector<int> counts(pixels.size(), 0);
         const auto count = [&](float lat, float lon) {
             const int row = int((lat - kSouth) / kHeight * (kSize - 1)), column = int((lon - kWest) / kWidth * (kSize - 1));
@@ -45,6 +46,7 @@ struct HeatMap {
             if (pickups) count(trip->pickup_lat, trip->pickup_long);
             if (dropoffs) count(trip->dropoff_lat, trip->dropoff_long);
         }
+        const int most = *std::max_element(counts.begin(), counts.end());
         // Stamping n times multiplies the light that passes by (1 - alpha)^n.
         std::vector<float> dark(pixels.size(), 0.f); // minus its logarithm
         static const int kSide = 18;
@@ -73,7 +75,8 @@ struct HeatMap {
             for (int column = 0; column < kSize; ++column) {
                 const int trips = counts[size_t(row) * kSize + column];
                 if (!trips) continue;
-                const int repeats = int(std::ceil(trips / hours * 4));
+                const int repeats = relative ? int(trips * 32.0 / most) : int(std::ceil(trips / hours * 4));
+                if (!repeats) continue;
                 for (int py = 0; py < kSide; ++py) {
                     const int y = kSize - 1 - row + py - kSide / 2;
                     if (y < 0 || y >= kSize) continue;

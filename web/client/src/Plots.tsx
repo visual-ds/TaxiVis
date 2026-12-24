@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fetchPlot, type Filter, type PlotData, type PlotRequest, type TimeRange } from './api';
+import { AllPlots } from './AllPlots';
 import { Chart, type Mark } from './Chart';
 import { describeGroup, GROUP_COLORS, groupedConstraints, type Graph } from './regions';
 import { describeElapsed, describeInstant, elapsedTicks, nameRange, textAt, timeTicks } from './time';
@@ -11,7 +12,7 @@ interface Attribute {
 }
 
 // The attributes and names of the desktop application.
-const SERIES: Attribute[] = [
+export const SERIES: Attribute[] = [
   { name: 'trips', label: 'Num Trips', axis: 'Trips' },
   { name: 'fare', label: 'Fare Amount', axis: 'US$' },
   { name: 'tip', label: 'Tip', axis: 'US$' },
@@ -88,6 +89,7 @@ export function Plots({ ranges, graph, filters, compare = false, emphasis, onRan
   useEffect(() => onState?.({ open, tab, series, bars, axes }), [onState, open, tab, series, bars, axes]);
   const [result, setResult] = useState<{ query: string; request: PlotRequest; compared: TimeRange[] | null; data: PlotData } | null>(null);
   const [failure, setFailure] = useState<{ query: string; message: string } | null>(null);
+  const [all, setAll] = useState(false); // every attribute at once
 
   const request: PlotRequest = tab === 'scatter' ? { plot: tab, ...axes } : { plot: tab, ...(tab === 'series' ? series : bars) };
   // The histogram of an attribute shows all its values, with the filtered ones marked.
@@ -142,6 +144,15 @@ export function Plots({ ranges, graph, filters, compare = false, emphasis, onRan
             ))}
           </ul>
         )}
+        {open && !compare && tab !== 'scatter' && onRange && onFilter && (
+          <button type="button" className="all" title="A small plot of every attribute, side by side" onClick={() => setAll(true)}>All attributes</button>
+        )}
+        {all && tab !== 'scatter' && onRange && onFilter && (
+          <AllPlots
+            plot={tab} bins={settings.bins} ranges={ranges} graph={graph} filters={filters}
+            onRange={onRange} onFilter={onFilter} onClose={() => setAll(false)}
+          />
+        )}
         {open && shown && <span className="note">{tab === 'series' && onRange ? 'Drag across the plot to query that time'
           : tab === 'histogram' && onFilter ? 'Drag across the plot to filter the trips' : ''}</span>}
         {!compare && <button type="button" className="toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -158,7 +169,7 @@ export function Plots({ ranges, graph, filters, compare = false, emphasis, onRan
   );
 }
 
-function Plot({ request, data, compared, band, emphasis, onRange, onFilter }: {
+export function Plot({ request, data, compared, band, emphasis, onRange, onFilter }: {
   request: PlotRequest; data: PlotData; compared: TimeRange[] | null; band: Filter | undefined; emphasis: number | undefined;
   onRange: Props['onRange']; onFilter: Props['onFilter'];
 }) {

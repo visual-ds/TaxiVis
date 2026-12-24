@@ -16,6 +16,12 @@
 
 static void require(bool ok, const std::string &message) { if (!ok) throw std::runtime_error(message); }
 
+struct DesktopFlows : PickupDropoffGridMap {
+    using PickupDropoffGridMap::PickupDropoffGridMap;
+    const std::vector<int> &trips() const { return counts; }
+    const std::vector<std::vector<float>> &shares() const { return ratios; }
+};
+
 struct DesktopNeighborhoods : NumTripsGridMap {
     using NumTripsGridMap::NumTripsGridMap;
     const std::vector<int> &trips() const { return counts; }
@@ -32,7 +38,7 @@ int main(int argc, char **argv) {
     try {
         const auto data = Global::getInstance()->dataset();
         const QDateTime day(Global::getInstance()->initialDay(), QTime(0, 0));
-        size_t busiest = 0, inNeighborhoods = 0;
+        size_t busiest = 0, inNeighborhoods = 0, flowing = 0;
         for (int round = 0; round < 6; ++round) {
             // A day, two hours, and two separate periods.
             const auto type = Selection::TYPE(round % 3);
@@ -74,8 +80,33 @@ int main(int argc, char **argv) {
             const std::vector<uint32_t> counted = Neighborhoods(outlines.toStdString()).counts(trips, type != Selection::END, type != Selection::START);
             require(counted.size() == 132 && std::vector<uint32_t>(layer.trips().begin(), layer.trips().end()) == counted, "Neighborhood counts differ");
             for (uint32_t count : counted) inNeighborhoods += count;
+            if (type == Selection::START) { // where the pickups of each neighborhood go
+                DesktopFlows flows(&geo);
+                flows.loadGrid(outlines);
+                flows.setEnabled(true);
+                flows.updateData();
+                require(QTest::qWaitFor([&] { return !flows.computationBusy() && !flows.trips().empty(); }, 30000), "Timed out");
+                const Neighborhoods web(outlines.toStdString());
+                for (size_t origin = 0; origin < web.size(); ++origin) {
+                    const std::vector<uint32_t> going = web.destinations(trips, origin);
+                    uint32_t total = 0;
+                    for (uint32_t count : going) total += count;
+                    require(int(total) == flows.trips()[origin], "Trips leaving a neighborhood differ");
+                    for (size_t to = 0; total && to < going.size(); ++to)
+                        require(std::abs(going[to] / float(total) - flows.shares()[origin][to]) < 1e-5, "Destinations differ");
+                    flowing += total;
+                }
+            }
 
-            const WebHeatMap web(trips, type != Selection::END, type != Selection::START, seconds / 3600);
+            // Odd rounds use the scale relative to the busiest place.
+            const bool relative = round % 2;
+            if (relative) {
+                desktop.setNormalized(true);
+                QTest::qWait(50);
+                require(QTest::qWaitFor([&] { return !desktop.computationBusy(); }, 30000), "Timed out");
+                QApplication::processEvents();
+            }
+            const WebHeatMap web(trips, type != Selection::END, type != Selection::START, seconds / 3600, relative);
             const int size = WebHeatMap::kSize;
             require(desktop.image().size() == QSize(size, size), "Sizes differ");
             size_t drawn = 0, different = 0;
@@ -91,9 +122,9 @@ int main(int argc, char **argv) {
             require(drawn > 1000 && different < drawn / 500, std::to_string(different) + " of " + std::to_string(drawn) + " pixels differ");
             busiest = std::max(busiest, drawn);
         }
-        require(inNeighborhoods > 1000, "Too few trips in neighborhoods to be a useful check");
+        require(inNeighborhoods > 1000 && flowing > 500, "Too few trips in neighborhoods to be a useful check");
         std::cout << "6 heat maps agree with the desktop application, up to " << busiest << " coloured pixels, and "
-                  << inNeighborhoods << " trips by neighborhood\n";
+                  << inNeighborhoods << " trips by neighborhood, " << flowing << " by destination\n";
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';
         return 1;

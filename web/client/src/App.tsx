@@ -189,7 +189,11 @@ export function App() {
           </div>
           <div className="layer" data-on={view.showHeat}>
             <label className="switch"><input type="checkbox" checked={view.showHeat} onChange={(e) => set({ showHeat: e.target.checked })} />Heat map</label>
-            <HeatLegend ends={type} />
+            <HeatLegend ends={type} relative={view.heatRelative} />
+            <label className="option" title="Colours compare each place with the busiest one, instead of counting trips per hour">
+              <input type="checkbox" checked={view.heatRelative} disabled={!view.showHeat} onChange={(e) => set({ heatRelative: e.target.checked })} />
+              Relative to the busiest place
+            </label>
           </div>
           <div className="layer" data-on={view.showHoods}>
             <label className="switch" title={meta.neighborhoods ? undefined : 'The server was started without the outlines of the neighborhoods'}>
@@ -197,12 +201,16 @@ export function App() {
               Neighborhoods
             </label>
             <span className="heat-legend">
-              <span>{{ pickup: 'Pickups', dropoff: 'Dropoffs', either: 'Trips inside' }[type]} in each</span>
+              <span>{view.hoodFlows ? 'Dropoffs of its pickups' : `${{ pickup: 'Pickups', dropoff: 'Dropoffs', either: 'Trips inside' }[type]} in each`}</span>
               <span>
                 0<i style={{ background: `linear-gradient(90deg, ${NEIGHBORHOOD_RAMP.join(', ')})` }} />
                 <span data-testid="most">{summary?.most != null ? count.format(summary.most) : 'most'}</span>
               </span>
             </span>
+            <label className="option" title="Point at a neighborhood: the others are coloured by how many of its pickups they receive">
+              <input type="checkbox" checked={view.hoodFlows} disabled={!view.showHoods} onChange={(e) => set({ hoodFlows: e.target.checked })} />
+              Destinations of the one pointed at
+            </label>
           </div>
           <div className="layer" data-on={view.showRoutes}>
             <label className="switch" title={meta.streets ? undefined : 'The server was started without the street map'}>
@@ -228,6 +236,9 @@ export function App() {
                 </span>
               )}
             </div>
+          </div>
+          <div className="layer" data-on={view.showBase}>
+            <label className="switch"><input type="checkbox" checked={view.showBase} onChange={(e) => set({ showBase: e.target.checked })} />Base map</label>
           </div>
         </section>
       </aside>

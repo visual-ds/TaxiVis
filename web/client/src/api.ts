@@ -83,11 +83,11 @@ export interface HeatMap {
   canvas: HTMLCanvasElement;
 }
 
-/** `step` skips pixels, for small maps. */
+/** `step` skips pixels, for small maps. With `relative`, colours compare each place with the busiest instead of counting trips per hour. */
 export async function fetchHeatMap(
-  ranges: TimeRange[], constraints: Constraint[], filters: Filter[], ends: RegionType, step: number, signal: AbortSignal,
+  ranges: TimeRange[], constraints: Constraint[], filters: Filter[], ends: RegionType, step: number, relative: boolean, signal: AbortSignal,
 ): Promise<HeatMap> {
-  const body = JSON.stringify({ ranges, constraints, filters, ends, step });
+  const body = JSON.stringify({ ranges, constraints, filters, ends, step, relative });
   const buffer = await (await checked(await fetch('/api/heatmap', { method: 'POST', body, signal }))).arrayBuffer();
   const [trips, side] = new Uint32Array(buffer, 0, 2);
   const palette = new Uint32Array(buffer, 8, 256);
@@ -161,4 +161,12 @@ export async function fetchRoutes(
   if (!count) [start, end] = [0, 0];
   const positions = new Float32Array(buffer, 20 + count * 4, points * 2);
   return { selected, count, straight: count - alongStreets, startIndices, positions, times, colors, start, end };
+}
+
+/** Where the pickups of a neighborhood are dropped off: trips by neighborhood, in the order of the outlines. */
+export async function fetchDestinations(
+  ranges: TimeRange[], constraints: Constraint[], filters: Filter[], origin: number, signal: AbortSignal,
+): Promise<number[]> {
+  const body = JSON.stringify({ ranges, constraints, filters, origin });
+  return (await (await checked(await fetch('/api/neighborhoods', { method: 'POST', body, signal }))).json()).counts;
 }

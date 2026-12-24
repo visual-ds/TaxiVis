@@ -63,6 +63,7 @@ interface Props {
   trips: Trips | null;
   routes: Routes | null; // of the animation, above the trips
   trail: number; // seconds of the way behind each taxi
+  base: boolean; // whether streets and names are drawn
   heat: HTMLCanvasElement | null; // below the trips
   zoom: number;
   onZoom: (zoom: number) => void; // whole OpenStreetMap level
@@ -72,7 +73,7 @@ interface Props {
   children?: (map: MapLibre) => ReactNode; // drawn once the map exists
 }
 
-export function MapView({ ref, trips, routes, trail, heat, zoom, onZoom, onMap, view, onView, children }: Props) {
+export function MapView({ ref, trips, routes, trail, base, heat, zoom, onZoom, onMap, view, onView, children }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const overlay = useRef<MapboxOverlay>(null);
   const [ready, setReady] = useState<MapLibre | null>(null);
@@ -112,6 +113,13 @@ export function MapView({ ref, trips, routes, trail, heat, zoom, onZoom, onMap, 
   }, [onZoom, onMap, onView]);
 
   useEffect(() => (ready ? showHeatMap(ready, heat) : undefined), [ready, heat]);
+  useEffect(() => {
+    if (!ready) return;
+    const show = () => ready.setLayoutProperty('osm', 'visibility', base ? 'visible' : 'none');
+    if (ready.style?._loaded) show();
+    else ready.once('style.load', show);
+    return () => { ready.off('style.load', show); };
+  }, [ready, base]);
 
   // The animation redraws many times a second, so its clock is not React state.
   const shown = useRef({ trips, routes, trail, zoom, time: 0 });

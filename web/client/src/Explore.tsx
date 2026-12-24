@@ -135,7 +135,7 @@ function Slice({ range, color, graph, filters, ends, camera, register, share, ac
     const controller = new AbortController();
     setHeat(null);
     setError(null);
-    fetchHeatMap([{ start, end }], constraints(graph), filters, ends, 2, controller.signal).then((loaded) => {
+    fetchHeatMap([{ start, end }], constraints(graph), filters, ends, 2, false, controller.signal).then((loaded) => {
       setHeat(loaded);
       onTrips({ start, end }, loaded.trips);
     }, (reason: Error) => {
