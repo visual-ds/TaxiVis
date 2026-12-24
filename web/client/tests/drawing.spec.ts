@@ -221,3 +221,24 @@ test('reshapes a region, and the map still pans and zooms', async ({ page }) => 
   await expect.poll(() => outline(page)).not.toBe(zoomed);
   expect(await trips(page)).toBe(reshaped);
 });
+
+test('regions are drawn over the trips', async ({ page }) => {
+  await rectangle(page, ...MIDTOWN);
+  await page.keyboard.press('Escape');
+  await page.mouse.click(...at(-400, -162)); // not selected: a solid outline
+  await expect(page.locator('.stage')).toHaveAttribute('aria-busy', 'false');
+  await page.waitForTimeout(500);
+  // Its top edge crosses hundreds of trips, and none of them covers it.
+  const [x, y] = at(-30, -53);
+  const row = (await page.screenshot({ clip: { x, y, width: 80, height: 2 } })).toString('base64');
+  const covered = await page.evaluate(async (data) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+    canvas.drawImage(bitmap, 0, 0);
+    const { data: rgba } = canvas.getImageData(0, 0, bitmap.width, bitmap.height);
+    let other = 0;
+    for (let i = 0; i < rgba.length; i += 4) if (Math.abs(rgba[i] - 31) > 12 || Math.abs(rgba[i + 1] - 119) > 12 || Math.abs(rgba[i + 2] - 180) > 12) ++other;
+    return other;
+  }, row);
+  expect(covered).toBe(0);
+});

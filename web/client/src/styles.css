@@ -52,7 +52,7 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .map > .tip { z-index: 4; }
 .regions .x { stroke: var(--ink); stroke-width: 1.5; }
 .regions text { font: 600 12px Inter, system-ui, sans-serif; fill: var(--ink); stroke: #fff; stroke-width: 3px; paint-order: stroke; }
-.regions { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
+.regions { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
 .notice { position: absolute; z-index: 3; top: 14px; left: 50%; transform: translateX(-50%); padding: 6px 12px; border-radius: 7px; background: rgb(255 255 255 / 94%); box-shadow: 0 1px 4px rgb(0 0 0 / 20%); font-weight: 600; }
 .notice.error, [role='alert'] { color: var(--danger); }
 

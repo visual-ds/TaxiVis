@@ -295,7 +295,7 @@ export function RegionEditor(props: Props) {
             data-selected={chosen}
             d={path(region.points)}
             fill={linked ? 'none' : FILL[region.type]}
-            fillOpacity={0.12}
+            fillOpacity={0.1}
             fillRule="evenodd"
             stroke={linked ? '#000' : GROUP_COLORS[region.group]}
             strokeWidth={chosen ? 4 : 3}
@@ -342,7 +342,7 @@ export function RegionEditor(props: Props) {
       )}
       {draft?.kind === 'link' && <Arrow from={toPixel(draft.start)} to={toPixel(draft.pointer)} color="#000" selected={false} />}
     </svg>,
-    map.getCanvasContainer(),
+    map.getContainer(), // above the trips, which deck.gl draws among the map's controls
   );
 }
 
