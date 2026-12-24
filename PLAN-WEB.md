@@ -11,9 +11,11 @@ y 2 hechos. **Sigue:** paso 3, la tabla interna de barrio por hora.
 
 ## Decisiones
 
-- Interfaz: controles en una barra lateral (tiempo, regiones, capas), mapa libre y
-  gráficas debajo. Los controles son neutros; el color es solo para los datos. Nada
-  aparece ni se mueve al activar una opción.
+- Interfaz: la barra lateral tiene la consulta (tiempo, regiones, filtros) y los
+  interruptores de las capas; siempre está y cabe entera, sin scroll. Cada mapa
+  lleva su leyenda, que sigue a los datos. Gráficas debajo. Los controles son
+  neutros; el color es solo para los datos. Nada aparece ni se mueve en la barra
+  al activar una opción.
 - Mismo repositorio, rama `webapp`. Nada va a VIDA-NYU.
 - Servidor en C++ sin Qt, que reutiliza `KdTrip.hpp`; cliente en TypeScript con
   React, MapLibre y deck.gl. El servidor filtra y agrega; el cliente dibuja.
@@ -155,7 +157,10 @@ Cuentas de usuario, subida de datos y publicación en Internet.
 - 24 intervalos en la serie y 50 en el histograma al abrir (10 en Qt).
 - La escala del mapa de calor va de "fewer" a "more", sin números: cada color suma
   los viajes de los lugares cercanos, y los números de la barra de Qt no son
-  exactos. La escala relativa (tecla N en Qt) no se usa en Explore.
+  exactos. Con la escala relativa (tecla N en Qt) la barra termina en los viajes
+  del punto más concurrido, como en Qt; no se usa en Explore.
+- La leyenda va sobre cada mapa, arriba a la izquierda, con el conteo de viajes;
+  en Qt la barra de color va sobre el mapa y el conteo no se muestra.
 - Explore compara hasta 10 intervalos (12 en Qt), uno por color disponible. De
   una selección recurrente con más periodos muestra los 10 primeros y lo avisa.
 - En la selección recurrente, otro clic quita una casilla; en Qt, el clic derecho
@@ -190,6 +195,23 @@ Cuentas de usuario, subida de datos y publicación en Internet.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: barra lateral que cabe entera y leyenda sobre el mapa
+
+- La barra lateral ya no hace scroll: pasó de 1 309 px de contenido a caber en
+  ventanas desde 700 px de alto, también con tres mapas, dos regiones y un filtro.
+  Su espaciado se ajusta a la altura de la ventana y la lista de regiones ocupa lo
+  que sobra. Las dos formas de elegir el tiempo ocupan lo mismo, así que nada se
+  mueve al cambiar entre ellas.
+- Las etiquetas de todos los bloques comparten una columna. Las pistas de dibujo
+  pasaron al pie del mapa, mientras la herramienta está activa.
+- Cada mapa lleva su leyenda: el conteo de viajes, la comparación con lo usual y
+  una barra de color por capa activa. Sus números siguen a los datos (el barrio
+  más concurrido; el punto más concurrido del mapa de calor relativo). Las
+  opciones que cambian el significado de los colores están junto a su barra. Se
+  pliega con la flecha de su esquina.
+- Capas: cinco interruptores en la barra. El zoom pasó arriba a la derecha y los
+  avisos, al pie del mapa.
 
 ### 2026-12-24: TaxiVis++, paso 2: comparado con lo usual
 

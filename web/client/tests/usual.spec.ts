@@ -30,7 +30,7 @@ test('says above or below only when the whole margin is outside the usual range'
 
 test('asks for the weeks around, and says when they are too few to tell what is usual', async ({ page, context }) => {
   await open(page);
-  await expect(page.getByTestId('usual')).toHaveText('Not compared with other times');
+  await expect(page.getByTestId('usual')).toHaveCount(0); // not compared with other times
   const asked = page.waitForRequest((r) => r.url().endsWith('/api/aggregate') && r.postDataJSON()?.reference?.length === 8 && r.postDataJSON().bins === 24);
   await versusSelect(page).selectOption('The weeks around');
   const { reference } = (await asked).postDataJSON();
@@ -51,11 +51,11 @@ test('asks for the weeks around, and says when they are too few to tell what is 
   await expect(copy.getByTestId('usual')).toHaveText(/^No usual value/);
   await copy.getByRole('tab', { name: 'Recurrent' }).click();
   await copy.getByRole('button', { name: 'Query' }).click();
-  await expect(copy.getByTestId('usual')).toHaveText('Not compared with other times');
+  await expect(copy.getByTestId('usual')).toHaveCount(0);
   await expect(copy.getByTestId('references')).toHaveCount(0);
 
   await versusSelect(page).selectOption('Nothing');
-  await expect(page.getByTestId('usual')).toHaveText('Not compared with other times');
+  await expect(page.getByTestId('usual')).toHaveCount(0);
   await expect(page.getByTestId('references')).toHaveCount(0);
 });
 
@@ -103,10 +103,11 @@ test('draws what is usual behind the series and says how far the selection is fr
   await page.mouse.move(0, 0);
   await page.getByRole('checkbox', { name: 'Trips', exact: true }).uncheck();
   await page.getByLabel('Neighborhoods').check();
-  const layers = page.getByRole('region', { name: 'Layers' });
-  await expect(layers).toContainText('Pickups in each');
+  // The legend on the map says what the colours stand for, and follows the data.
+  const legend = page.getByRole('complementary', { name: 'Legend' });
+  await expect(legend).toContainText('Pickups in each neighborhood');
   const tinted = async () => {
-    const image = (await page.getByTestId('map').screenshot()).toString('base64');
+    const image = (await page.getByTestId('map').screenshot({ mask: [legend], maskColor: '#808080' })).toString('base64');
     return page.evaluate(async (data) => {
       const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
       const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
@@ -123,7 +124,8 @@ test('draws what is usual behind the series and says how far the selection is fr
   await expect(page.getByTestId('most')).toHaveText(/^[\d,]{3,}$/);
   expect(await tinted()).toBeLessThan(200);
   await versusSelect(page).selectOption('The weeks around');
-  await expect(layers).toContainText('Pickups against usual');
+  await expect(legend).toContainText('Pickups against usual');
+  await expect(legend).toContainText('−100%usual+100%');
   await expect.poll(tinted).toBeGreaterThan(10000);
   const box = (await page.getByTestId('map').boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

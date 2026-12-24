@@ -111,6 +111,7 @@ export interface HeatMap {
   trips: number; // in the data
   estimate: number; // of the real trips
   margin: number;
+  busiest: number; // real trips of the busiest spot, a square of about 15 m: the top of the relative scale
   canvas: HTMLCanvasElement;
 }
 
@@ -121,16 +122,16 @@ export async function fetchHeatMap(
   const body = JSON.stringify({ ranges, constraints, filters, ends, step, relative });
   const buffer = await (await checked(await fetch('/api/heatmap', { method: 'POST', body, signal }))).arrayBuffer();
   const [trips, side] = new Uint32Array(buffer, 0, 2);
-  const [estimate, margin] = new Float64Array(buffer, 8, 2);
-  const palette = new Uint32Array(buffer, 24, 256);
-  const positions = new Uint8Array(buffer, 24 + 1024);
+  const [estimate, margin, busiest] = new Float64Array(buffer, 8, 3);
+  const palette = new Uint32Array(buffer, 32, 256);
+  const positions = new Uint8Array(buffer, 32 + 1024);
   const image = new ImageData(side, side);
   const pixels = new Uint32Array(image.data.buffer);
   positions.forEach((position, i) => { pixels[i] = palette[position]; });
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = side;
   canvas.getContext('2d')!.putImageData(image, 0, 0);
-  return { trips, estimate, margin, canvas };
+  return { trips, estimate, margin, busiest, canvas };
 }
 
 /** The selected trips as a CSV file, like the desktop application's. */

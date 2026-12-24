@@ -32,6 +32,13 @@ export function rangeError(range: TimeRange): string | null {
   return range.start > range.end ? 'Start is after end' : null;
 }
 
+/** How long a range is by the clock: "1 day", "3 hours", "1 day 6 hours". */
+export function describeLength(range: TimeRange): string {
+  const minutes = Math.round((toMs(range.end) - toMs(range.start)) / 60_000);
+  const parts = [[Math.floor(minutes / 1440), 'day'], [Math.floor((minutes % 1440) / 60), 'hour'], [minutes % 60, 'minute']] as const;
+  return parts.filter(([n]) => n > 0).map(([n, unit]) => `${n} ${unit}${n === 1 ? '' : 's'}`).join(' ') || 'No time';
+}
+
 /** Consecutive ranges, each a step after the one before. */
 export function steppedRanges(range: TimeRange, minutes: number, steps: number): TimeRange[] {
   return Array.from({ length: steps }, (_, i) => shiftRange(range, i * minutes));

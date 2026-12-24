@@ -14,6 +14,8 @@ struct HeatMap {
 
     // Position in the palette of each pixel, by rows from the northwest corner.
     std::vector<uint8_t> pixels;
+    // Trips counted in the busiest cell of the grid, a square of about 15 m: the top of the relative scale.
+    int most = 0;
 
     // 0xAARRGGBB. The most trips are first; the last colour is transparent.
     static const std::array<uint32_t, 256> &palette() {
@@ -46,7 +48,7 @@ struct HeatMap {
             if (pickups) count(trip->pickup_lat, trip->pickup_long);
             if (dropoffs) count(trip->dropoff_lat, trip->dropoff_long);
         }
-        const int most = *std::max_element(counts.begin(), counts.end());
+        most = *std::max_element(counts.begin(), counts.end());
         // Stamping n times multiplies the light that passes by (1 - alpha)^n.
         std::vector<float> dark(pixels.size(), 0.f); // minus its logarithm
         static const int kSide = 18;

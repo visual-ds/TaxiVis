@@ -2,12 +2,10 @@ import type { Map as MapLibre } from 'maplibre-gl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchExport, fetchMeta, fetchNeighborhoods, type Meta, type TimeRange } from './api';
 import { Explore } from './Explore';
-import { approx, Dataset, describeUsual, versus } from './estimate';
+import { Dataset } from './estimate';
 import { Filters } from './Filters';
-import { HeatLegend } from './HeatLegend';
 import { readLink, writeLink } from './link';
 import { MapPane, type Summary } from './MapPane';
-import { NEIGHBORHOOD_RAMP, VERSUS_RAMP } from './Neighborhoods';
 import { RegionTools } from './RegionTools';
 import { constraints } from './regions';
 import { dayRange, describePeriods, shiftRange, type Recurrence } from './time';
@@ -149,9 +147,6 @@ export function App() {
     }
   };
 
-  const hidden = summary?.total != null && summary.drawn != null && summary.drawn < summary.total;
-  const sampled = meta.sampleRate > 1; // then what is shown are estimates of the real trips
-  const comparing = view.reference !== 'none' && !view.recurrence && ranges.length === 1; // against what is usual
   const editing = {
     graph, selection: view.selection, tool: view.tool, type,
     onGraph: (next: ViewState['graph']) => set({ graph: next }),
@@ -199,98 +194,17 @@ export function App() {
         <Filters filters={filters} onChange={(next) => set({ filters: next })} />
         <section className="panel" aria-label="Layers">
           <h2>Layers</h2>
-          <div className="layer" data-on={view.showTrips}>
+          <div className="layers">
             <label className="switch"><input type="checkbox" checked={view.showTrips} onChange={(e) => set({ showTrips: e.target.checked })} />Trips</label>
-            <span className="key"><i className="dot pickup" />Pickup<i className="dot dropoff" />Dropoff</span>
-            <div className="status">
-              {summary?.total != null && (
-                <span data-testid="status">
-                  {sampled ? `${approx(summary.estimate ?? 0, summary.margin)} trips`
-                    : hidden ? `Showing ${count.format(summary.drawn!)} of ${count.format(summary.total)} trips` : `${count.format(summary.total)} trips`}
-                </span>
-              )}
-              {!sampled && (hidden || view.showAll) && (
-                <button type="button" className="quiet" onClick={() => set({ showAll: !view.showAll })}>{view.showAll ? 'Thin out' : 'Show all'}</button>
-              )}
-            </div>
-            {sampled && (
-              <div className="status" title={`The data keeps one trip in ${meta.sampleRate}, taken in order of pickup. Counts are estimates of all the trips, with the range that holds the real number 95 times in 100.`}>
-                {summary?.total != null && (
-                  <span data-testid="sampled">
-                    {hidden ? `${count.format(summary.drawn!)} of ${count.format(summary.total)} in the data drawn` : `${count.format(summary.total)} in the data, 1 in ${meta.sampleRate}`}
-                  </span>
-                )}
-                {(hidden || view.showAll) && (
-                  <button type="button" className="quiet" onClick={() => set({ showAll: !view.showAll })}>{view.showAll ? 'Thin out' : 'Show all'}</button>
-                )}
-              </div>
-            )}
-            <div className="status versus" data-testid="usual" data-on={comparing}
-              title="Against the same selection in the times chosen under Versus. Their usual range is the median and 3.5 robust deviations to each side, so that an odd one among them does not widen it. Above or below is only said when the whole margin is outside that range.">
-              {!comparing ? 'Not compared with other times'
-                : !summary?.references ? '…'
-                  : !summary.usual ? `No usual value: ${summary.references.used} of ${summary.references.asked} times to compare with have trips`
-                    : `${versus(summary.estimate ?? summary.total ?? 0, summary.margin, summary.usual).text} · usually ${describeUsual(summary.usual)}`}
-            </div>
-          </div>
-          <div className="layer" data-on={view.showHeat}>
             <label className="switch"><input type="checkbox" checked={view.showHeat} onChange={(e) => set({ showHeat: e.target.checked })} />Heat map</label>
-            <HeatLegend ends={type} relative={view.heatRelative} />
-            <label className="option" title="Colours compare each place with the busiest one, instead of counting trips per hour">
-              <input type="checkbox" checked={view.heatRelative} disabled={!view.showHeat} onChange={(e) => set({ heatRelative: e.target.checked })} />
-              Relative to the busiest place
-            </label>
-          </div>
-          <div className="layer" data-on={view.showHoods}>
             <label className="switch" title={meta.neighborhoods ? undefined : 'The server was started without the outlines of the neighborhoods'}>
               <input type="checkbox" checked={view.showHoods} disabled={!meta.neighborhoods} onChange={(e) => set({ showHoods: e.target.checked })} />
               Neighborhoods
             </label>
-            {comparing && !view.hoodFlows ? (
-              <span className="heat-legend" title="Strong colour: outside its usual range. Faint: within it, the difference could be chance. Hatched: usually too few trips to compare.">
-                <span>{{ pickup: 'Pickups', dropoff: 'Dropoffs', either: 'Trips inside' }[type]} against usual</span>
-                <span>fewer<i style={{ background: `linear-gradient(90deg, ${VERSUS_RAMP.join(', ')})` }} />more</span>
-              </span>
-            ) : (
-              <span className="heat-legend">
-                <span>{view.hoodFlows ? 'Dropoffs of its pickups' : `${{ pickup: 'Pickups', dropoff: 'Dropoffs', either: 'Trips inside' }[type]} in each`}</span>
-                <span>
-                  0<i style={{ background: `linear-gradient(90deg, ${NEIGHBORHOOD_RAMP.join(', ')})` }} />
-                  <span data-testid="most">{summary?.most != null ? approx(summary.most, sampled ? undefined : 0) : 'most'}</span>
-                </span>
-              </span>
-            )}
-            <label className="option" title="Point at a neighborhood: the others are coloured by how many of its pickups they receive">
-              <input type="checkbox" checked={view.hoodFlows} disabled={!view.showHoods} onChange={(e) => set({ hoodFlows: e.target.checked })} />
-              Destinations of the one pointed at
-            </label>
-          </div>
-          <div className="layer" data-on={view.showRoutes}>
-            <label className="switch" title={meta.streets ? undefined : 'The server was started without the street map'}>
+            <label className="switch" title={meta.streets ? 'Taxis along Manhattan’s streets' : 'The server was started without the street map'}>
               <input type="checkbox" checked={view.showRoutes} disabled={!meta.streets} onChange={(e) => set({ showRoutes: e.target.checked })} />
               Animation
             </label>
-            <span className="heat-legend">
-              <span>Taxis along Manhattan's streets</span>
-              <span>pickup<i style={{ background: 'linear-gradient(90deg, var(--pickup), var(--dropoff))' }} />dropoff</span>
-            </span>
-            <label className="option" title="Trips with an end off the street map, like those of the airports, in a straight line">
-              <input
-                type="checkbox" checked={view.straightRoutes} disabled={!view.showRoutes}
-                onChange={(e) => set({ straightRoutes: e.target.checked })}
-              />
-              Outside Manhattan, in a straight line
-            </label>
-            <div className="status">
-              {view.showRoutes && summary?.routed != null && summary.total != null && (
-                <span data-testid="routed">
-                  Animating {count.format(summary.routed)} of {count.format(summary.total)} trips
-                  {!!summary.straight && `, ${count.format(summary.straight)} in a straight line`}
-                </span>
-              )}
-            </div>
-          </div>
-          <div className="layer" data-on={view.showBase}>
             <label className="switch"><input type="checkbox" checked={view.showBase} onChange={(e) => set({ showBase: e.target.checked })} />Base map</label>
           </div>
         </section>

@@ -8,9 +8,9 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('status')).toBeVisible();
 });
 
-/** Pixels on the map close to the dropoff colour. */
+/** Pixels on the map close to the dropoff colour, leaving out the legend that lies over it. */
 async function redPixels(page: Page): Promise<number> {
-  const image = (await page.getByTestId('map').screenshot()).toString('base64');
+  const image = (await page.getByTestId('map').screenshot({ mask: [page.getByRole('complementary', { name: 'Legend' })], maskColor: '#808080' })).toString('base64');
   return page.evaluate(async (data) => {
     const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;

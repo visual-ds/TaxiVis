@@ -32,8 +32,8 @@ export function Filters({ filters, onChange }: Props) {
         <button type="button" className="quiet" disabled={!filters.length} onClick={() => onChange([])}>Remove all</button>
       </h2>
       {cardTips && (
-        <div className="filter paid" role="group" aria-label="Payment">
-          <span>Payment</span>
+        <div className="row" role="group" aria-label="Payment" title="How the trip was paid">
+          Paid
           <div className="seg">
             {PAID.map((choice) => (
               <button
@@ -47,7 +47,6 @@ export function Filters({ filters, onChange }: Props) {
           </div>
         </div>
       )}
-      {rows.length === 0 && <p className="empty">Drag across the histogram to filter by what it shows, or add a filter here.</p>}
       {rows.map(({ filter, index }, row) => {
         const label = ABOUT.find((a) => a.name === filter.attribute)?.axis ?? filter.attribute;
         const again = row > 0 && rows[row - 1].filter.attribute === filter.attribute;
@@ -66,7 +65,10 @@ export function Filters({ filters, onChange }: Props) {
           </div>
         );
       })}
-      <select aria-label="Add a filter" value="" onChange={(e) => onChange([...filters, { attribute: e.target.value }])}>
+      <select
+        aria-label="Add a filter" title="Dragging across the histogram also filters, by what it shows" value=""
+        onChange={(e) => onChange([...filters, { attribute: e.target.value }])}
+      >
         <option value="" disabled>Add a filter…</option>
         {ABOUT.map((a) => <option key={a.name} value={a.name}>{a.label}{filters.some((f) => f.attribute === a.name) ? ', another range' : ''}</option>)}
       </select>

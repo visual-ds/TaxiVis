@@ -2,27 +2,20 @@ import type { Map as MapLibre } from 'maplibre-gl';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { fetchDestinations, fetchHeatMap, fetchNeighborhoodCounts, fetchPlot, fetchRoutes, fetchTrips, type HeatMap, type NeighborhoodCounts, type References, type Routes, type TimeRange, type Trips } from './api';
 import { Dataset, type UsualValue } from './estimate';
+import { Legend } from './Legend';
 import { MapView, ZOOM_OFFSET, type Camera, type MapHandle } from './MapView';
 import { Playback } from './Playback';
 import { NeighborhoodLayer } from './Neighborhoods';
 import { Plots, type PlotState } from './Plots';
 import { RegionEditor } from './RegionEditor';
+import { TOOL_HINT } from './RegionTools';
 import { addRegion, constraints, type LatLon } from './regions';
 import { describePeriods, referenceRanges, type Recurrence } from './time';
 import type { ViewState } from './view';
 
-/** What the side bar says of a view's results. */
+/** What the rest of the page needs of a view's results. */
 export interface Summary {
   total: number | null; // trips selected, in the data
-  estimate: number | null; // of the real trips, and half its 95% interval
-  margin: number | null;
-  drawn: number | null;
-  busy: boolean;
-  most: number | null; // trips of the busiest neighborhood
-  routed: number | null; // trips in the animation
-  straight: number | null; // of them, those off the street map
-  usual: UsualValue | null; // the trips of the selection in the times it is compared with
-  references: References | null; // those times: asked for, and with trips
 }
 
 interface Props {
@@ -155,13 +148,16 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
     const { graph: before, type: kind } = latest.current;
     change({ graph: addRegion(before, kind, outline), selection: new Set([before.nextId]) });
   }, [change]);
-  useEffect(
-    () => onSummary(id, { total: trips?.total ?? null, estimate: trips?.estimate ?? null, margin: trips?.margin ?? null, drawn: trips?.drawn ?? null, busy, most, routed: routes?.count ?? null, straight: routes?.straight ?? null,
-      usual: versus?.usual ?? null, references: versus?.references ?? null }),
-    [onSummary, id, trips, busy, most, routes, versus],
-  );
+  const total = trips?.total ?? null;
+  useEffect(() => onSummary(id, { total }), [onSummary, id, total]);
 
   const shown = error ?? (active ? alert : null);
+  // One thing at a time over the map: what went wrong, what the selection lacks, or how the tool in hand draws.
+  const notice = shown ? null
+    : !busy && routes?.count === 0 && !!trips?.total
+      ? (straightRoutes ? 'None of these trips can be animated' : 'None of these trips is on Manhattan’s streets: turn on “Outside Manhattan” in the legend')
+      : !busy && trips?.total === 0 ? (graph.regions.length || filters.length ? 'No trips match this selection' : 'No trips in this time range')
+        : null;
   return (
     <section className="pane" aria-label={`Map ${number}`} data-active={active} onPointerDownCapture={() => onActivate(id)}>
       {!alone && (
@@ -171,7 +167,7 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
           <button type="button" className="x" aria-label={`Close map ${number}`} title="Close this map" onClick={() => onClose(id)}>×</button>
         </header>
       )}
-      <div className="stage" aria-busy={busy}>
+      <div className="stage" aria-busy={busy} data-playback={!!routes && routes.count > 0}>
         <MapView
           ref={handle} routes={routes} trail={trail} base={view.showBase}
           trips={showTrips ? trips : null} heat={showHeat ? heat?.canvas ?? null : null}
@@ -190,18 +186,16 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
             </>
           )}
         </MapView>
+        <Legend
+          view={view} trips={trips} heat={heat} most={most} routes={routes} compared={versus} comparing={reference !== null}
+          onChange={change}
+        />
         {routes && routes.count > 0 && (
           <Playback routes={routes} start={ranges.map((r) => r.start).sort()[0]} map={handle} trail={trail} onTrail={setTrail} />
         )}
-        {!shown && !busy && routes?.count === 0 && !!trips?.total && (
-          <div className="notice">
-            {straightRoutes ? 'None of these trips can be animated' : 'None of these trips is on Manhattan’s streets: turn on “Outside Manhattan” under Animation'}
-          </div>
-        )}
         {shown && <div className="notice error" role="alert">{shown}</div>}
-        {!shown && !busy && trips?.total === 0 && (
-          <div className="notice">{graph.regions.length || filters.length ? 'No trips match this selection' : 'No trips in this time range'}</div>
-        )}
+        {notice && <div className="notice">{notice}</div>}
+        {!shown && !notice && active && view.tool !== 'select' && <div className="notice hint">{TOOL_HINT[view.tool]}</div>}
       </div>
       <Plots
         ranges={ranges} graph={graph} filters={filters} reference={reference} onRange={(range) => onQuery(id, [range])} initial={start.plots} onState={plotted}

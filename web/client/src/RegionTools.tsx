@@ -12,18 +12,19 @@ const TYPES: { type: RegionType; label: string; title: string }[] = [
 const TYPE_NAME: Record<RegionType, string> = { pickup: 'Pickup', dropoff: 'Dropoff', either: 'Pickup or dropoff' };
 
 // A tool says what dragging on the empty map does. It stays on until it is clicked again or another is chosen;
-// with none, dragging moves the map.
+// with none, dragging moves the map. How each one draws is said on the map, while it is in hand.
 const NO_TOOL = 'Dragging moves the map, or a region. Choose a shape to draw regions; click it again, or press Esc, when done.';
-const STAYS = 'Dragging a region still moves it.';
+const STAYS = 'Esc when done.';
 const TOOLS: { tool: Exclude<Tool, 'select'>; label: string; hint: string; icon: ReactNode }[] = [
   { tool: 'rectangle', label: 'Rectangle', hint: `Drag on the empty map, from corner to corner. ${STAYS}`, icon: <rect x="3.5" y="5.5" width="13" height="9" rx="1" /> },
   { tool: 'polygon', label: 'Polygon', hint: `Click each corner on the empty map, then the first one to close it. ${STAYS}`, icon: <path d="M10 3l7 5-2.6 8H5.6L3 8z" /> },
   { tool: 'freehand', label: 'Freehand', hint: `Drag on the empty map, around the area. ${STAYS}`, icon: <path d="M4 11c0-5 5-8 9-6s5 7 1 10-10 2-10-4z" /> },
   {
-    tool: 'link', label: 'Link', hint: 'Drag from the origin region to the destination: only trips between them count.',
+    tool: 'link', label: 'Link', hint: `Drag from the origin region to the destination: only trips between them count. ${STAYS}`,
     icon: <><rect x="2" y="7" width="5" height="6" rx="1" /><rect x="13" y="7" width="5" height="6" rx="1" /><path d="M7.5 10h5M10.5 8l2 2-2 2" /></>,
   },
 ];
+export const TOOL_HINT = Object.fromEntries(TOOLS.map((each) => [each.tool, each.hint])) as Record<Exclude<Tool, 'select'>, string>;
 
 const dots = (type: RegionType) => (
   <span>
@@ -76,8 +77,8 @@ export function RegionTools({ graph, selection, tool, type, onGraph, onSelection
         <button type="button" className="quiet" disabled={!graph.regions.length} onClick={() => clear(EMPTY)}>Clear all</button>
       </h2>
 
-      <div className="field">
-        <div className="field-head">Trips with<small>{some ? 'changes the selected regions' : 'for new regions'}</small></div>
+      <div className="row" title={some ? 'Which trips a region takes. Choosing one also changes the selected regions.' : 'Which trips a region takes: those of the next regions drawn'}>
+        Trips
         <div role="group" aria-label="Region type" className="seg">
           {TYPES.map((t) => (
             <button
@@ -96,8 +97,8 @@ export function RegionTools({ graph, selection, tool, type, onGraph, onSelection
         </div>
       </div>
 
-      <div className="field">
-        <div className="field-head">Draw on the map</div>
+      <div className="row" title={NO_TOOL}>
+        Draw
         <div role="group" aria-label="Tool" className="toolbox">
           {TOOLS.map((t) => (
             <button
@@ -105,6 +106,7 @@ export function RegionTools({ graph, selection, tool, type, onGraph, onSelection
               type="button"
               aria-pressed={tool === t.tool}
               disabled={t.tool === 'link' && graph.regions.length < 2}
+              title={t.hint}
               onClick={() => onTool(tool === t.tool ? 'select' : t.tool)}
             >
               <svg viewBox="0 0 20 20" aria-hidden="true">{t.icon}</svg>
@@ -112,12 +114,17 @@ export function RegionTools({ graph, selection, tool, type, onGraph, onSelection
             </button>
           ))}
         </div>
-        <p className="hint">{TOOLS.find((t) => t.tool === tool)?.hint ?? NO_TOOL}</p>
       </div>
 
-      <div className="field">
-        <div className="field-head">On the map<small>{some ? `${selection.size} selected` : ''}</small></div>
-        {graph.regions.length === 0 && <p className="empty">No regions: every trip in the time range counts.</p>}
+      <div className="field list">
+        <div className="field-head">
+          On the map<small>{some ? `${selection.size} selected` : ''}</small>
+          <span className="mini">
+            <button type="button" disabled={!canGroup(graph, selection)} title="Plot the selected regions as one series" onClick={() => onGraph(group(graph, selection))}>Group</button>
+            <button type="button" disabled={!canUngroup(graph, selection)} title="Plot each selected region as its own series" onClick={() => onGraph(ungroup(graph, selection))}>Ungroup</button>
+          </span>
+        </div>
+        {graph.regions.length === 0 && <p className="empty">No regions: every trip in the time range counts. Choose a shape and drag on the map to draw one.</p>}
         <ul className="items">
           {graph.regions.map((region) => (
             <li key={region.id}>
@@ -140,10 +147,6 @@ export function RegionTools({ graph, selection, tool, type, onGraph, onSelection
             </li>
           ))}
         </ul>
-        <div className="actions">
-          <button type="button" disabled={!canGroup(graph, selection)} title="Plot the selected regions as one series" onClick={() => onGraph(group(graph, selection))}>Group</button>
-          <button type="button" disabled={!canUngroup(graph, selection)} title="Plot each selected region as its own series" onClick={() => onGraph(ungroup(graph, selection))}>Ungroup</button>
-        </div>
       </div>
     </section>
   );

@@ -92,7 +92,7 @@ export function MapView({ ref, trips, routes, trail, base, heat, zoom, onZoom, o
     });
     map.touchZoomRotate.disableRotation();
     map.keyboard.disableRotation();
-    map.addControl(new NavigationControl({ showCompass: false }), 'top-left');
+    map.addControl(new NavigationControl({ showCompass: false }), 'top-right'); // the legend takes the top left
     map.addControl(new AttributionControl({ compact: false }), 'bottom-left');
     const deck = new MapboxOverlay({ layers: [] });
     map.addControl(deck);

@@ -7,6 +7,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 const panes = (page: Page) => page.locator('.pane');
+/** The count of trips on the legend of the map the side bar controls: each map has its own. */
+const status = (page: Page) => page.locator('.pane[data-active="true"]').getByTestId('status');
 const settled = (pane: Locator) => expect(pane.locator('.stage')).toHaveAttribute('aria-busy', 'false');
 const changes = async (pane: Locator, action: () => Promise<void>) => {
   const before = await pane.getByTestId('map').screenshot();
@@ -26,7 +28,7 @@ test('compares two maps, which step in time together when asked', async ({ page 
   await page.getByLabel('Start').fill('2013-01-13T08:00');
   await page.getByLabel('End', { exact: true }).fill('2013-01-13T09:00');
   await page.getByRole('button', { name: 'Query' }).click();
-  await expect(page.getByTestId('status')).toHaveText('263 trips');
+  await expect(status(page)).toHaveText('263 trips');
   await expect(panes(page).nth(0).locator('header')).toContainText('Sun, Jan 13, 2013, 12:00 AM – Mon, Jan 14');
   await expect(panes(page).nth(1).locator('header')).toContainText('8:00 AM – Sun, Jan 13, 2013, 9:00 AM');
   await expect(panes(page).nth(1).locator('.series path')).toHaveCount(1);
@@ -47,7 +49,7 @@ test('compares two maps, which step in time together when asked', async ({ page 
   await panes(page).nth(0).locator('header').click();
   await expect(page.getByText('Controls of map 1')).toBeVisible();
   await expect(page.getByLabel('Start')).toHaveValue('2013-01-13T01:00');
-  await expect(page.getByTestId('status')).not.toHaveText('263 trips');
+  await expect(status(page)).not.toHaveText('263 trips');
   await expect(page.getByRole('button', { name: 'Link time' })).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -91,8 +93,8 @@ test('each map has its own regions, and a link keeps all the maps', async ({ pag
   await expect(second.locator('.region')).toHaveCount(1);
   await expect(panes(page).nth(0).locator('.region')).toHaveCount(0);
   await expect(second.locator('.series')).toHaveCount(1);
-  await expect(page.getByTestId('status')).not.toHaveText('9,795 trips');
-  const status = await page.getByTestId('status').innerText();
+  await expect(status(page)).not.toHaveText('9,795 trips');
+  const trips = await status(page).innerText();
   // The Delete key is for the active map only.
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(second.locator('.region')).toHaveAttribute('data-selected', 'true');
@@ -106,11 +108,11 @@ test('each map has its own regions, and a link keeps all the maps', async ({ pag
   await copy.goto(page.url());
   await expect(panes(copy)).toHaveCount(2);
   await expect(copy.getByText('Controls of map 2')).toBeVisible();
-  await expect(copy.getByTestId('status')).toHaveText(status);
+  await expect(status(copy)).toHaveText(trips);
   await expect(panes(copy).nth(1).locator('.region')).toHaveCount(1);
   await copy.getByRole('button', { name: 'Close map 2' }).click();
   await expect(panes(copy)).toHaveCount(1);
-  await expect(copy.getByTestId('status')).toHaveText('9,795 trips');
+  await expect(status(copy)).toHaveText('9,795 trips');
 });
 
 test('linked plots show the same attribute on one vertical scale', async ({ page }) => {
@@ -118,7 +120,7 @@ test('linked plots show the same attribute on one vertical scale', async ({ page
   await page.getByLabel('Start').fill('2013-01-13T08:00');
   await page.getByLabel('End', { exact: true }).fill('2013-01-13T09:00');
   await page.getByRole('button', { name: 'Query' }).click();
-  await expect(page.getByTestId('status')).toHaveText('263 trips');
+  await expect(status(page)).toHaveText('263 trips');
   const [first, second] = [panes(page).nth(0), panes(page).nth(1)];
   const ticks = (pane: Locator) => pane.locator('.chart svg text[text-anchor="end"]').allTextContents();
   const chart = (pane: Locator) => pane.locator('.chart svg');

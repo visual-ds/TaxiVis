@@ -109,8 +109,10 @@ try:
     assert [sum(g['values']) for g in series['groups']] == each and series['groups'][0]['values'][1] < each[0] / 10
 
     status, body = get('/api/heatmap', {**day, 'ends': 'pickup', 'step': 4})
-    assert status == 200 and struct.unpack_from('<IIdd', body) == (9795, 512, 9795, 0) and len(body) == 24 + 1024 + 512 * 512
-    pixels = body[1048:]
+    assert status == 200 and struct.unpack_from('<IIdd', body) == (9795, 512, 9795, 0) and len(body) == 32 + 1024 + 512 * 512
+    spot = struct.unpack_from('<d', body, 24)[0]               # trips of the busiest spot, a square of about 15 m
+    assert 5 <= spot < 200 and spot == int(spot)
+    pixels = body[1056:]
     assert sum(p < 230 for p in pixels) > 500 and pixels.count(255) > 100000
     for path, bad in [('trips', {'ranges': []}), ('trips', {'ranges': [{}]}), ('trips', {'ranges': [morning] * 5001}),
                       ('heatmap', day), ('heatmap', {**day, 'ends': 'x'}), ('heatmap', {**day, 'ends': 'pickup', 'step': 3}),
@@ -155,7 +157,8 @@ try:
     assert get('/api/neighborhoods', {**day, 'origin': 132})[0] == 400
     plain = get('/api/heatmap', {**day, 'ends': 'pickup', 'step': 4})[1]
     relative = get('/api/heatmap', {**day, 'ends': 'pickup', 'step': 4, 'relative': True})[1]
-    assert len(relative) == len(plain) and relative != plain and min(relative[1048:]) < 128
+    assert len(relative) == len(plain) and relative != plain and min(relative[1056:]) < 128
+    assert struct.unpack_from('<d', relative, 24) == struct.unpack_from('<d', plain, 24)
     # Routes along the streets: each trip within its own times.
     morning = {'start': '2013-01-13T08:00', 'end': '2013-01-13T09:00'}
     status, body = get('/api/routes', morning)
@@ -271,7 +274,8 @@ try:
     total, _, real, margin = estimate(constraints=[{'pickup': midtown}])
     usual = 24 * 1.96 * total ** 0.5                                   # what a random sample would give
     assert total == exact['midtown'] and real == 24 * total and 0.5 * usual < margin < usual
-    assert struct.unpack_from('<IIdd', get('/api/heatmap', {**day, 'ends': 'pickup', 'step': 4})[1])[2] == 24 * 9795
+    sampled = struct.unpack_from('<IIddd', get('/api/heatmap', {**day, 'ends': 'pickup', 'step': 4})[1])
+    assert sampled[2] == 24 * 9795 and sampled[4] == 24 * spot
 
     whole = aggregate(plot='series', attribute='trips', bins=24)['groups'][0]
     assert sum(whole['values']) == 24 * 9795 and all(0 < m < 20 for m in whole['margins'])

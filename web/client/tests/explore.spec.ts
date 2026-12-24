@@ -7,9 +7,9 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('status')).toHaveText('9,795 trips');
 });
 
-/** Pixels of a map with the orange and brown of the heat map. */
+/** Pixels of a map with the orange and brown of the heat map, leaving out the legend that lies over it. */
 async function heatPixels(page: Page, target = page.getByTestId('map')): Promise<number> {
-  const image = (await target.screenshot()).toString('base64');
+  const image = (await target.screenshot({ mask: [page.getByRole('complementary', { name: 'Legend' })], maskColor: '#808080' })).toString('base64');
   return page.evaluate(async (data) => {
     const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
@@ -104,7 +104,7 @@ test('compares the periods of a recurrent selection, up to ten', async ({ page }
 
 test('colours the neighborhoods by their trips and names them', async ({ page }) => {
   const purple = async () => {
-    const image = (await page.getByTestId('map').screenshot()).toString('base64');
+    const image = (await page.getByTestId('map').screenshot({ mask: [page.getByRole('complementary', { name: 'Legend' })], maskColor: '#808080' })).toString('base64');
     return page.evaluate(async (data) => {
       const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
       const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
@@ -193,7 +193,9 @@ test('compares places in the heat map, and hides the base map', async ({ page })
   const request = page.waitForRequest((r) => r.url().endsWith('/api/heatmap') && r.postDataJSON().relative === true);
   await page.getByLabel('Relative to the busiest place').check();
   await request;
-  await expect(page.getByText('Pickups, by place')).toBeVisible();
+  // The scale then ends at the trips of the busiest spot.
+  await expect(page.getByText('Pickups at each spot')).toBeVisible();
+  await expect(page.getByTestId('busiest')).toHaveText(/^[1-9]\d* at the busiest$/);
   await page.getByLabel('Base map').uncheck();
   await page.reload();
   await expect(page.getByLabel('Relative to the busiest place')).toBeChecked();

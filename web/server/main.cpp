@@ -418,9 +418,10 @@ static std::string endsOf(const json::object &request)
     return ends;
 }
 
-// Little-endian: uint32 trips, uint32 side, float64 estimate of the real trips
-// and float64 half its 95% interval, 256 palette entries as RGBA bytes, then
-// side * side palette positions by rows from the northwest corner.
+// Little-endian: uint32 trips, uint32 side, float64 estimate of the real trips,
+// float64 half its 95% interval and float64 the real trips of the busiest spot,
+// 256 palette entries as RGBA bytes, then side * side palette positions by rows
+// from the northwest corner.
 static std::string heatMapResponse(const KdTrip &data, const json::object &request)
 {
     const std::vector<Period> periods = parsePeriods(request);
@@ -439,7 +440,7 @@ static std::string heatMapResponse(const KdTrip &data, const json::object &reque
     const HeatMap map(trips, ends != "dropoff", ends != "pickup", std::max(1.0, seconds) / 3600, relative && relative->as_bool());
 
     const uint32_t header[2] = {uint32_t(trips.size()), uint32_t(HeatMap::kSize / step)};
-    const double estimate[2] = {real.value, real.margin};
+    const double estimate[3] = {real.value, real.margin, dataset.rate * map.most};
     std::string body(reinterpret_cast<const char*>(header), sizeof(header));
     body.append(reinterpret_cast<const char*>(estimate), sizeof(estimate));
     body.reserve(body.size() + 1024 + size_t(header[1]) * header[1]);

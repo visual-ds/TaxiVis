@@ -10,6 +10,20 @@ server has no authentication and only listens on this computer. The base map
 comes from OpenStreetMap, so it needs an internet connection.
 
 
+## The page
+
+The side bar on the left holds the query and never scrolls: Time, Regions, Filters
+and the switches of the Layers. Its spacing follows the height of the window, the
+list of regions takes the room that is left, and nothing in it moves when an option
+changes. It fits windows from 700 pixels tall.
+
+Each map carries its own legend, at its top left: the trips of the selection, how
+that compares with what is usual, and a colour scale for every layer that is on,
+with the choices that change what the colours mean. Its numbers follow the data:
+the busiest neighborhood, or the busiest spot of the heat map. The arrow at its
+corner folds it down to the count. Messages, and how the drawing tool in hand
+works, appear at the foot of the map.
+
 ## Sampled data
 
 A file named `..._sampled_24.kdtrip` keeps one trip in 24, taken in order of
@@ -32,7 +46,7 @@ code whose trips record tips.
 and the four after, the eight weeks before, or the five nearest weeks of each
 other year of the data. They all keep the weekday and the hours. The time series
 then draws what is usual behind each line, a dashed median and a band, and the
-side bar says how far the selection is from it: "74% below usual · usually ≈
+legend of the map says how far the selection is from it: "74% below usual · usually ≈
 436,000 (376,000 to 496,000)". The Neighborhoods layer colours each one by that
 difference, from brown for fewer trips to teal for more.
 
@@ -51,7 +65,7 @@ not compared, and neither are the heat map and the histogram yet.
 
 ## Regions
 
-The controls are in the side bar: time, regions and layers. Choose Pickup, Dropoff
+Choose Pickup, Dropoff
 or Either and draw a rectangle, polygon or freehand shape; the map then shows only
 the trips that match any region. A drawing tool stays on, to draw several, until it
 is clicked again, another is chosen or Escape is pressed. It draws on the empty
@@ -90,7 +104,7 @@ Manhattan's streets: a point with a trail, from blue at the pickup to red at the
 dropoff. Meanwhile the fixed points of the Trips layer are faded. The routes are
 estimates: the shortest way between both ends, in the time the trip took. Trips
 with an end off the street map, like those of the airports, are left out unless
-"Outside Manhattan" is checked: then they go in a straight line. At most 20,000
+"Outside Manhattan" is checked in the legend: then they go in a straight line. At most 20,000
 are animated. The
 controls on the map play and pause, choose the moment, the speed and how long a
 trail each taxi leaves. It needs `--streets data/manhattan_with_weights.txt`, which
@@ -116,12 +130,15 @@ server opens the same view.
 
 The switches under Layers show or hide the trips, the heat map and the
 neighborhoods. The heat map counts pickups, dropoffs or both, as chosen in the
-region type. Neighborhoods are coloured by their pickups or dropoffs, or by the
+region type. Its seven colours stand for the same trips per hour in every map and
+time, so its scale goes from "fewer" to "more" and does not stretch to the data.
+Neighborhoods are coloured by their pickups or dropoffs, or by the
 trips that start and end inside with Either; pointing at one shows its name and
 number, and a double click makes a region of it. With "Destinations of the one
-pointed at", the others are coloured by how many of its pickups they receive.
+pointed at", in the legend, the others are coloured by how many of its pickups they receive.
 "Relative to the busiest place" makes the heat map compare places instead of
-counting trips per hour, and Base map hides the streets and names. They need `--neighborhoods data/neighborhoods.txt`, which `web/run.sh` passes.
+counting trips per hour: its scale then ends at the trips of the busiest spot, a
+square of about 15 m. Base map hides the streets and names. They need `--neighborhoods data/neighborhoods.txt`, which `web/run.sh` passes.
 
 Explore compares the current time range with the next ones, one step apart: a
 heat map of each, all with the same scale, and their plots together. Pointing at
@@ -170,7 +187,7 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
   latitude; and every time as float32 seconds since the first range starts.
 - `POST /api/heatmap` with `{ranges, constraints?, ends, step?}`, where `ends` is
   `"pickup"`, `"dropoff"` or `"either"`. The answer is uint32 trips, uint32 side,
-  float64 estimate and float64 half its 95% interval, 256 RGBA colours and side × side palette positions, for the area in
+  float64 estimate, float64 half its 95% interval and float64 the trips of the busiest spot, 256 RGBA colours and side × side palette positions, for the area in
   `server/HeatMap.hpp`. `step` 2 or 4 skips pixels, and `relative: true` compares
   each place with the busiest.
 - `POST /api/aggregate` with `{start, end, constraints?, plot, ...}` answers JSON
