@@ -68,9 +68,9 @@ diferencias con Qt que valga la pena cerrar.
 
 ## Fase 6. Uso en el equipo
 
-- [x] Decidido el 2026-12-24: por ahora solo se ejecuta localmente. El servidor
-  escucha únicamente en este equipo y la rama `webapp` no se sube: `origin` es un
-  repositorio público.
+- [x] Decidido el 2026-12-24: por ahora solo se ejecuta localmente; el servidor
+  escucha únicamente en este equipo. El código sí puede ser público: la rama
+  `webapp` está en `origin`.
 - [ ] Si más adelante se comparte en red: acceso restringido y límites por consulta
 
 ## Fuera de la primera versión
