@@ -1,138 +1,126 @@
 import type { Map as MapLibre } from 'maplibre-gl';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { fetchExport, fetchHeatMap, fetchMeta, fetchNeighborhoodCounts, fetchNeighborhoods, fetchTrips, type Filter, type HeatMap, type Meta, type TimeRange, type Trips } from './api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { fetchExport, fetchMeta, fetchNeighborhoods, type Meta, type TimeRange } from './api';
 import { Explore } from './Explore';
 import { Filters } from './Filters';
 import { HeatLegend } from './HeatLegend';
 import { readLink, writeLink } from './link';
-import { NEIGHBORHOOD_RAMP, NeighborhoodLayer } from './Neighborhoods';
-import { MapView, ZOOM_OFFSET, type Camera } from './MapView';
-import { Plots, type PlotState } from './Plots';
-import { RegionEditor, type Selection, type Tool } from './RegionEditor';
+import { MapPane, type Summary } from './MapPane';
+import { NEIGHBORHOOD_RAMP } from './Neighborhoods';
 import { RegionTools } from './RegionTools';
-import { constraints, EMPTY, type Graph, type RegionType } from './regions';
-import { dayRange, describePeriods, recurrentRanges, type Recurrence } from './time';
+import { constraints } from './regions';
+import { dayRange, describePeriods, shiftRange, type Recurrence } from './time';
 import { TimeControls, type Exploration } from './TimeControls';
+import { newView, restoreView, saveView, type ViewState } from './view';
 
 const count = new Intl.NumberFormat('en-US');
+const MOST_VIEWS = 3;
 
 export function App() {
   const [meta, setMeta] = useState<Meta | null>(null);
-  // A link brings back the view it was copied from.
-  const [saved] = useState(() => readLink(location.hash));
-  const [ranges, setRanges] = useState<TimeRange[] | null>( // several for a recurrent selection
-    () => (saved?.recurrence ? recurrentRanges(saved.recurrence) : saved?.range ? [saved.range] : null),
-  );
-  const [recurrence, setRecurrence] = useState<Recurrence | null>(saved?.recurrence ?? null);
-  const [graph, setGraph] = useState<Graph>(saved?.graph ?? EMPTY);
-  const [selection, setSelection] = useState<Selection>(new Set());
-  const [tool, setTool] = useState<Tool>('select');
-  const [type, setType] = useState<RegionType>(saved?.type ?? 'pickup');
-  const [filters, setFilters] = useState<Filter[]>(saved?.filters ?? []);
-  const [zoom, setZoom] = useState(saved?.map ? Math.floor(saved.map.zoom + ZOOM_OFFSET + 1e-6) : 12);
-  const [showAll, setShowAll] = useState(saved?.all ?? false);
-  const [trips, setTrips] = useState<Trips | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [showTrips, setShowTrips] = useState(saved?.trips ?? true);
-  const [showHeat, setShowHeat] = useState(saved?.heat ?? false);
-  const [showHoods, setShowHoods] = useState(saved?.hoods ?? false);
+  const [views, setViews] = useState<ViewState[] | null>(null);
+  const [activeId, setActiveId] = useState(1);
+  const [linked, setLinked] = useState(true); // the maps move together, and so do steps in time
+  const [summaries, setSummaries] = useState<Record<number, Summary>>({});
   const [outlines, setOutlines] = useState<GeoJSON.FeatureCollection | null>(null);
-  const [hoodCounts, setHoodCounts] = useState<number[] | null>(null);
-  const [camera, setCamera] = useState<Camera | undefined>(saved?.map);
-  const [plots, setPlots] = useState<PlotState | undefined>(saved?.plots);
+  const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [heat, setHeat] = useState<HeatMap | null>(null);
-  const [map, setMap] = useState<MapLibre | null>(null);
   const [exploration, setExploration] = useState<Exploration | null>(null);
 
   useEffect(() => {
     fetchMeta().then(
       (loaded) => {
+        // A link brings back the views it was copied from.
+        const saved = readLink(location.hash);
+        const day = dayRange(loaded.initialDay);
         setMeta(loaded);
-        setRanges((current) => current ?? [dayRange(loaded.initialDay)]);
+        setViews(saved ? saved.views.map((view, i) => restoreView(view, i + 1, day)) : [newView(1, day)]);
+        setActiveId((saved?.active ?? 0) + 1);
+        setLinked(saved?.linked ?? true);
       },
       (reason: Error) => setError(`Cannot load the dataset: ${reason.message}`),
     );
   }, []);
 
-  // Zooming only matters while trips are hidden, or could become hidden.
-  const detail = showAll ? undefined : zoom;
-  // Text, so that changes which do not affect the query, like colours, do not repeat it.
-  const what = useMemo(() => JSON.stringify([constraints(graph), filters]), [graph, filters]);
-  // Before painting, so that new regions are never shown next to the old count.
-  useLayoutEffect(() => {
-    if (!ranges) return;
-    const controller = new AbortController();
-    setBusy(true);
-    const [where, limits] = JSON.parse(what);
-    fetchTrips(ranges, where, limits, detail, controller.signal).then(
-      (loaded) => {
-        setTrips(loaded);
-        setError(null);
-        setBusy(false);
-      },
-      (reason: Error) => {
-        if (controller.signal.aborted) return; // a newer query replaced this one
-        setTrips(null);
-        setError(reason.message);
-        setBusy(false);
-      },
-    );
-    return () => controller.abort();
-  }, [ranges, what, detail]);
-
-  // The previous heat map stays until the new one arrives.
-  useEffect(() => {
-    if (!ranges || !showHeat) return;
-    const controller = new AbortController();
-    const [where, limits] = JSON.parse(what);
-    fetchHeatMap(ranges, where, limits, type, 1, controller.signal).then(setHeat, () => {
-      if (!controller.signal.aborted) setHeat(null); // the trips report the error
-    });
-    return () => controller.abort();
-  }, [ranges, what, type, showHeat]);
-
-  useEffect(() => {
-    if (!showHoods || outlines) return;
-    fetchNeighborhoods().then(setOutlines, (reason: Error) => setError(`Cannot load the neighborhoods: ${reason.message}`));
-  }, [showHoods, outlines]);
-  useEffect(() => {
-    if (!ranges || !showHoods) return;
-    const controller = new AbortController();
-    const [where, limits] = JSON.parse(what);
-    fetchNeighborhoodCounts(ranges, where, limits, type, controller.signal).then(setHoodCounts, () => {
-      if (!controller.signal.aborted) setHoodCounts(null); // the trips report the error
-    });
-    return () => controller.abort();
-  }, [ranges, what, type, showHoods]);
-
-  const query = useCallback((next: TimeRange[], from?: Recurrence) => {
-    setRanges(next);
-    setRecurrence(from ?? null);
+  const change = useCallback((id: number, patch: Partial<ViewState>) => {
+    setViews((all) => all && all.map((view) => (view.id === id ? { ...view, ...patch } : view)));
   }, []);
+  const query = useCallback((id: number, ranges: TimeRange[], from?: Recurrence) => change(id, { ranges, recurrence: from ?? null }), [change]);
+  const summarize = useCallback((id: number, summary: Summary) => setSummaries((all) => ({ ...all, [id]: summary })), []);
+
+  // Linked maps follow the one that moves.
+  const maps = useRef(new Map<number, MapLibre>());
+  const moving = useRef({ linked, following: false });
+  moving.current.linked = linked;
+  const follow = (leader: MapLibre) => {
+    moving.current.following = true;
+    for (const map of maps.current.values()) if (map !== leader) map.jumpTo({ center: leader.getCenter(), zoom: leader.getZoom() });
+    moving.current.following = false;
+  };
+  const register = useCallback((id: number, map: MapLibre | null) => {
+    if (!map) maps.current.delete(id);
+    else {
+      maps.current.set(id, map);
+      map.on('move', () => {
+        if (moving.current.linked && !moving.current.following) follow(map);
+      });
+    }
+  }, []);
+
+  const hoods = views?.some((view) => view.showHoods) ?? false;
+  useEffect(() => {
+    if (!hoods || outlines) return;
+    fetchNeighborhoods().then(setOutlines, (reason: Error) => setError(`Cannot load the neighborhoods: ${reason.message}`));
+  }, [hoods, outlines]);
 
   // The address always leads back to what is on screen.
   useEffect(() => {
-    if (!ranges) return;
-    const view = {
-      ...(recurrence ? { recurrence } : { range: ranges[0] }),
-      graph, filters, type, trips: showTrips, heat: showHeat, hoods: showHoods, all: showAll, map: camera, plots,
-    };
-    history.replaceState(null, '', `#${writeLink(view)}`);
+    if (!views) return;
+    const link = { views: views.map(saveView), active: Math.max(0, views.findIndex((view) => view.id === activeId)), linked };
+    history.replaceState(null, '', `#${writeLink(link)}`);
     setCopied(false);
-  }, [ranges, recurrence, graph, filters, type, showTrips, showHeat, showHoods, showAll, camera, plots]);
+  }, [views, activeId, linked]);
 
+  if (!views || !meta) return <div className="app">{error && <div className="notice error" role="alert">{error}</div>}</div>;
+
+  const view = views.find((v) => v.id === activeId) ?? views[0];
+  const summary = summaries[view.id];
+  const number = views.indexOf(view) + 1;
+  const set = (patch: Partial<ViewState>) => change(view.id, patch);
+  const { ranges, graph, filters, type } = view;
+
+  const add = () => {
+    const id = Math.max(...views.map((v) => v.id)) + 1;
+    const camera = maps.current.get(view.id);
+    // A copy of the active one, to change from there.
+    const center = camera?.getCenter();
+    setViews([...views, { ...view, id, selection: new Set(), tool: 'select', camera: camera && center ? { center: [center.lng, center.lat], zoom: camera.getZoom() } : view.camera }]);
+    setActiveId(id);
+  };
+  const close = (id: number) => {
+    setViews(views.filter((v) => v.id !== id));
+    if (id === activeId) setActiveId(views.find((v) => v.id !== id)!.id);
+  };
+  const link = () => {
+    const leader = maps.current.get(view.id);
+    if (!linked && leader) follow(leader);
+    setLinked(!linked);
+  };
+  // With linked views, a step in time moves all of them.
+  const step = (minutes: number) => {
+    if (!linked) return;
+    // On top of the change of the active one, which is on its way.
+    setViews((all) => all && all.map((v) => (v.id === view.id || v.recurrence ? v : { ...v, ranges: [shiftRange(v.ranges[0], minutes)] })));
+  };
   const download = async () => {
-    if (!ranges) return;
     setExporting(true);
     try {
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(await fetchExport(ranges, constraints(graph), filters));
-      link.download = `taxivis-${ranges[0].start.slice(0, 10)}.csv`;
-      link.click();
-      URL.revokeObjectURL(link.href);
+      const file = document.createElement('a');
+      file.href = URL.createObjectURL(await fetchExport(ranges, constraints(graph), filters));
+      file.download = `taxivis-${ranges[0].start.slice(0, 10)}.csv`;
+      file.click();
+      URL.revokeObjectURL(file.href);
     } catch (reason) {
       setError(`Cannot export: ${(reason as Error).message}`);
     } finally {
@@ -140,92 +128,91 @@ export function App() {
     }
   };
 
-  const hidden = trips !== null && trips.drawn < trips.total;
-  const editing = { graph, selection, tool, type, onGraph: setGraph, onSelection: setSelection, onTool: setTool };
+  const hidden = summary?.total != null && summary.drawn != null && summary.drawn < summary.total;
+  const editing = {
+    graph, selection: view.selection, tool: view.tool, type,
+    onGraph: (next: ViewState['graph']) => set({ graph: next }),
+    onSelection: (selection: ViewState['selection']) => set({ selection }),
+    onTool: (tool: ViewState['tool']) => set({ tool }),
+  };
+  const explored = maps.current.get(view.id);
   return (
     <div className="app">
       <header className="top">
         <h1>TaxiVis</h1>
-        {ranges && <p data-testid="period">{describePeriods(ranges)}<small>New York time</small></p>}
-        {meta && <span className="dataset">{count.format(meta.trips)} trips · {meta.years.join(', ')}</span>}
+        <p data-testid="period">{describePeriods(ranges)}<small>New York time</small></p>
+        <span className="dataset">{count.format(meta.trips)} trips · {meta.years.join(', ')}</span>
+        {views.length > 1 && (
+          <button type="button" aria-pressed={linked} title="Linked maps move together, and so do steps in time" onClick={link}>
+            {linked ? 'Linked' : 'Not linked'}
+          </button>
+        )}
+        <button type="button" disabled={views.length >= MOST_VIEWS} title="Open another map beside this one, to compare" onClick={add}>Add map</button>
         <button
-          type="button" title="Copy a link that opens this view: time, regions, filters, map and plots"
+          type="button" title="Copy a link that opens this view: time, regions, filters, maps and plots"
           onClick={() => navigator.clipboard.writeText(location.href).then(() => setCopied(true), () => setError('Cannot copy: copy the address instead'))}
         >
           {copied ? 'Link copied' : 'Copy link'}
         </button>
-        <button type="button" disabled={exporting || !trips?.total} title="Download the selected trips as a CSV file" onClick={download}>
+        <button type="button" disabled={exporting || !summary?.total} title="Download the selected trips as a CSV file" onClick={download}>
           {exporting ? 'Exporting…' : 'Export CSV'}
         </button>
       </header>
       <aside className="side">
-        {ranges && meta && (
-          <TimeControls
-            ranges={ranges} recurrence={recurrence} years={meta.years} initialDay={meta.initialDay}
-            onChange={query} onExplore={setExploration}
-          />
-        )}
-        <RegionTools {...editing} onType={setType} />
-        <Filters filters={filters} onChange={setFilters} />
+        {views.length > 1 && <p className="target">Controls of map <b>{number}</b><small>click a map to choose it</small></p>}
+        <TimeControls
+          key={view.id} ranges={ranges} recurrence={view.recurrence} years={meta.years} initialDay={meta.initialDay}
+          onChange={(next, from) => query(view.id, next, from)} onStep={step} onExplore={setExploration}
+        />
+        <RegionTools {...editing} onType={(next) => set({ type: next })} />
+        <Filters filters={filters} onChange={(next) => set({ filters: next })} />
         <section className="panel" aria-label="Layers">
           <h2>Layers</h2>
-          <div className="layer" data-on={showTrips}>
-            <label className="switch"><input type="checkbox" checked={showTrips} onChange={(e) => setShowTrips(e.target.checked)} />Trips</label>
+          <div className="layer" data-on={view.showTrips}>
+            <label className="switch"><input type="checkbox" checked={view.showTrips} onChange={(e) => set({ showTrips: e.target.checked })} />Trips</label>
             <span className="key"><i className="dot pickup" />Pickup<i className="dot dropoff" />Dropoff</span>
             <div className="status">
-              {trips && (
+              {summary?.total != null && (
                 <span data-testid="status">
-                  {hidden ? `Showing ${count.format(trips.drawn)} of ${count.format(trips.total)} trips` : `${count.format(trips.total)} trips`}
+                  {hidden ? `Showing ${count.format(summary.drawn!)} of ${count.format(summary.total)} trips` : `${count.format(summary.total)} trips`}
                 </span>
               )}
-              {(hidden || showAll) && (
-                <button type="button" className="quiet" onClick={() => setShowAll(!showAll)}>{showAll ? 'Thin out' : 'Show all'}</button>
+              {(hidden || view.showAll) && (
+                <button type="button" className="quiet" onClick={() => set({ showAll: !view.showAll })}>{view.showAll ? 'Thin out' : 'Show all'}</button>
               )}
             </div>
           </div>
-          <div className="layer" data-on={showHeat}>
-            <label className="switch"><input type="checkbox" checked={showHeat} onChange={(e) => setShowHeat(e.target.checked)} />Heat map</label>
+          <div className="layer" data-on={view.showHeat}>
+            <label className="switch"><input type="checkbox" checked={view.showHeat} onChange={(e) => set({ showHeat: e.target.checked })} />Heat map</label>
             <HeatLegend ends={type} />
           </div>
-          <div className="layer" data-on={showHoods}>
-            <label className="switch" title={meta && !meta.neighborhoods ? 'The server was started without the outlines of the neighborhoods' : undefined}>
-              <input type="checkbox" checked={showHoods} disabled={!meta?.neighborhoods} onChange={(e) => setShowHoods(e.target.checked)} />
+          <div className="layer" data-on={view.showHoods}>
+            <label className="switch" title={meta.neighborhoods ? undefined : 'The server was started without the outlines of the neighborhoods'}>
+              <input type="checkbox" checked={view.showHoods} disabled={!meta.neighborhoods} onChange={(e) => set({ showHoods: e.target.checked })} />
               Neighborhoods
             </label>
             <span className="heat-legend">
               <span>{{ pickup: 'Pickups', dropoff: 'Dropoffs', either: 'Trips inside' }[type]} in each</span>
               <span>
                 0<i style={{ background: `linear-gradient(90deg, ${NEIGHBORHOOD_RAMP.join(', ')})` }} />
-                <span data-testid="most">{showHoods && hoodCounts ? count.format(Math.max(...hoodCounts)) : 'most'}</span>
+                <span data-testid="most">{summary?.most != null ? count.format(summary.most) : 'most'}</span>
               </span>
             </span>
           </div>
         </section>
       </aside>
-      <main aria-busy={busy}>
-        <MapView trips={showTrips ? trips : null} heat={showHeat ? heat?.canvas ?? null : null} zoom={zoom} onZoom={setZoom} onMap={setMap} view={saved?.map} onView={setCamera}>
-          {(ready) => (
-            <>
-              {showHoods && outlines && <NeighborhoodLayer map={ready} outlines={outlines} counts={hoodCounts} ends={type} />}
-              <RegionEditor map={ready} {...editing} />
-            </>
-          )}
-        </MapView>
-        {error && <div className="notice error" role="alert">{error}</div>}
-        {!error && !busy && trips?.total === 0 && (
-          <div className="notice">{graph.regions.length || filters.length ? 'No trips match this selection' : 'No trips in this time range'}</div>
-        )}
-      </main>
-      {ranges && (
-        <Plots
-          ranges={ranges} graph={graph} filters={filters} onRange={(range) => query([range])} initial={saved?.plots} onState={setPlots}
-          onFilter={(filter) => setFilters([...filters.filter((f) => f.attribute !== filter.attribute), filter])}
-        />
-      )}
-      {exploration && map && (
+      <div className="panes">
+        {views.map((each, i) => (
+          <MapPane
+            key={each.id} view={each} number={i + 1} active={each.id === view.id} alone={views.length === 1} outlines={outlines} alert={error}
+            onChange={change} onQuery={query} onSummary={summarize} onMap={register} onActivate={setActiveId} onClose={close}
+          />
+        ))}
+      </div>
+      {exploration && explored && (
         <Explore
-          exploration={exploration} graph={graph} filters={filters} ends={type} view={{ center: map.getCenter(), zoom: map.getZoom() }}
-          onOpen={(range) => query([range])} onClose={() => setExploration(null)}
+          exploration={exploration} graph={graph} filters={filters} ends={type} view={{ center: explored.getCenter(), zoom: explored.getZoom() }}
+          onOpen={(range) => query(view.id, [range])} onClose={() => setExploration(null)}
         />
       )}
     </div>

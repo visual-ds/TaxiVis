@@ -6,7 +6,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 
     web/run.sh      # y abrir http://127.0.0.1:8080
 
-**Ahora:** fase 5: solo faltan los varios mapas enlazados.
+**Ahora:** fase 5 terminada. **Sigue:** fase 6, uso en el equipo.
 
 ## Decisiones
 
@@ -57,9 +57,9 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 - [x] Reproducir la figura 12 del paper (huracán Sandy)
 - [x] Tests: `web_heat_parity` (píxeles iguales a los de Qt), API y navegador
 
-## Fase 5. Resto de la herramienta
+## Fase 5. Resto de la herramienta ✅
 
-- [ ] Varios mapas enlazados
+- [x] Varios mapas enlazados (hasta tres)
 - [x] Capa de barrios: viajes en cada uno
 - [x] Filtros por atributo: arrastrar en el histograma o escribir los límites
 - [x] Exportar CSV
@@ -103,9 +103,20 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
 - Barrios: falta la segunda capa de Qt (tecla 4), que al señalar un barrio colorea
   los demás según a dónde van sus viajes, y la serie temporal por barrio (doble
   clic en Qt). Los barrios sin viajes no se rellenan. Explore no la muestra.
+- Varios mapas: van lado a lado en la misma página, hasta tres, y una sola barra
+  lateral controla el mapa activo (en Qt, cada mapa es una ventana con sus
+  controles). Enlazados, comparten posición, zoom y pasos de tiempo; no el
+  atributo ni la escala vertical de las gráficas, como hace Qt.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: varios mapas enlazados
+
+- "Add map" abre otro mapa, copia del activo, con su propia consulta, regiones,
+  filtros, capas y gráficas. Un clic en un mapa lo vuelve el activo.
+- Enlazados (botón "Linked") se mueven juntos y los pasos ◄ ► avanzan todos.
+- Los enlaces guardan todos los mapas; los enlaces anteriores siguen abriendo.
 
 ### 2026-12-24: capa de barrios
 

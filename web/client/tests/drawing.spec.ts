@@ -23,7 +23,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const outline = (page: Page, index = 0) => regions(page).nth(index).getAttribute('d');
 
 async function trips(page: Page): Promise<number> {
-  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('.stage')).toHaveAttribute('aria-busy', 'false');
   return Number((await page.getByTestId('status').innerText()).match(/[\d,]+/)![0].replace(',', ''));
 }
 

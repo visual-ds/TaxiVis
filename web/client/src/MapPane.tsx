@@ -1,0 +1,139 @@
+import type { Map as MapLibre } from 'maplibre-gl';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { fetchHeatMap, fetchNeighborhoodCounts, fetchTrips, type HeatMap, type TimeRange, type Trips } from './api';
+import { MapView, ZOOM_OFFSET, type Camera } from './MapView';
+import { NeighborhoodLayer } from './Neighborhoods';
+import { Plots, type PlotState } from './Plots';
+import { RegionEditor } from './RegionEditor';
+import { constraints } from './regions';
+import { describePeriods, type Recurrence } from './time';
+import type { ViewState } from './view';
+
+/** What the side bar says of a view's results. */
+export interface Summary {
+  total: number | null; // trips selected
+  drawn: number | null;
+  busy: boolean;
+  most: number | null; // trips of the busiest neighborhood
+}
+
+interface Props {
+  view: ViewState;
+  number: number; // from 1
+  active: boolean;
+  alone: boolean; // the only view
+  outlines: GeoJSON.FeatureCollection | null; // of the neighborhoods
+  alert: string | null; // an error from outside the view
+  onChange: (id: number, patch: Partial<ViewState>) => void;
+  onQuery: (id: number, ranges: TimeRange[], from?: Recurrence) => void;
+  onSummary: (id: number, summary: Summary) => void;
+  onMap: (id: number, map: MapLibre | null) => void;
+  onActivate: (id: number) => void;
+  onClose: (id: number) => void;
+}
+
+/** A view: its map with the layers it asks the server for, and its plots. */
+export function MapPane({ view, number, active, alone, outlines, alert, onChange, onQuery, onSummary, onMap, onActivate, onClose }: Props) {
+  const { id, ranges, graph, filters, type, showAll, showTrips, showHeat, showHoods } = view;
+  const [zoom, setZoom] = useState(view.camera ? Math.floor(view.camera.zoom + ZOOM_OFFSET + 1e-6) : 12);
+  const [trips, setTrips] = useState<Trips | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [heat, setHeat] = useState<HeatMap | null>(null);
+  const [hoodCounts, setHoodCounts] = useState<number[] | null>(null);
+  const [start] = useState(() => ({ camera: view.camera, plots: view.plots })); // as the view was made
+
+  const change = useCallback((patch: Partial<ViewState>) => onChange(id, patch), [onChange, id]);
+  const register = useCallback((map: MapLibre | null) => onMap(id, map), [onMap, id]);
+  const moved = useCallback((camera: Camera) => change({ camera }), [change]);
+  const plotted = useCallback((plots: PlotState) => change({ plots }), [change]);
+
+  // Zooming only matters while trips are hidden, or could become hidden.
+  const detail = showAll ? undefined : zoom;
+  // Text, so that changes which do not affect the query, like colours, do not repeat it.
+  const what = useMemo(() => JSON.stringify([constraints(graph), filters]), [graph, filters]);
+  // Before painting, so that new regions are never shown next to the old count.
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    setBusy(true);
+    const [where, limits] = JSON.parse(what);
+    fetchTrips(ranges, where, limits, detail, controller.signal).then(
+      (loaded) => {
+        setTrips(loaded);
+        setError(null);
+        setBusy(false);
+      },
+      (reason: Error) => {
+        if (controller.signal.aborted) return; // a newer query replaced this one
+        setTrips(null);
+        setError(reason.message);
+        setBusy(false);
+      },
+    );
+    return () => controller.abort();
+  }, [ranges, what, detail]);
+
+  // The previous heat map stays until the new one arrives.
+  useEffect(() => {
+    if (!showHeat) return;
+    const controller = new AbortController();
+    const [where, limits] = JSON.parse(what);
+    fetchHeatMap(ranges, where, limits, type, 1, controller.signal).then(setHeat, () => {
+      if (!controller.signal.aborted) setHeat(null); // the trips report the error
+    });
+    return () => controller.abort();
+  }, [ranges, what, type, showHeat]);
+
+  useEffect(() => {
+    if (!showHoods) return;
+    const controller = new AbortController();
+    const [where, limits] = JSON.parse(what);
+    fetchNeighborhoodCounts(ranges, where, limits, type, controller.signal).then(setHoodCounts, () => {
+      if (!controller.signal.aborted) setHoodCounts(null);
+    });
+    return () => controller.abort();
+  }, [ranges, what, type, showHoods]);
+
+  const most = showHoods && hoodCounts ? Math.max(...hoodCounts) : null;
+  useEffect(
+    () => onSummary(id, { total: trips?.total ?? null, drawn: trips?.drawn ?? null, busy, most }),
+    [onSummary, id, trips, busy, most],
+  );
+
+  const shown = error ?? (active ? alert : null);
+  return (
+    <section className="pane" aria-label={`Map ${number}`} data-active={active} onPointerDownCapture={() => onActivate(id)}>
+      {!alone && (
+        <header>
+          <b>{number}</b>
+          <span>{describePeriods(ranges)}</span>
+          <button type="button" className="x" aria-label={`Close map ${number}`} title="Close this map" onClick={() => onClose(id)}>×</button>
+        </header>
+      )}
+      <div className="stage" aria-busy={busy}>
+        <MapView
+          trips={showTrips ? trips : null} heat={showHeat ? heat?.canvas ?? null : null}
+          zoom={zoom} onZoom={setZoom} onMap={register} view={start.camera} onView={moved}
+        >
+          {(ready) => (
+            <>
+              {showHoods && outlines && <NeighborhoodLayer map={ready} outlines={outlines} counts={hoodCounts} ends={type} />}
+              <RegionEditor
+                map={ready} active={active} graph={graph} selection={view.selection} tool={view.tool} type={type}
+                onGraph={(next) => change({ graph: next })} onSelection={(selection) => change({ selection })} onTool={(tool) => change({ tool })}
+              />
+            </>
+          )}
+        </MapView>
+        {shown && <div className="notice error" role="alert">{shown}</div>}
+        {!shown && !busy && trips?.total === 0 && (
+          <div className="notice">{graph.regions.length || filters.length ? 'No trips match this selection' : 'No trips in this time range'}</div>
+        )}
+      </div>
+      <Plots
+        ranges={ranges} graph={graph} filters={filters} onRange={(range) => onQuery(id, [range])} initial={start.plots} onState={plotted}
+        onFilter={(filter) => change({ filters: [...filters.filter((f) => f.attribute !== filter.attribute), filter] })}
+      />
+    </section>
+  );
+}

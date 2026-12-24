@@ -42,7 +42,7 @@ test('a link brings back the whole view', async ({ page, context }) => {
   await page.getByRole('tab', { name: 'Histogram' }).click();
   await page.getByLabel('Num Bins').fill('12');
   await page.getByLabel('Num Bins').press('Enter');
-  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('.stage')).toHaveAttribute('aria-busy', 'false');
   const status = await page.getByTestId('status').innerText();
   expect(status).not.toBe('9,795 trips');
   // To a hundredth of a pixel: the link rounds the centre of the map.

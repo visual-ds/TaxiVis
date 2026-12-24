@@ -11,6 +11,7 @@ interface Props {
   initialDay: string;
   recurrence: Recurrence | null; // of the ranges, when they come from one
   onChange: (ranges: TimeRange[], recurrence?: Recurrence) => void;
+  onStep?: (minutes: number) => void; // after stepping, for whatever follows this view
   onExplore: (exploration: Exploration) => void;
 }
 
@@ -42,7 +43,7 @@ export function TimeControls(props: Props) {
   );
 }
 
-function Regular({ range, onChange, onExplore }: Props & { range: TimeRange }) {
+function Regular({ range, onChange, onStep, onExplore }: Props & { range: TimeRange }) {
   const [draft, setDraft] = useState(range);
   const [step, setStep] = useState(24 * 60);
   useEffect(() => setDraft(range), [range]);
@@ -50,7 +51,10 @@ function Regular({ range, onChange, onExplore }: Props & { range: TimeRange }) {
   const error = rangeError(draft);
   const edited = draft.start !== range.start || draft.end !== range.end;
   const current = edited && !error ? draft : range;
-  const move = (direction: number) => onChange([shiftRange(current, direction * step)]);
+  const move = (direction: number) => {
+    onChange([shiftRange(current, direction * step)]);
+    onStep?.(direction * step);
+  };
 
   return (
     <form

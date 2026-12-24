@@ -21,6 +21,7 @@ type Draft =
 
 interface Props {
   map: MapLibre;
+  active: boolean; // keys are for the active view only
   graph: Graph;
   selection: Selection;
   tool: Tool;
@@ -219,7 +220,7 @@ export function RegionEditor(props: Props) {
 
     const key = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLElement && event.target.closest('input, select, textarea')) return;
-      if (document.querySelector('dialog[open]')) return;
+      if (!latest.current.active || document.querySelector('dialog[open]')) return;
       const { draft: open, tool: current, selection: ids, graph: before, onTool, onSelection, onGraph } = latest.current;
       if (event.key === 'Escape') {
         if (open) change(null);

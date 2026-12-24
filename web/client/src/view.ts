@@ -1,0 +1,50 @@
+import type { Filter, TimeRange } from './api';
+import type { View } from './link';
+import type { Camera } from './MapView';
+import type { PlotState } from './Plots';
+import type { Selection, Tool } from './RegionEditor';
+import { EMPTY, type Graph, type RegionType } from './regions';
+import { recurrentRanges, type Recurrence } from './time';
+
+/** A map with its own query, layers and plots. The side bar edits the active one. */
+export interface ViewState {
+  id: number;
+  ranges: TimeRange[]; // several for a recurrent selection
+  recurrence: Recurrence | null; // of the ranges, when they come from one
+  graph: Graph;
+  selection: Selection;
+  tool: Tool;
+  type: RegionType;
+  filters: Filter[];
+  showAll: boolean; // every trip, however many
+  showTrips: boolean;
+  showHeat: boolean;
+  showHoods: boolean;
+  camera?: Camera;
+  plots?: PlotState;
+}
+
+export function newView(id: number, range: TimeRange): ViewState {
+  return {
+    id, ranges: [range], recurrence: null, graph: EMPTY, selection: new Set(), tool: 'select', type: 'pickup', filters: [],
+    showAll: false, showTrips: true, showHeat: false, showHoods: false,
+  };
+}
+
+/** What a link keeps of a view. */
+export function saveView(view: ViewState): View {
+  return {
+    ...(view.recurrence ? { recurrence: view.recurrence } : { range: view.ranges[0] }),
+    graph: view.graph, filters: view.filters, type: view.type,
+    trips: view.showTrips, heat: view.showHeat, hoods: view.showHoods, all: view.showAll, map: view.camera, plots: view.plots,
+  };
+}
+
+export function restoreView(saved: View, id: number, range: TimeRange): ViewState {
+  return {
+    ...newView(id, saved.range ?? range),
+    ...(saved.recurrence && { ranges: recurrentRanges(saved.recurrence), recurrence: saved.recurrence }),
+    graph: saved.graph, filters: saved.filters, type: saved.type,
+    showTrips: saved.trips, showHeat: saved.heat, showHoods: saved.hoods ?? false, showAll: saved.all, camera: saved.map, plots: saved.plots,
+  };
+}

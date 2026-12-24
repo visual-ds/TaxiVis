@@ -130,7 +130,7 @@ test('hides the plots, and reports errors', async ({ page }) => {
 
 test('filters the trips by a range of the histogram', async ({ page }) => {
   const count = async () => {
-    await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('.stage')).toHaveAttribute('aria-busy', 'false');
     return Number((await page.getByTestId('status').innerText()).replace(/\D/g, ''));
   };
   await page.getByRole('tab', { name: 'Histogram' }).click();
