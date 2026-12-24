@@ -58,6 +58,17 @@ export function RegionTools({ graph, selection, tool, type, onGraph, onSelection
   };
   const number = (id: number) => graph.regions.findIndex((r) => r.id === id) + 1;
   const some = selection.size > 0;
+  const x = (id: number, label: string) => (
+    <button
+      type="button" className="x" aria-label={label} title={label}
+      onClick={() => {
+        onGraph(remove(graph, new Set([id])));
+        onSelection(new Set([...selection].filter((other) => other !== id)));
+      }}
+    >
+      ×
+    </button>
+  );
 
   return (
     <section className="panel" aria-label="Regions">
@@ -116,6 +127,7 @@ export function RegionTools({ graph, selection, tool, type, onGraph, onSelection
                 Region {number(region.id)}
                 <small>{isLinked(graph, region.id) ? 'linked' : TYPE_NAME[region.type]}</small>
               </button>
+              {x(region.id, `Delete region ${number(region.id)}`)}
             </li>
           ))}
           {graph.links.map((link) => (
@@ -125,13 +137,13 @@ export function RegionTools({ graph, selection, tool, type, onGraph, onSelection
                 Region {number(link.from)} → {number(link.to)}
                 <small>pickup → dropoff</small>
               </button>
+              {x(link.id, `Delete link ${number(link.from)} → ${number(link.to)}`)}
             </li>
           ))}
         </ul>
         <div className="actions">
           <button type="button" disabled={!canGroup(graph, selection)} title="Plot the selected regions as one series" onClick={() => onGraph(group(graph, selection))}>Group</button>
           <button type="button" disabled={!canUngroup(graph, selection)} title="Plot each selected region as its own series" onClick={() => onGraph(ungroup(graph, selection))}>Ungroup</button>
-          <button type="button" disabled={!some} onClick={() => clear(remove(graph, selection))}>Delete</button>
         </div>
       </div>
     </section>

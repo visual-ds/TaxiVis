@@ -16,7 +16,8 @@ The controls are in the side bar: time, regions and layers. Choose Pickup, Dropo
 or Either and draw a rectangle, polygon or freehand shape; the map then shows only
 the trips that match any region. Link joins an origin to a destination, and those
 two regions then count only through the link. Click a region, or its row in the
-side bar, to select it; Shift-click selects several, Delete removes and Escape
+side bar, to select it; Shift-click selects several. The cross on a row, or beside
+the selected region, deletes it, and so does the Delete key. Escape
 cancels. Choosing a type also changes the selected regions.
 
 ## Plots

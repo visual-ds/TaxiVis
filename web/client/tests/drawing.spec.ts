@@ -70,7 +70,9 @@ test('draws a rectangle, changes its type, moves and deletes it', async ({ page 
   expect(await outline(page)).not.toBe(before);
   expect(await trips(page)).not.toBe(either);
 
-  await page.keyboard.press('Delete');
+  // The cross beside the selected region, on the map.
+  const cross = (await page.getByTestId('delete-region').boundingBox())!;
+  await page.mouse.click(cross.x + cross.width / 2, cross.y + cross.height / 2);
   await expect(regions(page)).toHaveCount(0);
   expect(await trips(page)).toBe(9795);
 });
@@ -119,7 +121,7 @@ test('links two regions, and removing the link brings them back', async ({ page 
 
   await page.mouse.click(...at(-25, 63)); // on the arrow, between the regions
   await expect(page.locator('.link')).toHaveAttribute('data-selected', 'true');
-  await button(page, 'Delete').click();
+  await button(page, 'Delete link 1 → 2').click();
   await expect(page.locator('.link')).toHaveCount(0);
   await expect(regions(page)).toHaveCount(2);
   expect(await trips(page)).toBe(apart);
@@ -144,6 +146,16 @@ test('groups regions without repeating the query', async ({ page }) => {
   await page.mouse.click(...at(-400, -162)); // an empty place clears the selection
   await expect(page.locator('[data-selected="true"]')).toHaveCount(0);
   expect(queries).toBe(0);
+
+  await page.keyboard.down('Shift');
+  await page.mouse.click(...at(0, -12));
+  await page.mouse.click(...at(-60, 138));
+  await page.keyboard.up('Shift');
+  await page.keyboard.press('Delete'); // both regions
+  await expect(regions(page)).toHaveCount(0);
+  await rectangle(page, ...MIDTOWN);
+  await button(page, 'Delete region 1').click();
+  await expect(regions(page)).toHaveCount(0);
 });
 
 test('reshapes a region, and the map still pans and zooms', async ({ page }) => {

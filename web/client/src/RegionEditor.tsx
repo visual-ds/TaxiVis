@@ -34,6 +34,11 @@ const FILL: Record<RegionType, string> = { pickup: '#0000ff', dropoff: '#ff0000'
 const MOST_HANDLES = 40; // freehand outlines have too many points to drag one by one
 const EMPTY_SELECTION: Selection = new Set();
 
+/** Where the selected region is deleted from: outside its top right corner. */
+function deleteSpot(pixels: Pixel[]): Pixel {
+  return [Math.max(...pixels.map((p) => p[0])) + 13, Math.min(...pixels.map((p) => p[1])) - 13];
+}
+
 const distance = (a: Pixel, b: Pixel) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 function distanceToSegment(p: Pixel, a: Pixel, b: Pixel): number {
@@ -103,6 +108,11 @@ export function RegionEditor(props: Props) {
       const index = region.points.findIndex((point) => distance(pixel, toPixel(point)) < 8);
       return index < 0 ? undefined : { region, index };
     };
+    const deletes = (pixel: Pixel) => {
+      const { graph: current, selection: ids, tool: active } = latest.current;
+      const region = ids.size === 1 && active === 'select' ? current.regions.find((r) => ids.has(r.id)) : undefined;
+      return region && distance(pixel, deleteSpot(region.points.map(toPixel))) < 10 ? region : undefined;
+    };
     const select = (id: number, extend: boolean) => {
       const { selection: ids, onSelection } = latest.current;
       if (extend) {
@@ -143,6 +153,10 @@ export function RegionEditor(props: Props) {
         const from = regionAt(place);
         if (!from) return; // drag the map as usual
         change({ kind: 'link', from: from.id, start: place, pointer: place });
+      } else if (deletes(pixel)) {
+        const { graph: before, onGraph, onSelection } = latest.current;
+        onGraph(remove(before, new Set([deletes(pixel)!.id])));
+        onSelection(EMPTY_SELECTION);
       } else {
         const handle = handleAt(pixel);
         const link = handle ? undefined : linkAt(pixel);
@@ -163,7 +177,7 @@ export function RegionEditor(props: Props) {
       if (!open) {
         if (event.buttons || !(event.target instanceof Node && surface.contains(event.target))) return;
         const { pixel, place } = locate(event);
-        const over = current === 'select' ? handleAt(pixel) || linkAt(pixel) || regionAt(place) : current === 'link' && regionAt(place);
+        const over = current === 'select' ? deletes(pixel) || handleAt(pixel) || linkAt(pixel) || regionAt(place) : current === 'link' && regionAt(place);
         surface.style.cursor = current === 'select' ? (over ? 'pointer' : '') : current === 'link' && !over ? '' : 'crosshair';
         return;
       }
@@ -289,6 +303,15 @@ export function RegionEditor(props: Props) {
         const [x, y] = toPixel(point);
         return <circle key={i} className="handle" cx={x} cy={y} r={5} fill="#fff" stroke="#000" strokeWidth={1.5} />;
       })}
+      {only && !draft && (() => {
+        const [x, y] = deleteSpot(only.points.map(toPixel));
+        return (
+          <g className="x" data-testid="delete-region">
+            <circle cx={x} cy={y} r={9} fill="#fff" />
+            <path d={`M${x - 3.5} ${y - 3.5}l7 7m0 -7l-7 7`} />
+          </g>
+        );
+      })()}
       {draft?.kind === 'rectangle' && <path d={path(corners(draft.from, draft.to))} {...drawing} />}
       {draft?.kind === 'freehand' && <path d={path(draft.points)} fillRule="evenodd" {...drawing} />}
       {draft?.kind === 'polygon' && (
