@@ -76,7 +76,8 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 ## Fase 7. Animación de viajes ✅
 
 - [x] `POST /api/routes`: la ruta de cada viaje por las calles, comparada con Qt
-- [x] Capa animada con estelas, del azul de la recogida al rojo del destino
+- [x] Capa animada: cada taxi es un punto con su estela, del azul de la recogida al
+  rojo del destino; los puntos fijos de los viajes se atenúan mientras tanto
 - [x] Controles sobre el mapa: reproducir y pausar, tiempo, velocidad y estela
 - [x] Tests: `web_route_parity`, API y navegador
 

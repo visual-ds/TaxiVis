@@ -7,6 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Routes, Trips } from './api';
 import { showHeatMap } from './heat';
+import { taxisAt } from './taxis';
 
 setWorkerUrl(workerUrl);
 
@@ -34,11 +35,12 @@ export const ZOOM_OFFSET = 1;
 const PICKUP: [number, number, number, number] = [26, 77, 128, 204];
 const DROPOFF: [number, number, number, number] = [255, 51, 26, 204];
 
-function pointLayer(id: string, positions: Float32Array, color: typeof PICKUP, zoom: number) {
+function pointLayer(id: string, positions: Float32Array, color: typeof PICKUP, zoom: number, opacity: number) {
   return new ScatterplotLayer({
     id,
     data: { length: positions.length / 2, attributes: { getPosition: { value: positions, size: 2 } } },
     getFillColor: color,
+    opacity,
     getRadius: Math.min(5, Math.max(1.3, 3 * 2 ** (zoom - 15))),
     radiusUnits: 'pixels',
     updateTriggers: { getRadius: zoom },
@@ -116,9 +118,14 @@ export function MapView({ ref, trips, routes, trail, heat, zoom, onZoom, onMap, 
   Object.assign(shown.current, { trips, routes, trail, zoom });
   const draw = useCallback(() => {
     const now = shown.current;
+    const quiet = now.routes ? 0.12 : 1; // where the trips start and end stays behind the taxis that move
+    const taxis = now.routes && taxisAt(now.routes, now.time);
     overlay.current?.setProps({
       layers: [
-        ...(now.trips ? [pointLayer('pickups', now.trips.pickups, PICKUP, now.zoom), pointLayer('dropoffs', now.trips.dropoffs, DROPOFF, now.zoom)] : []),
+        ...(now.trips ? [
+          pointLayer('pickups', now.trips.pickups, PICKUP, now.zoom, quiet),
+          pointLayer('dropoffs', now.trips.dropoffs, DROPOFF, now.zoom, quiet),
+        ] : []),
         ...(now.routes ? [new TripsLayer({
           id: 'routes',
           data: {
@@ -135,9 +142,20 @@ export function MapView({ ref, trips, routes, trail, heat, zoom, onZoom, onMap, 
           trailLength: now.trail,
           fadeTrail: true,
           widthUnits: 'pixels',
-          getWidth: 4,
+          getWidth: 3,
           capRounded: true,
           jointRounded: true,
+        })] : []),
+        // Each taxi, at the head of its trail.
+        ...(taxis ? [new ScatterplotLayer({
+          id: 'taxis',
+          data: { length: taxis.length, attributes: { getPosition: { value: taxis.positions, size: 2 }, getFillColor: { value: taxis.colors, size: 4 } } },
+          getRadius: 4,
+          radiusUnits: 'pixels',
+          stroked: true,
+          getLineColor: [255, 255, 255],
+          getLineWidth: 1,
+          lineWidthUnits: 'pixels',
         })] : []),
       ],
     });

@@ -41,7 +41,8 @@ filters have to hold. An empty limit leaves that side open.
 ## Animation
 
 The Animation switch under Layers plays the selected trips as taxis moving along
-Manhattan's streets, from blue at the pickup to red at the dropoff. The routes are
+Manhattan's streets: a point with a trail, from blue at the pickup to red at the
+dropoff. Meanwhile the fixed points of the Trips layer are faded. The routes are
 estimates: the shortest way between both ends, in the time the trip took. Trips
 with an end off the street map are left out, and at most 20,000 are animated. The
 controls on the map play and pause, choose the moment, the speed and how long a
