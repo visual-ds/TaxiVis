@@ -133,6 +133,8 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .key { display: flex; align-items: center; gap: 5px; }
 .key .dot:not(:first-child) { margin-left: 10px; }
 .status { display: flex; justify-content: space-between; align-items: center; min-height: 22px; font-variant-numeric: tabular-nums; }
+.status.versus { color: var(--muted); font-size: 12px; }
+.status.versus[data-on='true'] { color: inherit; }
 .heat-legend { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 12px; white-space: nowrap; font-size: 12px; color: var(--muted); }
 .heat-legend i { display: inline-block; width: 56px; height: 8px; margin: 0 4px; border-radius: 2px; vertical-align: middle; background: linear-gradient(90deg, #ffdf6d, #ffb500, #fa9b00, #e08500, #c57000, #ae5d00, #9d4f00); }
 
@@ -182,6 +184,7 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .multiples[data-plot='histogram'] .chart { height: 300px; }
 .explore .top > small { font-size: 12px; color: var(--muted); margin-left: auto; }
 .plots nav .all { height: 28px; }
+.plots nav .versus { font-size: 12px; color: var(--muted); }
 .plots nav .tips { gap: 5px; cursor: pointer; }
 .plots nav .tips input { width: 14px; height: 14px; margin: 0; padding: 0; accent-color: var(--ink); }
 .tip small { color: var(--muted); }

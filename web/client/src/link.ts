@@ -1,12 +1,13 @@
 import type { Filter, TimeRange } from './api';
 import type { PlotState } from './Plots';
 import type { Graph, RegionType } from './regions';
-import type { Recurrence } from './time';
+import type { Recurrence, ReferenceKind } from './time';
 
 /** What a link brings back: the query, and how it is shown. */
 export interface View {
   range?: TimeRange;
   recurrence?: Recurrence; // instead of the range
+  reference?: ReferenceKind; // what it is compared with
   graph: Graph;
   filters: Filter[];
   type: RegionType;
@@ -59,6 +60,7 @@ function isView(view: View): boolean {
     && number(graph.nextId) && [...ids, ...graph.links.map((l) => l.id)].every((id) => id < graph.nextId)
     && filters.every((f) => text(f.attribute) && (f.min === undefined || number(f.min)) && (f.max === undefined || number(f.max)))
     && TYPES.includes(view.type) && [view.trips, view.heat, view.all].every((flag) => typeof flag === 'boolean')
+    && (view.reference === undefined || ['none', 'around', 'before', 'years'].includes(view.reference))
     && [view.hoods, view.routes, view.straight, view.relative, view.flows, view.base].every((flag) => flag === undefined || typeof flag === 'boolean')
     && (map === undefined || (numbers(map.center, 2) && number(map.zoom)))
     && (plots === undefined || (typeof plots.open === 'boolean' && ['series', 'histogram', 'scatter'].includes(plots.tab)

@@ -1,5 +1,6 @@
 """Start the real server on a free port and exercise its HTTP API."""
 import json
+import statistics
 import struct
 import subprocess
 import sys
@@ -201,6 +202,49 @@ try:
     assert aggregate(plot='scatter', x='distance', y='fare')['total'] == 9795
     assert trips(**day, filters=[{'attribute': 'passengers', 'min': 5}])[0] == 1272 + 756   # five and six passengers
     assert get('/api/aggregate', {**day, 'plot': 'series', 'attribute': 'tip', 'bins': 1, 'tips': 'cash'})[0] == 400
+    # What is usual: the same selection in other times, here the hour from 8 against five other hours of the morning.
+    def hour(h):
+        return {'start': f'2013-01-13T{h:02d}:00', 'end': f'2013-01-13T{h:02d}:59:59'}
+
+    def by_quarter(h, **more):
+        return json.loads(get('/api/aggregate', {**hour(h), 'plot': 'series', 'attribute': 'trips', 'bins': 4, **more})[1])
+
+    others = [4, 5, 6, 7, 9]
+    usual = by_quarter(8, reference=[[hour(h)] for h in others] + [[{'start': '1990-01-01T08:00', 'end': '1990-01-01T08:59:59'}]])
+    assert usual['references'] == {'asked': 6, 'used': 5, 'needed': 4}   # the data has nothing of 1990
+    assert usual['groups'][0]['values'] == by_quarter(8)['groups'][0]['values']
+    seen = [by_quarter(h)['groups'][0]['values'] for h in others]
+
+    def ordinary(values):   # the median, and 3.5 robust deviations to each side
+        middle = statistics.median(values)
+        away = [abs(value - middle) for value in values]
+        deviation = 1.4826 * statistics.median(away) or 1.2533 * sum(away) / len(away)
+        return [middle, max(0, middle - 3.5 * deviation), middle + 3.5 * deviation]
+
+    def near(a, b):
+        return all(abs(x - y) < 1e-6 for x, y in zip(a, b))
+
+    assert ordinary([3, 3, 3, 3, 9]) == [3, 0, 3 + 3.5 * 1.2533 * 6 / 5]          # more than half are equal
+    assert near(ordinary([400, 422, 441, 404, 449, 109, 421, 427]), [421.5, 325.50165, 517.49835])   # a storm among them
+    for quarter in range(4):
+        there = ordinary([values[quarter] for values in seen])
+        assert near([usual['groups'][0]['usual'][key][quarter] for key in ('median', 'low', 'high')], there)
+    grouped = by_quarter(8, constraints=regions, reference=[[hour(h)] for h in others])
+    assert [g['group'] for g in grouped['groups']] == [1, 3] and all(len(g['usual']['median']) == 4 for g in grouped['groups'])
+    few = by_quarter(8, reference=[[hour(4)], [hour(5)], [hour(6)]])   # three periods do not say what is usual
+    assert few['references'] == {'asked': 3, 'used': 3, 'needed': 4} and few['groups'][0]['usual']['median'] == [None] * 4
+    fares = json.loads(get('/api/aggregate', {**hour(8), 'plot': 'series', 'attribute': 'fare_per_trip', 'bins': 1,
+                                              'reference': [[hour(h)] for h in others]})[1])['groups'][0]
+    assert 0 <= fares['usual']['low'][0] < fares['usual']['median'][0] < fares['usual']['high'][0] and 5 < fares['usual']['median'][0] < 30
+    places = json.loads(get('/api/neighborhoods', {**hour(8), 'ends': 'pickup', 'reference': [[hour(h)] for h in others]})[1])
+    there = [json.loads(get('/api/neighborhoods', {**hour(h), 'ends': 'pickup'})[1])['counts'] for h in others]
+    busy = places['counts'].index(max(places['counts']))
+    assert places['references'] == {'asked': 5, 'used': 5, 'needed': 4}
+    assert near([places['usual'][key][busy] for key in ('median', 'low', 'high')], ordinary([c[busy] for c in there]))
+    assert 'usual' not in json.loads(get('/api/neighborhoods', {**hour(8), 'ends': 'pickup'})[1])
+    for bad in [{'reference': 3}, {'reference': [[hour(4), hour(5)]]}, {'reference': [[hour(4)]], 'compare': True},
+                {'reference': [[hour(4)]] * 33}]:
+        assert get('/api/aggregate', {**hour(8), 'plot': 'series', 'attribute': 'trips', 'bins': 4, **bad})[0] == 400, bad
     assert get('/api/unknown')[0] == 404
     assert process.poll() is None
     exact = {'series': aggregate(plot='series', attribute='trips', bins=24, constraints=[{'pickup': midtown}]),

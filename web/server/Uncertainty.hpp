@@ -19,6 +19,7 @@
 // for counts and totals, 93 to 94% for means and ratios, whose values are skewed.
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 struct Estimate {
     double value = 0;
@@ -78,6 +79,50 @@ struct Sampling {
         if (!sampled()) return {r, 0};
         if (n < kFewTrips) return {r, -1};
         return {r, student(n - 1) * std::sqrt(std::max(0.0, left() * n / (n - 1) * (yy - 2 * r * xy + r * r * xx))) / x};
+    }
+};
+
+// ---- What is usual
+
+// A value of a list in order, by linear interpolation: q = 0.5 is the median.
+inline double quantile(const std::vector<double> &sorted, double q)
+{
+    const double at = q * (sorted.size() - 1);
+    const size_t below = size_t(at);
+    return below + 1 < sorted.size() ? sorted[below] + (at - below) * (sorted[below + 1] - sorted[below]) : sorted.back();
+}
+
+// What a value usually is, from what it was in comparable periods: their median
+// and the range an ordinary period stays in, 3.5 robust standard deviations to
+// each side. That is the limit of the modified z-score of Iglewicz and Hoaglin
+// (How to Detect and Handle Outliers, 1993). The deviation comes from the median
+// distance to the median, so an odd period among those compared (a storm, a
+// holiday) does not widen the range; when more than half of them are equal that
+// distance is zero, and the mean distance stands in for it. The range between
+// the lowest and the highest tenth leaves out three ordinary periods in ten;
+// web_uncertainty_check measures both. Fewer than four periods say nothing.
+const size_t kFewPeriods = 4;
+const double kOrdinary = 3.5;
+struct Usual {
+    bool known = false;
+    double median = 0, low = 0, high = 0;
+    explicit Usual(std::vector<double> seen) {
+        if (seen.size() < kFewPeriods) return;
+        std::sort(seen.begin(), seen.end());
+        known = true;
+        median = quantile(seen, 0.5);
+        std::vector<double> away;
+        double sum = 0;
+        for (double each : seen) {
+            away.push_back(std::abs(each - median));
+            sum += away.back();
+        }
+        std::sort(away.begin(), away.end());
+        const double middle = quantile(away, 0.5);
+        const double deviation = middle > 0 ? 1.4826 * middle : 1.2533 * sum / away.size();
+        low = median - kOrdinary * deviation;
+        high = median + kOrdinary * deviation;
+        if (seen.front() >= 0) low = std::max(low, 0.0); // counts and amounts do not go below zero
     }
 };
 

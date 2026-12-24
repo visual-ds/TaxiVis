@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { TimeRange } from './api';
-import { rangeError, recurrenceOf, recurrentRanges, shiftRange, STEPS, type Recurrence } from './time';
+import { rangeError, recurrenceOf, recurrentRanges, REFERENCES, shiftRange, STEPS, type Recurrence, type ReferenceKind } from './time';
 
 /** What to compare: a range and how far to move it each time, or separate periods. */
 export type Exploration = { range: TimeRange; step: number } | { periods: TimeRange[] };
@@ -11,6 +11,8 @@ interface Props {
   initialDay: string;
   recurrence: Recurrence | null; // of the ranges, when they come from one
   onChange: (ranges: TimeRange[], recurrence?: Recurrence) => void;
+  reference: ReferenceKind; // what a single range is compared with
+  onReference: (kind: ReferenceKind) => void;
   onStep?: (minutes: number) => void; // after stepping, for whatever follows this view
   onExplore: (exploration: Exploration) => void;
 }
@@ -43,7 +45,7 @@ export function TimeControls(props: Props) {
   );
 }
 
-function Regular({ range, onChange, onStep, onExplore }: Props & { range: TimeRange }) {
+function Regular({ range, reference, onReference, onChange, onStep, onExplore }: Props & { range: TimeRange }) {
   const [draft, setDraft] = useState(range);
   const [step, setStep] = useState(24 * 60);
   useEffect(() => setDraft(range), [range]);
@@ -82,6 +84,12 @@ function Regular({ range, onChange, onStep, onExplore }: Props & { range: TimeRa
           <button type="button" aria-label="Step forward" title="Move the range forward one step" onClick={() => move(1)}>►</button>
         </div>
       </div>
+      <label className="row" title={REFERENCES.find((each) => each.kind === reference)!.title || 'Other times to compare this one with, to tell what is usual'}>
+        Versus
+        <select aria-label="Compare with" value={reference} onChange={(e) => onReference(e.target.value as ReferenceKind)}>
+          {REFERENCES.map((each) => <option key={each.kind} value={each.kind}>{each.label}</option>)}
+        </select>
+      </label>
       {(error || edited) && <p className="summary">{error ? <span role="alert">{error}</span> : 'Not queried yet'}</p>}
       <div className="actions">
         <button type="submit" className="primary" disabled={!!error}>Query</button>

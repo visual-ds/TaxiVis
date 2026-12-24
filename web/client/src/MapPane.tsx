@@ -1,13 +1,14 @@
 import type { Map as MapLibre } from 'maplibre-gl';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { fetchDestinations, fetchHeatMap, fetchNeighborhoodCounts, fetchRoutes, fetchTrips, type HeatMap, type NeighborhoodCounts, type Routes, type TimeRange, type Trips } from './api';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { fetchDestinations, fetchHeatMap, fetchNeighborhoodCounts, fetchPlot, fetchRoutes, fetchTrips, type HeatMap, type NeighborhoodCounts, type References, type Routes, type TimeRange, type Trips } from './api';
+import { Dataset, type UsualValue } from './estimate';
 import { MapView, ZOOM_OFFSET, type Camera, type MapHandle } from './MapView';
 import { Playback } from './Playback';
 import { NeighborhoodLayer } from './Neighborhoods';
 import { Plots, type PlotState } from './Plots';
 import { RegionEditor } from './RegionEditor';
 import { addRegion, constraints, type LatLon } from './regions';
-import { describePeriods, type Recurrence } from './time';
+import { describePeriods, referenceRanges, type Recurrence } from './time';
 import type { ViewState } from './view';
 
 /** What the side bar says of a view's results. */
@@ -20,6 +21,8 @@ export interface Summary {
   most: number | null; // trips of the busiest neighborhood
   routed: number | null; // trips in the animation
   straight: number | null; // of them, those off the street map
+  usual: UsualValue | null; // the trips of the selection in the times it is compared with
+  references: References | null; // those times: asked for, and with trips
 }
 
 interface Props {
@@ -53,6 +56,7 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
   const [routes, setRoutes] = useState<Routes | null>(null);
   const [trail, setTrail] = useState(120);
   const handle = useRef<MapHandle>(null);
+  const [versus, setVersus] = useState<{ usual: UsualValue | null; references: References } | null>(null);
   const [start] = useState(() => ({ camera: view.camera, plots: view.plots })); // as the view was made
 
   const change = useCallback((patch: Partial<ViewState>) => onChange(id, patch), [onChange, id]);
@@ -86,6 +90,28 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
     return () => controller.abort();
   }, [ranges, what, detail]);
 
+  // The times this one is compared with, each as a selection of its own. A recurrent selection has none.
+  const { years } = useContext(Dataset);
+  const reference = useMemo(
+    () => (view.reference === 'none' || view.recurrence || ranges.length !== 1 ? null : referenceRanges(ranges[0], view.reference, years).map((range) => [range])),
+    [view.reference, view.recurrence, ranges, years],
+  );
+  // What the whole selection usually has: one number, from a series of a single slot.
+  useEffect(() => {
+    if (!reference) return setVersus(null);
+    const controller = new AbortController();
+    const [where, limits] = JSON.parse(what) as [ReturnType<typeof constraints>, typeof filters];
+    fetchPlot(ranges, where.map((each) => ({ ...each, group: 0 })), limits, false, { plot: 'series', attribute: 'trips', bins: 1, reference }, controller.signal)
+      .then((data) => {
+        if (data.plot !== 'series' || !data.references) return;
+        const [median, low, high] = [data.groups[0]?.usual?.median[0], data.groups[0]?.usual?.low[0], data.groups[0]?.usual?.high[0]];
+        setVersus({ usual: median != null && low != null && high != null ? { median, low, high } : null, references: data.references });
+      }, () => {
+        if (!controller.signal.aborted) setVersus(null);
+      });
+    return () => controller.abort();
+  }, [ranges, what, reference]);
+
   // The previous heat map stays until the new one arrives.
   useEffect(() => {
     if (!showHeat) return;
@@ -101,11 +127,11 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
     if (!showHoods) return;
     const controller = new AbortController();
     const [where, limits] = JSON.parse(what);
-    fetchNeighborhoodCounts(ranges, where, limits, type, controller.signal).then(setHoodCounts, () => {
+    fetchNeighborhoodCounts(ranges, where, limits, type, reference, controller.signal).then(setHoodCounts, () => {
       if (!controller.signal.aborted) setHoodCounts(null);
     });
     return () => controller.abort();
-  }, [ranges, what, type, showHoods]);
+  }, [ranges, what, type, showHoods, reference]);
 
   useEffect(() => {
     if (!showRoutes) return setRoutes(null);
@@ -130,8 +156,9 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
     change({ graph: addRegion(before, kind, outline), selection: new Set([before.nextId]) });
   }, [change]);
   useEffect(
-    () => onSummary(id, { total: trips?.total ?? null, estimate: trips?.estimate ?? null, margin: trips?.margin ?? null, drawn: trips?.drawn ?? null, busy, most, routed: routes?.count ?? null, straight: routes?.straight ?? null }),
-    [onSummary, id, trips, busy, most, routes],
+    () => onSummary(id, { total: trips?.total ?? null, estimate: trips?.estimate ?? null, margin: trips?.margin ?? null, drawn: trips?.drawn ?? null, busy, most, routed: routes?.count ?? null, straight: routes?.straight ?? null,
+      usual: versus?.usual ?? null, references: versus?.references ?? null }),
+    [onSummary, id, trips, busy, most, routes, versus],
   );
 
   const shown = error ?? (active ? alert : null);
@@ -177,7 +204,7 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
         )}
       </div>
       <Plots
-        ranges={ranges} graph={graph} filters={filters} onRange={(range) => onQuery(id, [range])} initial={start.plots} onState={plotted}
+        ranges={ranges} graph={graph} filters={filters} reference={reference} onRange={(range) => onQuery(id, [range])} initial={start.plots} onState={plotted}
         state={plotsLinked ? view.plots : undefined} yRange={yRange} onExtent={measured}
         onFilter={(filter, add) => change({ filters: [...filters.filter((f) => add || f.attribute !== filter.attribute), filter] })}
       />

@@ -26,6 +26,29 @@ histogram and scatter plots with tips use card trips only; "Card trips only" bes
 the plot can be unchecked. The server tells card from cash by the data: the payment
 code whose trips record tips.
 
+## Compared with what is usual
+
+"Versus", under Time, compares the query with other times: the four weeks before
+and the four after, the eight weeks before, or the five nearest weeks of each
+other year of the data. They all keep the weekday and the hours. The time series
+then draws what is usual behind each line, a dashed median and a band, and the
+side bar says how far the selection is from it: "74% below usual · usually ≈
+436,000 (376,000 to 496,000)". The Neighborhoods layer colours each one by that
+difference, from brown for fewer trips to teal for more.
+
+The usual range is the median of those times and 3.5 robust standard deviations
+to each side, the limit of the modified z-score of Iglewicz and Hoaglin (*How to
+Detect and Handle Outliers*, ASQC, 1993; see the
+[NIST handbook](https://itl.nist.gov/div898/handbook/eda/section3/eda35h.htm)).
+The deviation comes from the median distance to the median, so an odd week among
+those compared does not widen the range. Fewer than four times with trips give no
+usual value. A selection is only said to be above or below when its whole margin
+is outside the range, and a neighborhood that usually has fewer than 10 trips in
+the data is hatched instead of compared. `web_uncertainty_check` measures how
+often an hour or a day of the data falls inside its own usual range: about 9 in 10
+with the large dataset, holidays and storms included. A recurrent selection is
+not compared, and neither are the heat map and the histogram yet.
+
 ## Regions
 
 The controls are in the side bar: time, regions and layers. Choose Pickup, Dropoff
@@ -140,7 +163,7 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
 - `GET /api/neighborhoods` answers their outlines as GeoJSON, and `POST` with
   `{ranges, constraints?, filters?, ends}` the trips of each in the data as `counts`, with
   `estimates` and `margins`, in the same order; with `origin`, a position in that order, those picked up there by
-  where they are dropped off.
+  where they are dropped off. With `reference` (see `/api/aggregate`), also `usual` and `references`.
 - `POST /api/routes` with `{ranges, constraints?, filters?, limit?}` answers the
   routes of the animation, with `straight: true` also of the trips off the street map: uint32 trips selected, trips looked at, routes, those of
   them along the streets (first; the others are straight) and points; the points of each route as uint32; every point as float32 longitude,
@@ -164,6 +187,12 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
   Series and histograms give `values` as estimates of the real trips and `margins`,
   half their 95% intervals (null when the trips are too few). `tips: "all"` takes
   tips over every trip instead of card trips only.
+
+  A series with `reference`, up to 32 lists of ranges that each stand for one
+  comparable time, also gives each group `usual`: the `median`, `low` and `high` of
+  each slot over those times, or nulls when too few have trips. `references` says
+  how many were `asked`, how many were `used` and how many are `needed`. It does not
+  go with `compare`.
 
   The attributes are listed in `server/Aggregate.hpp`.
 - Errors are `{"error": "..."}` with status 400.

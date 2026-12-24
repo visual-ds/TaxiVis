@@ -10,13 +10,14 @@ interface Props {
   ranges: TimeRange[];
   graph: Graph;
   filters: Filter[];
+  reference?: TimeRange[][] | null;
   onRange: (range: TimeRange) => void;
   onFilter: (filter: Filter, add: boolean) => void;
   onClose: () => void;
 }
 
 /** Every attribute of the selection at once: a small plot of each, like the desktop's attribute exploration. */
-export function AllPlots({ plot, bins, ranges, graph, filters, onRange, onFilter, onClose }: Props) {
+export function AllPlots({ plot, bins, ranges, graph, filters, reference, onRange, onFilter, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => dialog.current!.showModal(), []);
   const attributes = plot === 'series' ? SERIES : HISTOGRAM;
@@ -31,7 +32,8 @@ export function AllPlots({ plot, bins, ranges, graph, filters, onRange, onFilter
       <div className="multiples" data-plot={plot}>
         {attributes.map((attribute) => (
           <Small
-            key={attribute.name} label={attribute.label} request={{ plot, attribute: attribute.name, bins }}
+            key={attribute.name} label={attribute.label}
+            request={{ plot, attribute: attribute.name, bins, ...(plot === 'series' && reference && { reference }) }}
             ranges={ranges} graph={graph} filters={filters} onRange={onRange} onFilter={onFilter}
           />
         ))}
@@ -40,7 +42,7 @@ export function AllPlots({ plot, bins, ranges, graph, filters, onRange, onFilter
   );
 }
 
-function Small({ label, request, ranges, graph, filters, onRange, onFilter }: Omit<Props, 'plot' | 'bins' | 'onClose'> & {
+function Small({ label, request, ranges, graph, filters, onRange, onFilter }: Omit<Props, 'plot' | 'bins' | 'onClose' | 'reference'> & {
   label: string; request: PlotRequest & { attribute: string };
 }) {
   const [result, setResult] = useState<{ query: string; data: PlotData } | null>(null);

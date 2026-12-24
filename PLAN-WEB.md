@@ -6,8 +6,8 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 
     web/run.sh      # y abrir http://127.0.0.1:8080
 
-**Ahora:** la versión web cubre la app Qt (fases 1 a 8) y empezó TaxiVis++: paso 1
-hecho. **Sigue:** paso 2, "comparado con lo usual".
+**Ahora:** la versión web cubre la app Qt (fases 1 a 8) y empezó TaxiVis++: pasos 1
+y 2 hechos. **Sigue:** paso 3, la tabla interna de barrio por hora.
 
 ## Decisiones
 
@@ -107,7 +107,8 @@ mismo modelo, nunca respuestas sueltas.
 Etapa 1. Números en los que se puede confiar
 - [x] 1. Margen de error en conteos y gráficas; filtro por tipo de pago; propinas
   solo con tarjeta
-- [ ] 2. "Comparado con lo usual": cada vista muestra la diferencia con días comparables
+- [x] 2. "Comparado con lo usual": el total, la serie y los barrios muestran la
+  diferencia con días comparables. Falta en el mapa de calor y el histograma
 
 Etapa 2. La herramienta dice dónde mirar
 - [ ] 3. Tabla interna de barrio por hora
@@ -185,9 +186,34 @@ Cuentas de usuario, subida de datos y publicación en Internet.
   los de Qt.
 - Propinas por viaje y por milla: la web usa solo viajes con tarjeta, salvo que se
   pida lo contrario; Qt promedia sobre todos. Pago y pasajeros solo se filtran en la web.
+- "Versus" (comparar con lo usual) solo existe en la web.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: TaxiVis++, paso 2: comparado con lo usual
+
+- "Versus", en Time, compara la consulta con otras fechas: las cuatro semanas
+  antes y las cuatro después, las ocho anteriores, o las cinco semanas más cercanas
+  de cada otro año. Todas conservan el día de la semana y las horas.
+- La serie dibuja lo usual detrás: la mediana en línea discontinua y una banda con
+  el rango en que cae un periodo corriente. El total y el globo de cada barrio lo
+  dicen en palabras, y el mapa de barrios pasa a "menos o más que lo usual".
+- Rango usual: la mediana ± 3,5 desviaciones robustas (el z modificado de
+  Iglewicz y Hoaglin, 1993). Una semana rara entre las comparadas, como la de un
+  huracán, no lo ensancha. Con menos de 4 fechas con viajes no hay valor usual.
+- "Por encima" o "por debajo" solo se dice si todo el margen de error queda fuera
+  de ese rango. Un barrio que suele tener menos de 10 viajes en los datos no se
+  compara y se dibuja tramado.
+- Medido con `web_uncertainty_check` en el dataset grande: el rango contiene el
+  90,9 % de 23 589 horas y el 89,7 % de 984 días (incluidos feriados y tormentas).
+  El rango entre los percentiles 10 y 90, que fue el primer intento, solo el 69 %:
+  marcaba como raro uno de cada tres días corrientes.
+- Lunes del huracán Sandy (29 de octubre de 2012): 113 736 viajes, 74 % por debajo
+  de lo usual (436 000; rango de 376 000 a 496 000). El lunes 15 de octubre queda
+  dentro del rango. Cada comparación tarda de 50 a 60 ms.
+- Límites: solo con un intervalo de tiempo (no con selección recurrente). El 31 de
+  diciembre de 2012 solo tiene 4 de sus 8 semanas, porque los datos acaban ese día.
 
 ### 2026-12-24: TaxiVis++, paso 1: números honestos
 

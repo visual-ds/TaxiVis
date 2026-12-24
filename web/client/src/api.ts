@@ -66,19 +66,34 @@ export async function fetchTrips(
 
 /** What to plot; attributes are named as in the server. */
 export type PlotRequest =
-  | { plot: 'series' | 'histogram'; attribute: string; bins: number; tips?: 'card' | 'all' }
+  | { plot: 'series' | 'histogram'; attribute: string; bins: number; tips?: 'card' | 'all'; reference?: TimeRange[][] }
   | { plot: 'scatter'; x: string; y: string; tips?: 'card' | 'all' };
 
 /** Values are estimates of the real trips; `margins` are half their 95% intervals, null when the trips are too few to tell. */
+/** What each value usually is, from the reference of the request: null where too few periods tell. */
+export interface UsualSeries {
+  median: (number | null)[];
+  low: (number | null)[];
+  high: (number | null)[];
+}
+
+/** How many periods of the reference were asked for, and how many have trips. */
+export interface References {
+  asked: number;
+  used: number; // those with trips
+  needed: number; // fewer do not say what is usual
+}
+
 interface Series {
   group: number;
   values: number[];
   margins?: (number | null)[];
+  usual?: UsualSeries;
 }
 
 /** Group -1 holds every trip, when there are no regions; with `compare`, 1 is the first range. */
 export type PlotData =
-  | { plot: 'series'; start: number; end: number; width: number; groups: Series[]; tips?: 'card' | 'all' } // seconds
+  | { plot: 'series'; start: number; end: number; width: number; groups: Series[]; tips?: 'card' | 'all'; references?: References } // seconds
   | { plot: 'histogram'; low: number; high: number; groups: Series[]; tips?: 'card' | 'all' }
   | {
       plot: 'scatter'; total: number; drawn: number; xRange: [number, number]; yRange: [number, number]; tips?: 'card' | 'all';
@@ -133,13 +148,15 @@ export interface NeighborhoodCounts {
   counts: number[];
   estimates: number[];
   margins: number[];
+  usual?: UsualSeries; // with a reference
+  references?: References;
 }
 
 /** With `either`, the trips that start and end in the neighborhood. */
 export async function fetchNeighborhoodCounts(
-  ranges: TimeRange[], constraints: Constraint[], filters: Filter[], ends: RegionType, signal: AbortSignal,
+  ranges: TimeRange[], constraints: Constraint[], filters: Filter[], ends: RegionType, reference: TimeRange[][] | null, signal: AbortSignal,
 ): Promise<NeighborhoodCounts> {
-  const body = JSON.stringify({ ranges, constraints, filters, ends });
+  const body = JSON.stringify({ ranges, constraints, filters, ends, ...(reference && { reference }) });
   return (await checked(await fetch('/api/neighborhoods', { method: 'POST', body, signal }))).json();
 }
 

@@ -1,11 +1,12 @@
-import { approx } from './estimate';
+import { approx, describeUsual, versus } from './estimate';
+import type { UsualSeries } from './api';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 
 type Range = [low: number, high: number];
 
 /** `spread` is half the 95% interval of each value: null when it cannot be told, absent when the values are exact. */
 export type Mark =
-  | { kind: 'line' | 'points'; group: number; x: number[]; y: number[]; spread?: (number | null)[] }
+  | { kind: 'line' | 'points'; group: number; x: number[]; y: number[]; spread?: (number | null)[]; usual?: UsualSeries } // what a line usually is
   | { kind: 'bars'; group: number; x: number[]; y: number[]; width: number; spread?: (number | null)[] }; // x is the left edge
 
 export interface Tick {
@@ -173,6 +174,12 @@ export function Chart(props: Props) {
           {marks.map((mark) => (
             <div key={mark.group}><i style={{ background: color(mark.group) }} /><strong>{mark.spread ? approx(mark.y[index], mark.spread[index]) : format.format(mark.y[index])}</strong>{name ? name(mark.group) : yLabel}
               {mark.spread && mark.spread[index] === null && <small> · too few trips to tell</small>}
+              {mark.kind === 'line' && mark.usual && (() => {
+                const [median, low, high] = [mark.usual.median[index], mark.usual.low[index], mark.usual.high[index]];
+                if (median === null || low === null || high === null) return <small><br />no usual value: too few comparable periods</small>;
+                const usual = { median, low, high };
+                return <small><br />{versus(mark.y[index], mark.spread?.[index], usual).text} · usually {describeUsual(usual)}</small>;
+              })()}
             </div>
           ))}
         </>
@@ -234,14 +241,30 @@ export function Chart(props: Props) {
             const d = mark.kind === 'line'
               ? `M${mark.x.map((value, i) => `${toX(value)} ${toY(mark.y[i])}`).join('L')}`
               : mark.x.map((left, i) => (mark.y[i] ? `M${toX(left)} ${toY(0)}V${toY(mark.y[i])}H${toX(left + right)}V${toY(0)}` : '')).join('');
+            // What the line usually is: a band for the usual range and a dashed line for the median, broken where it is not known.
+            const usual = mark.kind === 'line' ? mark.usual : undefined;
+            const runs: number[][] = [];
+            usual?.median.forEach((median, i) => {
+              if (median === null) return;
+              if (runs.length && runs[runs.length - 1].at(-1) === i - 1) runs[runs.length - 1].push(i);
+              else runs.push([i]);
+            });
+            const along = (run: number[], values: (number | null)[]) => run.map((i) => `${toX(mark.x[i])} ${toY(values[i] ?? 0)}`);
             // What the sample cannot tell: a band around a line, a whisker on a bar. No value is below zero.
-            const spread = mark.spread?.some((each) => each) ? mark.spread : null;
+            // Against a usual range that band would be one too many: the margin stays in the tooltip.
+            const spread = !usual && mark.spread?.some((each) => each) ? mark.spread : null;
             const edge = (i: number, side: number) => toY(Math.max(0, mark.y[i] + side * (spread![i] ?? 0)));
             const doubt = !spread ? '' : mark.kind === 'line'
               ? `M${mark.x.map((value, i) => `${toX(value)} ${edge(i, 1)}`).join('L')}L${mark.x.map((value, i) => `${toX(value)} ${edge(i, -1)}`).reverse().join('L')}Z`
               : mark.x.map((left, i) => (spread[i] ? `M${toX(left + right / 2)} ${edge(i, -1)}V${edge(i, 1)}` : '')).join('');
             return (
               <g key={mark.group} className="series" data-group={mark.group} opacity={emphasis !== undefined && mark.group !== emphasis ? 0.15 : 1}>
+                {usual && runs.map((run) => (
+                  <g key={run[0]} className="usual">
+                    <path d={`M${along(run, usual.high).join('L')}L${along(run, usual.low).reverse().join('L')}Z`} fill={ink} fillOpacity={0.16} />
+                    <path d={`M${along(run, usual.median).join('L')}`} fill="none" stroke={ink} strokeOpacity={0.75} strokeWidth={1.2} strokeDasharray="4 3" />
+                  </g>
+                ))}
                 {doubt && <path className="spread" d={doubt} fill={mark.kind === 'line' ? ink : 'none'} fillOpacity={0.16} stroke={mark.kind === 'line' ? 'none' : ink} strokeWidth={1.5} />}
                 <path d={d} fill={mark.kind === 'bars' ? ink : 'none'} fillOpacity={0.18} stroke={ink} strokeWidth={mark.kind === 'bars' ? 1.2 : mark.group === emphasis ? 3 : 2} strokeLinejoin="round" />
                 {mark.kind === 'line' && mark.x.length === 1 && <circle cx={toX(mark.x[0])} cy={toY(mark.y[0])} r={4} fill={ink} />}

@@ -2,11 +2,21 @@ import type { ExpressionSpecification, GeoJSONSource, Map as MapLibre, MapLayerM
 import { useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { NeighborhoodCounts } from './api';
-import { approx, Dataset } from './estimate';
+import { approx, Dataset, describeUsual, versus } from './estimate';
 import type { LatLon, RegionType } from './regions';
 
 /** One hue, from few trips to many; neighborhoods without trips are not filled. */
 export const NEIGHBORHOOD_RAMP = ['#efedf5', '#9e9ac8', '#4a1486'];
+/** Against what is usual: from far fewer trips, through grey for the same, to far more. */
+export const VERSUS_RAMP = ['#8c510a', '#d8b365', '#f0f0f0', '#5ab4ac', '#01665e'];
+const SHARE: ExpressionSpecification = ['coalesce', ['feature-state', 'share'], 0];
+const BY_TRIPS: ExpressionSpecification = ['case', ['>', SHARE, 0],
+  ['interpolate', ['linear'], SHARE, 0, NEIGHBORHOOD_RAMP[0], 0.5, NEIGHBORHOOD_RAMP[1], 1, NEIGHBORHOOD_RAMP[2]], 'rgba(0, 0, 0, 0)'];
+const CHANGE: ExpressionSpecification = ['coalesce', ['feature-state', 'change'], 0];
+const BY_CHANGE: ExpressionSpecification = ['case', ['boolean', ['feature-state', 'known'], false],
+  ['interpolate', ['linear'], CHANGE, -1, VERSUS_RAMP[0], -0.5, VERSUS_RAMP[1], 0, VERSUS_RAMP[2], 0.5, VERSUS_RAMP[3], 1, VERSUS_RAMP[4]], 'rgba(0, 0, 0, 0)'];
+// A change that could be chance stays faint.
+const CLEAR_CHANGE: ExpressionSpecification = ['case', ['boolean', ['feature-state', 'notable'], false], 0.85, 0.25];
 const NOUN: Record<RegionType, string> = { pickup: 'pickups', dropoff: 'dropoffs', either: 'trips inside' };
 
 interface Props {
@@ -57,15 +67,7 @@ export function NeighborhoodLayer({ map, outlines, counts, ends, destinations, o
   useEffect(() => {
     const add = () => {
       map.addSource('hoods', { type: 'geojson', data: outlines });
-      const share: ExpressionSpecification = ['coalesce', ['feature-state', 'share'], 0];
-      map.addLayer({
-        id: 'hoods-fill', type: 'fill', source: 'hoods',
-        paint: {
-          'fill-opacity': 0.7,
-          'fill-color': ['case', ['>', share, 0],
-            ['interpolate', ['linear'], share, 0, NEIGHBORHOOD_RAMP[0], 0.5, NEIGHBORHOOD_RAMP[1], 1, NEIGHBORHOOD_RAMP[2]], 'rgba(0, 0, 0, 0)'],
-        },
-      });
+      map.addLayer({ id: 'hoods-fill', type: 'fill', source: 'hoods', paint: { 'fill-opacity': 0.7, 'fill-color': BY_TRIPS } });
       if (!map.hasImage('hatch')) map.addImage('hatch', hatch());
       map.addLayer({ id: 'hoods-few', type: 'fill', source: 'hoods', filter: ['==', ['id'], -1], paint: { 'fill-pattern': 'hatch' } });
       map.addLayer({
@@ -118,18 +120,41 @@ export function NeighborhoodLayer({ map, outlines, counts, ends, destinations, o
 
   const flows = destinations ? (going && id !== undefined ? going.counts : []) : null;
   const shown = flows ?? counts?.counts ?? null;
+  // With a reference, each neighborhood against what it usually has.
+  const compared = !destinations && counts?.usual ? counts : null;
+  const usualOf = (each: number) => {
+    const [median, low, high] = [compared?.usual?.median[each], compared?.usual?.low[each], compared?.usual?.high[each]];
+    return median != null && low != null && high != null ? { median, low, high } : null;
+  };
+  // Where there is usually a handful of trips, a few more or fewer are a large share of them: those are not compared.
+  const comparable = (each: number) => (usualOf(each)?.median ?? 0) >= FEW * sampleRate;
   useEffect(() => {
     const paint = () => {
       const most = Math.max(1, ...(shown ?? []));
-      outlines.features.forEach((_, each) => map.setFeatureState({ source: 'hoods', id: each }, { share: (shown?.[each] ?? 0) / most }));
-      // In a sample, a handful of trips says little about a neighborhood.
-      const few = sampleRate > 1 && shown ? shown.flatMap((n, each) => (n > 0 && n < FEW ? [each] : [])) : [];
-      if (map.getLayer('hoods-few')) map.setFilter('hoods-few', ['in', ['id'], ['literal', few]]);
+      outlines.features.forEach((_, each) => {
+        const usual = usualOf(each);
+        const against = usual && compared && comparable(each) ? versus(compared.estimates[each], compared.margins[each], usual) : null;
+        map.setFeatureState({ source: 'hoods', id: each }, {
+          share: (shown?.[each] ?? 0) / most,
+          known: !!against,
+          change: Math.max(-1, Math.min(1, against?.change ?? 0)),
+          notable: against?.notable ?? false,
+        });
+      });
+      if (!map.getLayer('hoods-fill')) return;
+      map.setPaintProperty('hoods-fill', 'fill-color', compared ? BY_CHANGE : BY_TRIPS);
+      map.setPaintProperty('hoods-fill', 'fill-opacity', compared ? CLEAR_CHANGE : 0.7);
+      // Hatched: with trips, but too few to tell. In a sample, a handful says little about a neighborhood.
+      const few = (shown ?? []).flatMap((n, each) => {
+        if (compared) return !comparable(each) && (n > 0 || (usualOf(each)?.median ?? 0) > 0) ? [each] : [];
+        return sampleRate > 1 && n > 0 && n < FEW ? [each] : [];
+      });
+      map.setFilter('hoods-few', ['in', ['id'], ['literal', few]]);
     };
     if (map.getSource('hoods')) paint();
     else map.once('sourcedata', paint);
     return () => { map.off('sourcedata', paint); };
-  }, [map, outlines, shown, sampleRate]);
+  }, [map, outlines, shown, compared, sampleRate]);
 
   useEffect(() => {
     if (id === undefined || !map.getSource('hoods')) return;
@@ -141,13 +166,25 @@ export function NeighborhoodLayer({ map, outlines, counts, ends, destinations, o
 
   if (!over) return null;
   const leaving = going?.from === over.id ? going.counts.reduce((sum, each) => sum + each, 0) : null;
+  // Towards the middle of the map, so that it is never cut by its edge.
+  const { clientWidth: wide, clientHeight: tall } = map.getContainer();
+  const place = {
+    ...(over.x > wide / 2 ? { right: wide - over.x + 14 } : { left: over.x + 14 }),
+    ...(over.y > tall / 2 ? { bottom: tall - over.y + 14 } : { top: over.y + 14 }),
+  };
   return createPortal(
-    <div className="tip" role="tooltip" style={{ left: over.x + 14, top: over.y + 14 }}>
+    <div className="tip" role="tooltip" style={place}>
       <p>{String(outlines.features[over.id].properties?.name)}</p>
       {destinations
         ? <div><strong>{leaving === null ? '…' : approx(leaving * sampleRate, sampleRate > 1 ? undefined : 0)}</strong>pickups, dropped off in the coloured ones</div>
         : <div><strong>{approx(counts?.estimates[over.id] ?? 0, counts?.margins[over.id] ?? 0)}</strong>{NOUN[ends]}</div>}
-      {sampleRate > 1 && !destinations && (counts?.counts[over.id] ?? 0) < FEW && <p>Only {counts?.counts[over.id] ?? 0} in the data: too few to compare</p>}
+      {compared && (() => {
+        const usual = usualOf(over.id);
+        if (!usual) return <p>No usual value: too few times to compare with</p>;
+        if (!comparable(over.id)) return <p>Usually {describeUsual(usual)}: too few trips to compare</p>;
+        return <p>{versus(compared.estimates[over.id], compared.margins[over.id], usual).text} · usually {describeUsual(usual)}</p>;
+      })()}
+      {sampleRate > 1 && !destinations && !compared && (counts?.counts[over.id] ?? 0) < FEW && <p>Only {counts?.counts[over.id] ?? 0} in the data: too few to compare</p>}
       <p>Double-click to make it a region</p>
     </div>,
     map.getContainer(),

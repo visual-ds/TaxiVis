@@ -74,6 +74,7 @@ interface Props {
   graph: Graph;
   /** One series for each range, from a common start, instead of for each region group. */
   compare?: boolean;
+  reference?: TimeRange[][] | null; // other times of the same selection: the series show what is usual in them
   emphasis?: number; // a group to bring out
   filters: Filter[];
   onRange?: (range: TimeRange) => void;
@@ -89,7 +90,7 @@ const AT_FIRST: PlotState = {
   open: true, tab: 'series', series: { attribute: 'trips', bins: 24 }, bars: { attribute: 'fare', bins: 50 }, axes: { x: 'distance', y: 'fare' },
 };
 
-export function Plots({ ranges, graph, filters, compare = false, emphasis, onRange, onFilter, initial, state, onState, yRange, onExtent }: Props) {
+export function Plots({ ranges, graph, filters, compare = false, reference, emphasis, onRange, onFilter, initial, state, onState, yRange, onExtent }: Props) {
   const [mine, setMine] = useState(initial ?? AT_FIRST);
   const current = state ?? mine;
   const { open, tab, series, bars, axes } = current;
@@ -112,6 +113,7 @@ export function Plots({ ranges, graph, filters, compare = false, emphasis, onRan
   const request: PlotRequest = {
     ...(tab === 'scatter' ? { plot: tab, ...axes } : { plot: tab, ...(tab === 'series' ? series : bars) }),
     ...(tipped && current.allTips && { tips: 'all' as const }),
+    ...(tab === 'series' && reference && !compare && { reference }),
   };
   // The histogram of an attribute shows all its values, with the filtered ones marked.
   const own = tab === 'histogram' ? filters.filter((f) => f.attribute === bars.attribute) : [];
@@ -176,9 +178,16 @@ export function Plots({ ranges, graph, filters, compare = false, emphasis, onRan
         )}
         {all && tab !== 'scatter' && onRange && onFilter && (
           <AllPlots
-            plot={tab} bins={settings.bins} ranges={ranges} graph={graph} filters={filters}
+            plot={tab} bins={settings.bins} ranges={ranges} graph={graph} filters={filters} reference={reference}
             onRange={onRange} onFilter={onFilter} onClose={() => setAll(false)}
           />
+        )}
+        {open && shown?.data.plot === 'series' && shown.data.references && (
+          <span className="versus" data-testid="references" title="Dashed: the median of the times compared with. Band: the range an ordinary one stays in, 3.5 robust deviations to each side.">
+            {shown.data.references.used < shown.data.references.needed
+              ? `Only ${shown.data.references.used} of the ${shown.data.references.asked} times to compare with have trips: too few to say what is usual`
+              : `Band: the usual range, from ${shown.data.references.used} comparable times`}
+          </span>
         )}
         {open && shown && <span className="note">{tab === 'series' && onRange ? 'Drag across the plot to query that time'
           : tab === 'histogram' && onFilter ? 'Drag across the plot to filter the trips; with Shift, to add a range' : ''}</span>}
@@ -209,16 +218,19 @@ export function Plot({ request, data, compared, bands, emphasis, onRange, onFilt
       const { start, end, width } = data;
       const bins = request.bins;
       const until = (i: number) => (i === bins - 1 ? Math.max(end, start + i * width) : start + (i + 1) * width);
-      // With room for what the sample cannot tell.
-      const [low, high] = extent(data.groups.flatMap((g) => g.values.flatMap((v, i) => [Math.max(0, v - (g.margins?.[i] ?? 0)), v + (g.margins?.[i] ?? 0)])));
+      // With room for what the sample cannot tell, and for what is usual.
+      const [low, high] = extent(data.groups.flatMap((g) => [
+        ...g.values.flatMap((v, i) => [Math.max(0, v - (g.margins?.[i] ?? 0)), v + (g.margins?.[i] ?? 0)]),
+        ...(g.usual ? [...g.usual.low, ...g.usual.high].filter((v): v is number => v !== null) : []),
+      ]));
       return {
         x: [start, Math.max(end, start + 1)] as [number, number],
         y: (low === high ? [Math.min(0, low), high || 1] : [0.95 * low, 1.05 * high]) as [number, number],
         xLabel: '',
         yLabel: axisOf(SERIES, request.attribute),
         empty: false,
-        marks: data.groups.map(({ group, values: v, margins }): Mark => ({
-          kind: 'line', group, x: v.map((_, i) => (start + i * width + until(i)) / 2), y: v, spread: margins,
+        marks: data.groups.map(({ group, values: v, margins, usual }): Mark => ({
+          kind: 'line', group, x: v.map((_, i) => (start + i * width + until(i)) / 2), y: v, spread: margins, usual,
         })),
         title: (i: number) => {
           if (!compared) return `${describeInstant(start + i * width)} – ${describeInstant(until(i))}`;

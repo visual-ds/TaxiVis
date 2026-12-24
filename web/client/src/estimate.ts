@@ -4,8 +4,9 @@ import { createContext } from 'react';
 export interface DatasetInfo {
   sampleRate: number; // the data keeps one trip in so many; 1 when it has them all
   cardTips: boolean; // tips are only recorded for card trips
+  years: number[]; // with trips
 }
-export const Dataset = createContext<DatasetInfo>({ sampleRate: 1, cardTips: false });
+export const Dataset = createContext<DatasetInfo>({ sampleRate: 1, cardTips: false, years: [] });
 
 /**
  * An estimate with the half of its 95% interval, both rounded to what the margin can tell:
@@ -22,4 +23,32 @@ export function approx(value: number, margin: number | null | undefined): string
   const format = new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const round = (n: number) => Math.round(n / unit) * unit;
   return `≈ ${format.format(round(value))} ± ${format.format(round(margin))}`;
+}
+
+/** What a value usually is: the median of comparable periods and the range an ordinary one stays in. */
+export interface UsualValue {
+  median: number;
+  low: number;
+  high: number;
+}
+
+const rounded = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 3 });
+
+/** "≈ 436,000 (414,000 to 449,000)". */
+export function describeUsual(usual: UsualValue): string {
+  return `≈ ${rounded.format(usual.median)} (${rounded.format(usual.low)} to ${rounded.format(usual.high)})`;
+}
+
+/**
+ * How a value stands against what is usual. It is only said to be above or below when its whole interval is
+ * outside the usual range; anything closer could be chance.
+ */
+export function versus(value: number, margin: number | null | undefined, usual: UsualValue): { text: string; notable: boolean; change: number } {
+  const change = usual.median ? (value - usual.median) / usual.median : value ? 1 : 0;
+  const doubt = margin ?? 0;
+  const [below, above] = [value + doubt < usual.low, value - doubt > usual.high];
+  const percent = usual.median ? `${Math.round(Math.abs(change) * 100)}% ` : '';
+  if (below) return { text: `${percent}below usual`, notable: true, change };
+  if (above) return { text: `${percent}above usual`, notable: true, change };
+  return { text: 'Within the usual range', notable: false, change };
 }

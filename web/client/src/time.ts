@@ -205,3 +205,32 @@ export function clockAt(start: string, seconds: number): string {
     timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
   });
 }
+
+// ---- What a range is compared with, to tell what is usual
+
+export type ReferenceKind = 'none' | 'around' | 'before' | 'years';
+export const REFERENCES: { kind: ReferenceKind; label: string; title: string }[] = [
+  { kind: 'none', label: 'Nothing', title: '' },
+  { kind: 'around', label: 'The weeks around', title: 'The same weekday and hours in the four weeks before and the four after' },
+  { kind: 'before', label: 'The weeks before', title: 'The same weekday and hours in the eight weeks before, as it would have looked then' },
+  { kind: 'years', label: 'Other years', title: 'The same weekday and hours in the nearest week of each other year of the data, and the two weeks to each side of it' },
+];
+
+/**
+ * The ranges a range is compared with. They are whole weeks apart, which keeps the weekday and the clock; a
+ * range longer than a week moves by as many whole weeks as it takes not to overlap itself.
+ */
+export function referenceRanges(range: TimeRange, kind: ReferenceKind, years: number[]): TimeRange[] {
+  const week = 7 * 24 * 60;
+  const step = Math.max(1, Math.ceil((toMs(range.end) - toMs(range.start)) / 60_000 / week)) * week;
+  if (kind === 'around') return [-4, -3, -2, -1, 1, 2, 3, 4].map((k) => shiftRange(range, k * step));
+  if (kind === 'before') return [-8, -7, -6, -5, -4, -3, -2, -1].map((k) => shiftRange(range, k * step));
+  if (kind !== 'years') return [];
+  // A year later the same date is another weekday: the nearest whole weeks keep it, and the weeks around that
+  // one make enough times to tell what is usual.
+  const year = Number(range.start.slice(0, 4));
+  return years.filter((other) => other !== year).flatMap((other) => {
+    const weeks = Math.round(((other - year) * 365.2425) / 7);
+    return [-2, -1, 0, 1, 2].map((k) => shiftRange(range, weeks * week + k * step));
+  });
+}

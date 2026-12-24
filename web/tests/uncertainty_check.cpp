@@ -4,6 +4,10 @@
 // each trip to start from. For many random places and hours, the estimate from
 // one of them is compared with the count in the whole day.
 //
+//
+// Then, how often an hour or a day of the data is inside its usual range, taken
+// from the same hour or day of the four weeks before and the four after.
+//
 //   web_uncertainty_check DATA.kdtrip [DAYS]
 #include "../server/Aggregate.hpp"
 #include "PopulatedDays.hpp"
@@ -21,6 +25,56 @@ struct Tally {
     }
     double share() const { return tried ? double(inside) / tried : 0; }
 };
+
+// Hours and days inside their usual range, and inside the one between the lowest and the highest tenth.
+struct Ordinary {
+    int tried = 0, inside = 0, tenths = 0;
+    void add(const std::vector<double> &series, size_t week) {
+        for (size_t at = 4 * week; at + 4 * week < series.size(); ++at) {
+            std::vector<double> seen;
+            for (size_t k = 0; k <= 8; ++k)
+                if (k != 4 && series[at + k * week - 4 * week] > 0) seen.push_back(series[at + k * week - 4 * week]);
+            if (series[at] <= 0 || seen.size() < 8) continue; // as the server: only times with trips are compared
+            const Usual usual(seen);
+            std::sort(seen.begin(), seen.end());
+            ++tried;
+            inside += series[at] >= usual.low && series[at] <= usual.high;
+            tenths += series[at] >= quantile(seen, 0.1) && series[at] <= quantile(seen, 0.9);
+        }
+    }
+    double share(int n) const { return tried ? 100.0 * n / tried : 0; }
+};
+
+// Every hour and day of the data against the weeks around it. They include holidays and storms, which should be outside.
+static void checkUsual(const KdTrip &data)
+{
+    std::vector<double> hours; // by hour of the New York clock, so that a week later is the same hour of the day
+    const std::vector<uint32_t> &pickups = data.pickupsPerHour();
+    for (size_t hour = 0; hour < pickups.size(); ++hour) {
+        if (!pickups[hour]) continue;
+        const time_t at = time_t(hour) * 3600;
+        struct tm local;
+        localtime_r(&at, &local);
+        if (at + local.tm_gmtoff < 0) continue; // a trip without a time, at the start of 1970
+        const size_t wall = size_t((at + local.tm_gmtoff) / 3600);
+        if (wall >= hours.size()) hours.resize(wall + 1);
+        hours[wall] += pickups[hour];
+    }
+    std::vector<double> days((hours.size() + 23) / 24);
+    for (size_t hour = 0; hour < hours.size(); ++hour) days[hour / 24] += hours[hour];
+    Ordinary byHour, byDay;
+    byHour.add(hours, 7 * 24);
+    byDay.add(days, 7);
+    if (byDay.tried < 100) {
+        std::printf("too few weeks to check what is usual\n");
+        return;
+    }
+    std::printf("usual range from the 8 weeks around: it holds %.1f%% of %d hours and %.1f%% of %d days; "
+                "between the lowest and the highest tenth, %.1f%% and %.1f%%\n",
+                byHour.share(byHour.inside), byHour.tried, byDay.share(byDay.inside), byDay.tried, byHour.share(byHour.tenths), byDay.share(byDay.tenths));
+    if (byHour.share(byHour.inside) < 85 || byDay.share(byDay.inside) < 85 || byHour.share(byHour.inside) > 99)
+        throw std::runtime_error("the usual range does not hold the ordinary periods");
+}
 
 int main(int argc, char **argv)
 {
@@ -112,6 +166,7 @@ int main(int argc, char **argv)
         for (const Tally *tally : {&count, &total, &mean, &ratio, &few})
             if (tally->tried < 500 || tally->share() < 0.92 || tally->share() > 0.995) throw std::runtime_error("the intervals do not hold as often as they say");
         if (wide.tried < 100 || wide.share() < 0.90) throw std::runtime_error("the intervals of large selections are too narrow");
+        checkUsual(data);
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';
         return 1;

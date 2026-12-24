@@ -2,12 +2,12 @@ import type { Map as MapLibre } from 'maplibre-gl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchExport, fetchMeta, fetchNeighborhoods, type Meta, type TimeRange } from './api';
 import { Explore } from './Explore';
-import { approx, Dataset } from './estimate';
+import { approx, Dataset, describeUsual, versus } from './estimate';
 import { Filters } from './Filters';
 import { HeatLegend } from './HeatLegend';
 import { readLink, writeLink } from './link';
 import { MapPane, type Summary } from './MapPane';
-import { NEIGHBORHOOD_RAMP } from './Neighborhoods';
+import { NEIGHBORHOOD_RAMP, VERSUS_RAMP } from './Neighborhoods';
 import { RegionTools } from './RegionTools';
 import { constraints } from './regions';
 import { dayRange, describePeriods, shiftRange, type Recurrence } from './time';
@@ -151,6 +151,7 @@ export function App() {
 
   const hidden = summary?.total != null && summary.drawn != null && summary.drawn < summary.total;
   const sampled = meta.sampleRate > 1; // then what is shown are estimates of the real trips
+  const comparing = view.reference !== 'none' && !view.recurrence && ranges.length === 1; // against what is usual
   const editing = {
     graph, selection: view.selection, tool: view.tool, type,
     onGraph: (next: ViewState['graph']) => set({ graph: next }),
@@ -191,6 +192,7 @@ export function App() {
         {views.length > 1 && <p className="target">Controls of map <b>{number}</b><small>click a map to choose it</small></p>}
         <TimeControls
           key={view.id} ranges={ranges} recurrence={view.recurrence} years={meta.years} initialDay={meta.initialDay}
+          reference={view.reference} onReference={(reference) => set({ reference })}
           onChange={(next, from) => query(view.id, next, from)} onStep={step} onExplore={setExploration}
         />
         <RegionTools {...editing} onType={(next) => set({ type: next })} />
@@ -223,6 +225,13 @@ export function App() {
                 )}
               </div>
             )}
+            <div className="status versus" data-testid="usual" data-on={comparing}
+              title="Against the same selection in the times chosen under Versus. Their usual range is the median and 3.5 robust deviations to each side, so that an odd one among them does not widen it. Above or below is only said when the whole margin is outside that range.">
+              {!comparing ? 'Not compared with other times'
+                : !summary?.references ? '…'
+                  : !summary.usual ? `No usual value: ${summary.references.used} of ${summary.references.asked} times to compare with have trips`
+                    : `${versus(summary.estimate ?? summary.total ?? 0, summary.margin, summary.usual).text} · usually ${describeUsual(summary.usual)}`}
+            </div>
           </div>
           <div className="layer" data-on={view.showHeat}>
             <label className="switch"><input type="checkbox" checked={view.showHeat} onChange={(e) => set({ showHeat: e.target.checked })} />Heat map</label>
@@ -237,13 +246,20 @@ export function App() {
               <input type="checkbox" checked={view.showHoods} disabled={!meta.neighborhoods} onChange={(e) => set({ showHoods: e.target.checked })} />
               Neighborhoods
             </label>
-            <span className="heat-legend">
-              <span>{view.hoodFlows ? 'Dropoffs of its pickups' : `${{ pickup: 'Pickups', dropoff: 'Dropoffs', either: 'Trips inside' }[type]} in each`}</span>
-              <span>
-                0<i style={{ background: `linear-gradient(90deg, ${NEIGHBORHOOD_RAMP.join(', ')})` }} />
-                <span data-testid="most">{summary?.most != null ? approx(summary.most, sampled ? undefined : 0) : 'most'}</span>
+            {comparing && !view.hoodFlows ? (
+              <span className="heat-legend" title="Strong colour: outside its usual range. Faint: within it, the difference could be chance. Hatched: usually too few trips to compare.">
+                <span>{{ pickup: 'Pickups', dropoff: 'Dropoffs', either: 'Trips inside' }[type]} against usual</span>
+                <span>fewer<i style={{ background: `linear-gradient(90deg, ${VERSUS_RAMP.join(', ')})` }} />more</span>
               </span>
-            </span>
+            ) : (
+              <span className="heat-legend">
+                <span>{view.hoodFlows ? 'Dropoffs of its pickups' : `${{ pickup: 'Pickups', dropoff: 'Dropoffs', either: 'Trips inside' }[type]} in each`}</span>
+                <span>
+                  0<i style={{ background: `linear-gradient(90deg, ${NEIGHBORHOOD_RAMP.join(', ')})` }} />
+                  <span data-testid="most">{summary?.most != null ? approx(summary.most, sampled ? undefined : 0) : 'most'}</span>
+                </span>
+              </span>
+            )}
             <label className="option" title="Point at a neighborhood: the others are coloured by how many of its pickups they receive">
               <input type="checkbox" checked={view.hoodFlows} disabled={!view.showHoods} onChange={(e) => set({ hoodFlows: e.target.checked })} />
               Destinations of the one pointed at

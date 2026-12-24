@@ -74,6 +74,23 @@ static std::vector<Period> parsePeriods(const json::object &request)
     return periods;
 }
 
+// "reference": the same selection in other times, to tell what is usual. Each is
+// a list with a range for each range of the selection.
+static std::vector<std::vector<Period>> parseReference(const json::object &request, size_t ranges)
+{
+    std::vector<std::vector<Period>> out;
+    const json::value *list = request.if_contains("reference");
+    if (!list) return out;
+    for (const json::value &each : list->as_array()) {
+        std::vector<Period> periods;
+        for (const json::value &range : each.as_array()) periods.push_back(parsePeriod(range.as_object()));
+        if (periods.size() != ranges) throw BadRequest("a reference needs a range for each range of the selection");
+        out.push_back(periods);
+    }
+    if (out.size() > 32) throw BadRequest("too many references");
+    return out;
+}
+
 static Polygon parsePolygon(const json::value &value)
 {
     Polygon polygon;
@@ -154,6 +171,25 @@ static bool cardTipsOnly(const json::object &request)
     const std::string choice(tips->as_string().c_str());
     if (choice != "card" && choice != "all") throw BadRequest("tips is card or all");
     return dataset.cardTips && choice == "card";
+}
+
+// Three lists, of what is usual for each value of a series or of a map: null where it is not known.
+struct UsualLists {
+    json::array median, low, high;
+    void add(const Usual &usual) {
+        median.push_back(usual.known ? json::value(usual.median) : json::value(nullptr));
+        low.push_back(usual.known ? json::value(usual.low) : json::value(nullptr));
+        high.push_back(usual.known ? json::value(usual.high) : json::value(nullptr));
+    }
+    json::object take() { return json::object{{"median", std::move(median)}, {"low", std::move(low)}, {"high", std::move(high)}}; }
+};
+
+// The references with trips: a period the data does not cover, like a missing year, says nothing.
+static std::vector<std::vector<Period>> covered(const KdTrip &data, const std::vector<std::vector<Period>> &reference)
+{
+    std::vector<std::vector<Period>> out;
+    for (const std::vector<Period> &periods : reference) if (!queryTrips(data, periods, {}).empty()) out.push_back(periods);
+    return out;
 }
 
 static json::value marginValue(double margin)
@@ -250,6 +286,7 @@ static std::string aggregateResponse(const KdTrip &data, const json::object &req
     // time: what the sampling error is measured against. It is only needed, and
     // only filled in, when the data is a sample and something narrows the selection.
     Members members, everything;
+    Groups groups;
     const bool narrowed = dataset.rate > 1 && !(constraints.empty() && filters.empty());
     uint32_t start = periods.front().start, end = periods.back().end;
     if (compare) {
@@ -262,7 +299,8 @@ static std::string aggregateResponse(const KdTrip &data, const json::object &req
         end = start + longest;
     } else {
         for (const Period &period : periods) { start = std::min(start, period.start); end = std::max(end, period.end); }
-        members = membersOf(selectedTrips(data, periods, constraints, filters), parseGroups(request, constraints));
+        groups = parseGroups(request, constraints);
+        members = membersOf(selectedTrips(data, periods, constraints, filters), groups);
         if (narrowed) {
             const Trips all = queryTrips(data, periods, {});
             for (const auto &group : members) everything[group.first] = all;
@@ -282,6 +320,13 @@ static std::string aggregateResponse(const KdTrip &data, const json::object &req
     if (plot == "series") {
         const SlotEstimate estimate = parseAttribute(request, "attribute", seriesEstimates());
         const int bins = parseBins(request);
+        // The same series in each reference, moved in time to start where this one does.
+        const std::vector<std::vector<Period>> asked = parseReference(request, periods.size());
+        if (compare && !asked.empty()) throw BadRequest("a reference does not go with compare");
+        const std::vector<std::vector<Period>> reference = covered(data, asked);
+        std::vector<Members> elsewhere;
+        for (const std::vector<Period> &each : reference) elsewhere.push_back(membersOf(selectedTrips(data, each, constraints, filters), groups));
+        if (!asked.empty()) response["references"] = json::object{{"asked", asked.size()}, {"used", reference.size()}, {"needed", kFewPeriods}};
         for (const auto &group : members) {
             const uint32_t from = compare ? periods[group.first - 1].start : start;
             const std::vector<Slot> slots = timeSeries(group.second, from, from + (end - start), bins);
@@ -294,7 +339,22 @@ static std::string aggregateResponse(const KdTrip &data, const json::object &req
                 values.push_back(each.value);
                 margins.push_back(marginValue(each.margin));
             }
-            list.push_back(json::object{{"group", group.first}, {"values", std::move(values)}, {"margins", std::move(margins)}});
+            json::object series{{"group", group.first}, {"values", std::move(values)}, {"margins", std::move(margins)}};
+            if (!asked.empty()) {
+                std::vector<std::vector<double>> seen(bins);
+                for (size_t k = 0; k < reference.size(); ++k) {
+                    const int64_t moved = int64_t(from) + int64_t(reference[k][0].start) - int64_t(periods[0].start);
+                    const std::vector<Slot> there = timeSeries(elsewhere[k].at(group.first), uint32_t(moved), uint32_t(moved + (end - start)), bins);
+                    for (int i = 0; i < bins; ++i) {
+                        const Estimate each = estimate(there[i], there[i], dataset.rate, cardTips);
+                        if (each.margin >= 0) seen[i].push_back(each.value); // a mean of too few trips says nothing
+                    }
+                }
+                UsualLists usual;
+                for (int i = 0; i < bins; ++i) usual.add(Usual(seen[i]));
+                series["usual"] = usual.take();
+            }
+            list.push_back(std::move(series));
         }
         response["start"] = start;
         response["end"] = end;
@@ -505,8 +565,23 @@ int main(int argc, char **argv)
                     estimates.push_back(each.value);
                     margins.push_back(each.margin);
                 }
-                return json::serialize(json::object{
-                    {"counts", json::value_from(counts)}, {"estimates", std::move(estimates)}, {"margins", std::move(margins)}});
+                json::object answer{{"counts", json::value_from(counts)}, {"estimates", std::move(estimates)}, {"margins", std::move(margins)}};
+                // With a reference, what each neighborhood usually has.
+                const std::vector<std::vector<Period>> asked = parseReference(request, periods.size());
+                if (!asked.empty()) {
+                    const std::vector<std::vector<Period>> reference = covered(trips, asked);
+                    std::vector<std::vector<double>> seen(counts.size());
+                    for (const std::vector<Period> &each : reference) {
+                        const std::vector<uint32_t> there =
+                            neighborhoods->counts(selectedTrips(trips, each, constraints, filters), ends != "dropoff", ends != "pickup");
+                        for (size_t i = 0; i < there.size(); ++i) seen[i].push_back(dataset.rate * there[i]);
+                    }
+                    UsualLists usual;
+                    for (const std::vector<double> &each : seen) usual.add(Usual(each));
+                    answer["usual"] = usual.take();
+                    answer["references"] = json::object{{"asked", asked.size()}, {"used", reference.size()}, {"needed", kFewPeriods}};
+                }
+                return json::serialize(answer);
             }, "application/json");
         }
 

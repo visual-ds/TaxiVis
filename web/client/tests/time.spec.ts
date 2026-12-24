@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
-  dayRange, describeElapsed, describeInstant, elapsedTicks, nameRange, recurrenceOf, recurrentRanges, steppedRanges, textAt, timeTicks,
+  dayRange, describeElapsed, describeInstant, elapsedTicks, nameRange, recurrenceOf, recurrentRanges, referenceRanges, steppedRanges, textAt,
+  timeTicks,
 } from '../src/time';
 
 const at = (iso: string) => Date.parse(iso) / 1000;
@@ -52,4 +53,26 @@ test('names compared ranges and their common axis', () => {
   expect(nameRange(hours[1])).toBe('Sun, Oct 28, 9:00 AM – 10:00 AM');
   expect(elapsedTicks(0, 3600, 2, hours).map((t) => t.lines)).toEqual([['+0:00'], ['+0:30'], ['+1:00']]);
   expect(describeElapsed(86_400, 90_000, 7 * 86_400, week)).toBe('Day 2, 12:00 AM – Day 2, 1:00 AM');
+});
+
+test('finds the times a range is compared with', () => {
+  // The Monday of hurricane Sandy. The clock went back on November 4: the hours stay the same.
+  const sandy = { start: '2012-10-29T06:00', end: '2012-10-29T10:00' };
+  const starts = (ranges: { start: string; end: string }[]) => ranges.map((r) => r.start);
+  const around = referenceRanges(sandy, 'around', [2012]);
+  expect(starts(around)).toEqual(['10-01', '10-08', '10-15', '10-22', '11-05', '11-12', '11-19', '11-26'].map((day) => `2012-${day}T06:00`));
+  expect(around[4]).toEqual({ start: '2012-11-05T06:00', end: '2012-11-05T10:00' });
+  expect(starts(referenceRanges(sandy, 'before', [2012])).at(0)).toBe('2012-09-03T06:00');
+  expect(starts(referenceRanges(sandy, 'before', [2012])).at(-1)).toBe('2012-10-22T06:00');
+  // In other years the same date is another weekday: the nearest Mondays, five of each year.
+  expect(starts(referenceRanges(sandy, 'years', [2009, 2011, 2012]))).toEqual(
+    ['2009-10-12', '2009-10-19', '2009-10-26', '2009-11-02', '2009-11-09', '2011-10-17', '2011-10-24', '2011-10-31', '2011-11-07', '2011-11-14']
+      .map((day) => `${day}T06:00`),
+  );
+  expect(referenceRanges(sandy, 'years', [2012])).toEqual([]);
+  expect(referenceRanges(sandy, 'none', [2011, 2012])).toEqual([]);
+  // Ten days move by two weeks, so that they do not overlap themselves.
+  const days = referenceRanges({ start: '2012-06-01T00:00', end: '2012-06-11T00:00' }, 'around', [2012]);
+  expect(starts(days).slice(3, 5)).toEqual(['2012-05-18T00:00', '2012-06-15T00:00']);
+  expect(days[3].end).toBe('2012-05-28T00:00');
 });
