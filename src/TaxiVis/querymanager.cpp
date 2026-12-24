@@ -1,4 +1,5 @@
 #include "querymanager.h"
+#include "DatasetTime.hpp"
 #include <cassert>
 #include <iostream>
 #include <QDebug>
@@ -37,6 +38,9 @@ QueryManager::QueryManager(){
 
     qDebug() << "Taxi trip data loaded successfully";
     qDebug() << "  Number of trips:" << tripCount;
+
+    firstDay = ::initialDay(kdtrip->pickupsPerHour(), QDate(2013, 1, 1));
+    qDebug() << "  Initial day:" << firstDay.toString(Qt::ISODate);
 
     if (tripCount > 0) {
         QDateTime minDate = QDateTime::fromSecsSinceEpoch(minTime);

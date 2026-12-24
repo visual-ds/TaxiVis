@@ -155,6 +155,13 @@ screen-recording permission, so it is a manual target, not a CTest case. Results
 and the open merge decision are in `PLAN.md`. `make_figures` uses the same
 approach to regenerate every screenshot under `doc/figs` (see `doc/figures.md`).
 
+### Dates and time zone
+
+`DatasetTime.hpp`: `useNewYorkTime()` sets `TZ` first thing in `main()`, so Qt local
+time and the C library both use New York time on any host; new executables that show
+or build dates must call it too. `initialDay()` picks the day a map opens on from
+`KdTrip::pickupsPerHour()`. `dataset_time_regression` covers both under a Lima host zone.
+
 ### Background computation
 
 `AsyncTask.hpp` provides the GUI-owned latest-request controller (one active and

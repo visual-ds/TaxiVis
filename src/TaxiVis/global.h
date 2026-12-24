@@ -36,6 +36,7 @@ public:
     static Global* getInstance();
   
     std::shared_ptr<const KdTrip> dataset() const { return queryManger.dataset(); }
+    QDate initialDay() const { return queryManger.initialDay(); }
     CityMap*         getMap();
     ColorScale*      getColorScale();
     NeighborhoodSet* getNeighSet();

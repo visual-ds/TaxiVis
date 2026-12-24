@@ -16,8 +16,8 @@ build one from the raw TLC files):
 TAXIVIS_DATA=/path/to/2013_01.kdtrip ./build/src/TaxiVis/TaxiVis
 ```
 
-The main window opens on Midtown Manhattan showing the first day of the
-dataset. Blue dots are pickups, orange dots are dropoffs.
+The main window opens on Midtown Manhattan showing one day of trips
+(see the notes for which one). Blue dots are pickups, orange dots are dropoffs.
 
 ![Main window](figs/usage/01_overview.png)
 
@@ -181,6 +181,7 @@ The map must have focus (click it first).
   time series will show a single spike. Use a full month for real exploration.
 - Trip animation (toolbar button 8, key A) is unavailable on macOS because it
   depends on geometry shaders. Toggling it there does nothing.
-- Times are shown in the machine's local time zone. Data processed with the
-  Julia pipeline is interpreted the same way, so wall-clock times match the
-  raw CSV files when both steps run in Eastern time.
+- Times are always New York time, whatever the machine's time zone. They match
+  the raw CSV files when the data was converted in Eastern time (see the README).
+- A map opens on January 1, 2013 if the dataset has a normal amount of trips
+  that day, and otherwise on the latest day that does.

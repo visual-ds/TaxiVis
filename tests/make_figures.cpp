@@ -21,6 +21,7 @@
 #include "TemporalSeriesDialog.hpp"
 #include "HistogramDialog.hpp"
 #include "global.h"
+#include "DatasetTime.hpp"
 #include <QApplication>
 #include <QComboBox>
 #include <QDir>
@@ -186,6 +187,7 @@ static QDate jan(int day) { return QDate(2013, 1, day); }
 static QDateTime at(QDate d, int hour = 0) { return QDateTime(d, QTime(hour, 0)); }
 
 int main(int argc, char **argv) {
+    useNewYorkTime();
     QApplication app(argc, argv);
     outDir = QDir(argc > 1 ? argv[1] : "doc/figs");
     Global::getInstance();

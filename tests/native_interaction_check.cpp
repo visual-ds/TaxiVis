@@ -26,6 +26,7 @@
 #include "querymanager.h"
 #include "SelectionSnapshot.hpp"
 #include "global.h"
+#include "DatasetTime.hpp"
 #include <QApplication>
 #include <QComboBox>
 #include <QDir>
@@ -99,6 +100,7 @@ template<class T> static T *child(QObject *root, const char *name) {
 }
 
 int main(int argc, char **argv) {
+    useNewYorkTime();
     QApplication app(argc, argv);
     outDir = QDir(argc > 1 ? argv[1] : "native-interaction");
     outDir.mkpath(".");
@@ -127,6 +129,12 @@ int main(int argc, char **argv) {
     const int W = vp->width(), H = vp->height();
     auto P = [&](double fx, double fy) { return QPoint(int(W * fx), int(H * fy)); };
     std::cout << "viewport " << W << "x" << H << ", window " << window.width() << "x" << window.height() << std::endl;
+
+    // --- Initial day
+    report(settle(geo, view) && !geo->getSelectedTrips()->empty()
+               && geo->getSelectedTrips()->size() == reference(geo, times->getStartTime(), times->getEndTime()),
+           QString("Startup: %1 trips from %2").arg(geo->getSelectedTrips()->size()).arg(times->getStartTime().toString(Qt::ISODate)));
+    shot("00-startup");
 
     // --- Query button
     times->setTimes(start, end);

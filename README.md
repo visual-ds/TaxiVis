@@ -196,8 +196,8 @@ the repository; `data/*.csv`, `data/*.trip` and `data/*.kdtrip` are ignored by
 git.
 
 **Time zone.** Timestamps in the CSVs are New York wall-clock times. The
-converter interprets them in the machine's local time zone, which is what
-TaxiVis uses for queries and display. If you process data on a machine that is
+converter interprets them in the machine's local time zone, while TaxiVis
+always queries and displays New York time. If you process data on a machine that is
 not set to Eastern time, run the conversion with `TZ=America/New_York` in the
 environment so that dates and hours in the application match the raw data:
 ```bash

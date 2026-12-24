@@ -258,6 +258,8 @@ public:
     size_t tripCount() const { return tripCount_; }
     uint32_t minPickupTime() const { return minPickupTime_; }
     uint32_t maxDropoffTime() const { return maxDropoffTime_; }
+    // Pickups in each hour since the epoch, up to the last hour with data.
+    const std::vector<uint32_t> &pickupsPerHour() const { return pickupsPerHour_; }
 
     QueryResult execute(const Query &q, const std::atomic_bool *cancel = nullptr) const {
         uint32_t range[7][2] = {
@@ -287,6 +289,7 @@ private:
     size_t tripCount_ = 0;
     uint32_t minPickupTime_ = UINT32_MAX;
     uint32_t maxDropoffTime_ = 0;
+    std::vector<uint32_t> pickupsPerHour_;
 
     // Validate every occupied slot before exposing pointers to callers. The
     // builder allocates children after parents, and each slot belongs to just
@@ -315,6 +318,9 @@ private:
                 ++tripCount_;
                 minPickupTime_ = std::min(minPickupTime_, trip->pickup_time);
                 maxDropoffTime_ = std::max(maxDropoffTime_, trip->dropoff_time);
+                const size_t hour = trip->pickup_time / 3600;
+                if (hour >= pickupsPerHour_.size()) pickupsPerHour_.resize(hour + 1);
+                ++pickupsPerHour_[hour];
             } else if (node.child_node != UINT64_MAX) {
                 if (node.child_node <= index || node.child_node >= nodeCount)
                     throw std::runtime_error("Invalid kdtrip file: invalid child offset");

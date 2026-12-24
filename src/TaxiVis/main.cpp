@@ -1,12 +1,14 @@
 #include <QApplication>
 #include <QDebug>
 #include <exception>
+#include "DatasetTime.hpp"
 #include "global.h"
 #include "mainwindow.h"
 #include "qcustomplot.h"
 
 int main(int argc, char *argv[])
 {
+  useNewYorkTime();
   QApplication a(argc, argv);
   qInfo() << "TaxiVis: Qt" << qVersion() << "QCustomPlot" << QCUSTOMPLOT_VERSION_STR;
   try {

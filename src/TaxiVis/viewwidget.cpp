@@ -24,6 +24,9 @@ ViewWidget::ViewWidget(QWidget *parent) :
 {
     ui->setupUi(this);
 
+    const QDate day = Global::getInstance()->initialDay();
+    ui->timeSelectionWidget->setTimes(QDateTime(day, QTime(0, 0)), QDateTime(day.addDays(1), QTime(0, 0)));
+
     //
     ui->geographicalView->setSelectedTripsRepository(&selectedTrips);
     ui->geographicalView->setSelectionGraph(&selectionGraph);
