@@ -88,8 +88,8 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 - [x] Barrio como región, con doble clic
 - [x] Escala relativa del mapa de calor
 - [x] Ocultar el mapa base
-- [ ] Varios intervalos por atributo en los filtros
-- [ ] Atributo y escala vertical comunes entre mapas enlazados
+- [x] Varios intervalos por atributo en los filtros
+- [x] Atributo y escala vertical comunes entre mapas enlazados
 - [ ] Campos extra de `data/extra_fields.txt` (inactivos también en Qt)
 
 ## Fuera de la primera versión
@@ -117,9 +117,9 @@ Cuentas de usuario, subida de datos y publicación en Internet.
   una selección recurrente con más periodos muestra los 10 primeros y lo avisa.
 - En la selección recurrente, otro clic quita una casilla; en Qt, el clic derecho
   vacía la fila.
-- Filtros: un intervalo por atributo (en Qt, varios) y valen para el mapa y todas
-  las gráficas (en Qt, solo dentro de la ventana de histogramas). El histograma
-  del atributo filtrado sigue mostrando todos sus valores, con el intervalo marcado.
+- Filtros: valen para el mapa y todas las gráficas (en Qt, solo dentro de la
+  ventana de histogramas). El histograma del atributo filtrado sigue mostrando
+  todos sus valores, con los intervalos marcados.
 - El CSV tiene las mismas filas que el de Qt, ordenadas por hora de recogida (en
   Qt, sin orden).
 - Barrios: la serie temporal por barrio (doble clic en Qt) se obtiene aquí
@@ -127,8 +127,8 @@ Cuentas de usuario, subida de datos y publicación en Internet.
   rellenan. Explore no muestra esta capa.
 - Varios mapas: van lado a lado en la misma página, hasta tres, y una sola barra
   lateral controla el mapa activo (en Qt, cada mapa es una ventana con sus
-  controles). Se enlazan por separado la posición y los pasos de tiempo; no el
-  atributo ni la escala vertical de las gráficas, como hace Qt.
+  controles). Se enlazan por separado la posición, los pasos de tiempo y las
+  gráficas (atributo y escala vertical).
 - Colores de los grupos de regiones: el esquema Dark2 de D3 sin su naranja (seis
   colores, más su gris cuando se acaban), en lugar de los diez de Qt, para que
   ninguno se parezca al azul y al rojo de los puntos. Los intervalos de Explore,
@@ -141,6 +141,13 @@ Cuentas de usuario, subida de datos y publicación en Internet.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: filtros con varios intervalos y gráficas enlazadas
+
+- Arrastrar con Shift sobre el histograma añade otro intervalo del mismo atributo;
+  pasan los viajes que caen en cualquiera. Coincide con Qt (`web_plot_parity`).
+- "Link plots" hace que las gráficas de todos los mapas muestren lo mismo, con
+  una escala vertical que las abarca a todas.
 
 ### 2026-12-24: lo que faltaba de Qt (fase 8)
 

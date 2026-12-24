@@ -156,6 +156,27 @@ test('filters the trips by a range of the histogram', async ({ page }) => {
   await ready(page);
   await expect(plots(page).locator('.band')).toHaveCount(0);
 
+  // With Shift, another range of the same attribute: trips in either.
+  await page.getByLabel('Attribute').selectOption('Fare Amount');
+  await ready(page);
+  await page.keyboard.down('Shift');
+  await page.mouse.move(...(await inPlot(page, 0.5)));
+  await page.mouse.down();
+  await page.mouse.move(...(await inPlot(page, 0.9)), { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await expect(filter).toHaveCount(2);
+  await expect(plots(page).locator('.band')).toHaveCount(2);
+  await expect.poll(count).toBeGreaterThan(some);
+  expect(await bars()).toBe(all);
+  // Without it, a new range takes the place of both.
+  await page.mouse.move(...(await inPlot(page, 0.1)));
+  await page.mouse.down();
+  await page.mouse.move(...(await inPlot(page, 0.3)), { steps: 5 });
+  await page.mouse.up();
+  await expect(filter).toHaveCount(1);
+  await expect.poll(count).toBe(some);
+
   await filter.getByLabel('Maximum').fill('');
   await filter.getByLabel('Maximum').press('Enter');
   await expect.poll(count).toBeGreaterThan(some);

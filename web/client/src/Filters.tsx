@@ -7,10 +7,12 @@ interface Props {
   onChange: (filters: Filter[]) => void;
 }
 
-/** Limits on the attributes of the trips; all of them have to hold. */
+/** Limits on the attributes of the trips: within any range of each attribute that has some. */
 export function Filters({ filters, onChange }: Props) {
-  const free = HISTOGRAM.filter((a) => !filters.some((f) => f.attribute === a.name));
-  const replace = (next: Filter) => onChange(filters.map((f) => (f.attribute === next.attribute ? next : f)));
+  const replace = (index: number, next: Filter) => onChange(filters.map((f, i) => (i === index ? next : f)));
+  // The ranges of an attribute go together, in the order they were added.
+  const rows = filters.map((filter, index) => ({ filter, index }))
+    .sort((a, b) => filters.findIndex((f) => f.attribute === a.filter.attribute) - filters.findIndex((f) => f.attribute === b.filter.attribute));
   return (
     <section className="panel" aria-label="Filters">
       <h2>
@@ -18,29 +20,28 @@ export function Filters({ filters, onChange }: Props) {
         <button type="button" className="quiet" disabled={!filters.length} onClick={() => onChange([])}>Remove all</button>
       </h2>
       {filters.length === 0 && <p className="empty">No filters. Drag across the histogram, or add one here.</p>}
-      {filters.map((filter) => {
+      {rows.map(({ filter, index }, row) => {
         const label = HISTOGRAM.find((a) => a.name === filter.attribute)!.axis;
+        const again = row > 0 && rows[row - 1].filter.attribute === filter.attribute;
         return (
-          <div key={filter.attribute} className="filter" role="group" aria-label={label}>
-            <span>{label}</span>
-            <Bound label="Minimum" placeholder="min" value={filter.min} onChange={(min) => replace({ ...filter, min })} />
+          <div key={index} className="filter" role="group" aria-label={label}>
+            <span>{again ? <small>or</small> : label}</span>
+            <Bound label="Minimum" placeholder="min" value={filter.min} onChange={(min) => replace(index, { ...filter, min })} />
             –
-            <Bound label="Maximum" placeholder="max" value={filter.max} onChange={(max) => replace({ ...filter, max })} />
+            <Bound label="Maximum" placeholder="max" value={filter.max} onChange={(max) => replace(index, { ...filter, max })} />
             <button
               type="button" className="x" aria-label={`Remove the filter by ${label}`} title="Remove"
-              onClick={() => onChange(filters.filter((f) => f !== filter))}
+              onClick={() => onChange(filters.filter((_, i) => i !== index))}
             >
               ×
             </button>
           </div>
         );
       })}
-      {free.length > 0 && (
-        <select aria-label="Add a filter" value="" onChange={(e) => onChange([...filters, { attribute: e.target.value }])}>
-          <option value="" disabled>Add a filter…</option>
-          {free.map((a) => <option key={a.name} value={a.name}>{a.label}</option>)}
-        </select>
-      )}
+      <select aria-label="Add a filter" value="" onChange={(e) => onChange([...filters, { attribute: e.target.value }])}>
+        <option value="" disabled>Add a filter…</option>
+        {HISTOGRAM.map((a) => <option key={a.name} value={a.name}>{a.label}{filters.some((f) => f.attribute === a.name) ? ', another range' : ''}</option>)}
+      </select>
     </section>
   );
 }

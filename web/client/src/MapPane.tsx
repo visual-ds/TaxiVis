@@ -27,7 +27,11 @@ interface Props {
   alone: boolean; // the only view
   outlines: GeoJSON.FeatureCollection | null; // of the neighborhoods
   alert: string | null; // an error from outside the view
+  plotsLinked: boolean; // its plots follow those of the other views
+  yRange: [number, number] | undefined; // their common vertical scale
   onChange: (id: number, patch: Partial<ViewState>) => void;
+  onPlots: (id: number, plots: PlotState) => void;
+  onExtent: (id: number, extent: [number, number] | null) => void;
   onQuery: (id: number, ranges: TimeRange[], from?: Recurrence) => void;
   onSummary: (id: number, summary: Summary) => void;
   onMap: (id: number, map: MapLibre | null) => void;
@@ -36,7 +40,7 @@ interface Props {
 }
 
 /** A view: its map with the layers it asks the server for, and its plots. */
-export function MapPane({ view, number, active, alone, outlines, alert, onChange, onQuery, onSummary, onMap, onActivate, onClose }: Props) {
+export function MapPane({ view, number, active, alone, outlines, alert, plotsLinked, yRange, onChange, onPlots, onExtent, onQuery, onSummary, onMap, onActivate, onClose }: Props) {
   const { id, ranges, graph, filters, type, showAll, showTrips, showHeat, showHoods, showRoutes, straightRoutes, heatRelative, hoodFlows } = view;
   const [zoom, setZoom] = useState(view.camera ? Math.floor(view.camera.zoom + ZOOM_OFFSET + 1e-6) : 12);
   const [trips, setTrips] = useState<Trips | null>(null);
@@ -52,7 +56,8 @@ export function MapPane({ view, number, active, alone, outlines, alert, onChange
   const change = useCallback((patch: Partial<ViewState>) => onChange(id, patch), [onChange, id]);
   const register = useCallback((map: MapLibre | null) => onMap(id, map), [onMap, id]);
   const moved = useCallback((camera: Camera) => change({ camera }), [change]);
-  const plotted = useCallback((plots: PlotState) => change({ plots }), [change]);
+  const plotted = useCallback((plots: PlotState) => onPlots(id, plots), [onPlots, id]);
+  const measured = useCallback((extent: [number, number] | null) => onExtent(id, extent), [onExtent, id]);
 
   // Zooming only matters while trips are hidden, or could become hidden.
   const detail = showAll ? undefined : zoom;
@@ -171,7 +176,8 @@ export function MapPane({ view, number, active, alone, outlines, alert, onChange
       </div>
       <Plots
         ranges={ranges} graph={graph} filters={filters} onRange={(range) => onQuery(id, [range])} initial={start.plots} onState={plotted}
-        onFilter={(filter) => change({ filters: [...filters.filter((f) => f.attribute !== filter.attribute), filter] })}
+        state={plotsLinked ? view.plots : undefined} yRange={yRange} onExtent={measured}
+        onFilter={(filter, add) => change({ filters: [...filters.filter((f) => add || f.attribute !== filter.attribute), filter] })}
       />
     </section>
   );

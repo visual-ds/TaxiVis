@@ -39,8 +39,9 @@ queries that time or filters the trips.
 
 Dragging across the histogram keeps only the trips in that range of its
 attribute, on the map and in every plot. The Filters panel shows the limits, which
-can be typed, and adds filters by fare, tip, distance and duration. All the
-filters have to hold. An empty limit leaves that side open.
+can be typed, and adds filters by fare, tip, distance and duration. Dragging with
+Shift adds another range of the same attribute. A trip has to be within some range
+of every filtered attribute. An empty limit leaves that side open.
 
 ## Animation
 
@@ -61,7 +62,8 @@ Add map opens another map beside the current one, as a copy of it, up to three.
 Each has its own time, regions, filters, layers and plots; the side bar controls
 the active one, chosen with a click on a map. With Link position, on at first, the
 maps move and zoom together. With Link time, the step buttons move the time of all
-of them; otherwise, only of the active map.
+of them; otherwise, only of the active map. With Link plots, the plots of every map
+show the same attribute on the same vertical scale.
 
 ## Sharing
 
@@ -112,7 +114,8 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
 - Instead of `start` and `end`, every request accepts `ranges`, a list of
   `{start, end}`.
 - Every request accepts `filters`, a list of `{attribute, min?, max?}` with the
-  histogram's attributes. Filtering leaves out trips that end before they start.
+  histogram's attributes: a trip has to be within some range of each attribute
+  listed. Filtering leaves out trips that end before they start.
 - `POST /api/export` with `{ranges, constraints?, filters?}` answers the trips as
   CSV, in order of pickup.
 - `GET /api/neighborhoods` answers their outlines as GeoJSON, and `POST` with

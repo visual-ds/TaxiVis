@@ -11,7 +11,7 @@ interface Props {
   graph: Graph;
   filters: Filter[];
   onRange: (range: TimeRange) => void;
-  onFilter: (filter: Filter) => void;
+  onFilter: (filter: Filter, add: boolean) => void;
   onClose: () => void;
 }
 
@@ -26,7 +26,7 @@ export function AllPlots({ plot, bins, ranges, graph, filters, onRange, onFilter
         <button type="button" onClick={() => dialog.current!.close()}>← Back to the map</button>
         <h2>{plot === 'series' ? 'Every attribute over time' : 'Histogram of every attribute'}</h2>
         <p>{describePeriods(ranges)}</p>
-        <small>{plot === 'series' ? 'Drag across a plot to query that time' : 'Drag across a plot to filter the trips'}</small>
+        <small>{plot === 'series' ? 'Drag across a plot to query that time' : 'Drag across a plot to filter the trips; with Shift, to add a range'}</small>
       </header>
       <div className="multiples" data-plot={plot}>
         {attributes.map((attribute) => (
@@ -46,8 +46,8 @@ function Small({ label, request, ranges, graph, filters, onRange, onFilter }: Om
   const [result, setResult] = useState<{ query: string; data: PlotData } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // As in the panel, a histogram shows all the values of its attribute, with its filter marked.
-  const own = request.plot === 'histogram' ? filters.find((f) => f.attribute === request.attribute) : undefined;
-  const query = JSON.stringify([ranges, groupedConstraints(graph), filters.filter((f) => f !== own), request]);
+  const own = request.plot === 'histogram' ? filters.filter((f) => f.attribute === request.attribute) : [];
+  const query = JSON.stringify([ranges, groupedConstraints(graph), filters.filter((f) => !own.includes(f)), request]);
   useEffect(() => {
     const controller = new AbortController();
     const [when, constraints, limits, what] = JSON.parse(query);
@@ -67,7 +67,7 @@ function Small({ label, request, ranges, graph, filters, onRange, onFilter }: Om
     <figure aria-label={label} aria-busy={result?.query !== query && !error}>
       <figcaption>{label}</figcaption>
       <div className="chart" data-stale={!!result && result.query !== query}>
-        {result && !error && <Plot request={request} data={result.data} compared={null} band={own} emphasis={undefined} onRange={onRange} onFilter={onFilter} />}
+        {result && !error && <Plot request={request} data={result.data} compared={null} bands={own} emphasis={undefined} onRange={onRange} onFilter={onFilter} />}
         {error && <div className="message error" role="alert">{error}</div>}
       </div>
     </figure>

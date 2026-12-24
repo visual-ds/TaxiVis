@@ -150,16 +150,23 @@ struct Filter {
     float min = std::numeric_limits<float>::lowest(), max = std::numeric_limits<float>::max();
 };
 
-// Trips that pass every filter. As in the desktop application, filtering
-// leaves out trips that end before they start.
+// Trips that pass the filters: for each attribute, within any of its ranges.
+// As in the desktop application, filtering leaves out trips that end before
+// they start.
 inline Trips filtered(Trips trips, const std::vector<Filter> &filters)
 {
     if (filters.empty()) return trips;
     trips.erase(std::remove_if(trips.begin(), trips.end(), [&](const KdTrip::Trip *trip) {
         if (tripSeconds(*trip) < 0) return true;
-        for (const Filter &filter : filters) {
-            const float value = filter.value(*trip);
-            if (value < filter.min || value > filter.max) return true;
+        for (size_t i = 0; i < filters.size(); ++i) {
+            bool first = true, within = false;
+            for (size_t j = 0; j < filters.size(); ++j) {
+                if (filters[j].value != filters[i].value) continue;
+                if (j < i) { first = false; break; } // this attribute was looked at already
+                const float value = filters[j].value(*trip);
+                within = within || (value >= filters[j].min && value <= filters[j].max);
+            }
+            if (first && !within) return true;
         }
         return false;
     }), trips.end());

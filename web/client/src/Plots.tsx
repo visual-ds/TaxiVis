@@ -75,26 +75,39 @@ interface Props {
   emphasis?: number; // a group to bring out
   filters: Filter[];
   onRange?: (range: TimeRange) => void;
-  onFilter?: (filter: Filter) => void;
+  onFilter?: (filter: Filter, add: boolean) => void; // `add` keeps the other ranges of the attribute
   initial?: PlotState;
+  state?: PlotState; // instead of its own, when the plots of several maps go together
   onState?: (state: PlotState) => void;
+  yRange?: [number, number]; // a vertical scale shared with other plots
+  onExtent?: (extent: [number, number] | null) => void; // the vertical scale of its own data
 }
 
-export function Plots({ ranges, graph, filters, compare = false, emphasis, onRange, onFilter, initial, onState }: Props) {
-  const [open, setOpen] = useState(initial?.open ?? true);
-  const [tab, setTab] = useState<Tab>(initial?.tab ?? 'series');
-  const [series, setSeries] = useState(initial?.series ?? { attribute: 'trips', bins: 24 });
-  const [bars, setBars] = useState(initial?.bars ?? { attribute: 'fare', bins: 50 });
-  const [axes, setAxes] = useState(initial?.axes ?? { x: 'distance', y: 'fare' });
-  useEffect(() => onState?.({ open, tab, series, bars, axes }), [onState, open, tab, series, bars, axes]);
+const AT_FIRST: PlotState = {
+  open: true, tab: 'series', series: { attribute: 'trips', bins: 24 }, bars: { attribute: 'fare', bins: 50 }, axes: { x: 'distance', y: 'fare' },
+};
+
+export function Plots({ ranges, graph, filters, compare = false, emphasis, onRange, onFilter, initial, state, onState, yRange, onExtent }: Props) {
+  const [mine, setMine] = useState(initial ?? AT_FIRST);
+  const current = state ?? mine;
+  const { open, tab, series, bars, axes } = current;
+  const update = (patch: Partial<PlotState>) => {
+    const next = { ...current, ...patch };
+    setMine(next);
+    onState?.(next);
+  };
+  const setOpen = (value: boolean) => update({ open: value });
+  const setSeries = (value: PlotState['series']) => update({ series: value });
+  const setBars = (value: PlotState['bars']) => update({ bars: value });
+  const setAxes = (value: PlotState['axes']) => update({ axes: value });
   const [result, setResult] = useState<{ query: string; request: PlotRequest; compared: TimeRange[] | null; data: PlotData } | null>(null);
   const [failure, setFailure] = useState<{ query: string; message: string } | null>(null);
   const [all, setAll] = useState(false); // every attribute at once
 
   const request: PlotRequest = tab === 'scatter' ? { plot: tab, ...axes } : { plot: tab, ...(tab === 'series' ? series : bars) };
   // The histogram of an attribute shows all its values, with the filtered ones marked.
-  const own = tab === 'histogram' ? filters.find((f) => f.attribute === bars.attribute) : undefined;
-  const query = JSON.stringify([ranges, groupedConstraints(graph), filters.filter((f) => f !== own), compare, request]);
+  const own = tab === 'histogram' ? filters.filter((f) => f.attribute === bars.attribute) : [];
+  const query = JSON.stringify([ranges, groupedConstraints(graph), filters.filter((f) => !own.includes(f)), compare, request]);
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
@@ -119,7 +132,7 @@ export function Plots({ ranges, graph, filters, compare = false, emphasis, onRan
       <nav>
         <div className="seg" role="tablist">
           {TABS.map((t) => (
-            <button key={t.tab} type="button" role="tab" aria-selected={open && tab === t.tab} onClick={() => { setTab(t.tab); setOpen(true); }}>
+            <button key={t.tab} type="button" role="tab" aria-selected={open && tab === t.tab} onClick={() => update({ tab: t.tab, open: true })}>
               {t.label}
             </button>
           ))}
@@ -154,14 +167,17 @@ export function Plots({ ranges, graph, filters, compare = false, emphasis, onRan
           />
         )}
         {open && shown && <span className="note">{tab === 'series' && onRange ? 'Drag across the plot to query that time'
-          : tab === 'histogram' && onFilter ? 'Drag across the plot to filter the trips' : ''}</span>}
+          : tab === 'histogram' && onFilter ? 'Drag across the plot to filter the trips; with Shift, to add a range' : ''}</span>}
         {!compare && <button type="button" className="toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? 'Hide plots' : 'Show plots'}
         </button>}
       </nav>
       {open && (
         <div className="chart" data-stale={!!shown && shown.query !== query}>
-          {shown && <Plot request={shown.request} data={shown.data} compared={shown.compared} band={own} emphasis={emphasis} onRange={onRange} onFilter={onFilter} />}
+          {shown && <Plot
+            request={shown.request} data={shown.data} compared={shown.compared} bands={own} emphasis={emphasis}
+            onRange={onRange} onFilter={onFilter} yRange={yRange} onExtent={onExtent}
+          />}
           {error && <div className="message error" role="alert">{error}</div>}
         </div>
       )}
@@ -169,9 +185,9 @@ export function Plots({ ranges, graph, filters, compare = false, emphasis, onRan
   );
 }
 
-export function Plot({ request, data, compared, band, emphasis, onRange, onFilter }: {
-  request: PlotRequest; data: PlotData; compared: TimeRange[] | null; band: Filter | undefined; emphasis: number | undefined;
-  onRange: Props['onRange']; onFilter: Props['onFilter'];
+export function Plot({ request, data, compared, bands, emphasis, onRange, onFilter, yRange, onExtent }: {
+  request: PlotRequest; data: PlotData; compared: TimeRange[] | null; bands: Filter[]; emphasis: number | undefined;
+  onRange: Props['onRange']; onFilter: Props['onFilter']; yRange?: Props['yRange']; onExtent?: Props['onExtent'];
 }) {
   // A new object for new data only, so that the chart keeps its zoom otherwise.
   const chart = useMemo(() => {
@@ -228,6 +244,10 @@ export function Plot({ request, data, compared, band, emphasis, onRange, onFilte
     }
     return null;
   }, [request, data, compared]);
+  // Scatter plots keep their own axes: both are attributes.
+  const scale = chart && data.plot !== 'scatter' && !chart.empty ? chart.y : null;
+  const [bottom, top] = scale ?? [NaN, NaN];
+  useEffect(() => onExtent?.(Number.isNaN(bottom) ? null : [bottom, top]), [onExtent, bottom, top]);
   if (!chart) return null;
   if (chart.empty) return <div className="message">No trips to plot</div>;
 
@@ -236,19 +256,20 @@ export function Plot({ request, data, compared, band, emphasis, onRange, onFilte
     <>
       <Chart
         {...chart}
+        y={(scale && yRange) ?? chart.y}
         color={compared ? rangeColor : plotColor}
         name={compared ? (group) => nameRange(compared[group - 1]) : undefined}
         ticks={!time ? undefined : compared
           ? (from, to, count) => elapsedTicks(from - data.start, to - data.start, count, compared).map((t) => ({ ...t, at: t.at + data.start }))
           : timeTicks}
-        band={band && [band.min, band.max]}
+        bands={bands.map((band) => [band.min, band.max])}
         emphasis={emphasis}
         onSelect={time && onRange ? (from, to) => {
           const picked = { start: textAt(from), end: textAt(to) };
           if (picked.start < picked.end) onRange(picked);
-        } : request.plot === 'histogram' && onFilter ? (from, to) => {
+        } : request.plot === 'histogram' && onFilter ? (from, to, add) => {
           const cents = (value: number) => Math.round(value * 100) / 100;
-          onFilter({ attribute: request.attribute, min: cents(from), max: cents(to) });
+          onFilter({ attribute: request.attribute, min: cents(from), max: cents(to) }, add);
         } : undefined}
       />
       {data.plot === 'scatter' && data.drawn < data.total && (

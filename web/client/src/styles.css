@@ -109,6 +109,7 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 
 .filter { display: grid; grid-template-columns: minmax(0, 1fr) 62px auto 62px 22px; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
 .filter span { color: var(--text); }
+.filter span small { display: block; text-align: right; font-size: 12px; color: var(--muted); }
 .filter input { padding: 0 6px; font-variant-numeric: tabular-nums; }
 .filter input::-webkit-inner-spin-button { display: none; }
 .filter .x { height: 22px; padding: 0; border: 0; background: none; font-size: 16px; line-height: 1; color: var(--muted); }

@@ -22,9 +22,9 @@ interface Props {
   title: (index: number) => string; // of a position of the lines or bars
   ticks?: (from: number, to: number, count: number) => Tick[]; // of the horizontal axis
   emphasis?: number; // a group to bring out from the others
-  band?: [from: number | undefined, to: number | undefined]; // a horizontal range to mark, open without a number
+  bands?: [from: number | undefined, to: number | undefined][]; // horizontal ranges to mark, open without a number
   /** With it, dragging picks a horizontal range; without it, dragging pans. The wheel zooms. */
-  onSelect?: (from: number, to: number) => void;
+  onSelect?: (from: number, to: number, add: boolean) => void; // `add` when Shift was held
 }
 
 const MARGIN = { left: 74, right: 34, top: 10, bottom: 42 };
@@ -42,7 +42,7 @@ function roundTicks([low, high]: Range, count: number): Tick[] {
 }
 
 export function Chart(props: Props) {
-  const { x, y, xLabel, yLabel, marks, color, name, title, ticks, band, emphasis, onSelect } = props;
+  const { x, y, xLabel, yLabel, marks, color, name, title, ticks, bands, emphasis, onSelect } = props;
   const clip = useId();
   const box = useRef<SVGSVGElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -129,7 +129,7 @@ export function Chart(props: Props) {
     setDrag(null);
     if (!drag || !onSelect) return;
     const [a, b] = [inside(drag.from[0]), inside(place(event)[0])].sort((p, q) => p - q);
-    if (b - a >= 4) onSelect(fromX(a), fromX(b));
+    if (b - a >= 4) onSelect(fromX(a), fromX(b), event.shiftKey);
   };
 
   const over = pointer && !drag && pointer[0] >= MARGIN.left && pointer[0] <= MARGIN.left + width && pointer[1] <= MARGIN.top + height ? pointer : null;
@@ -237,10 +237,10 @@ export function Chart(props: Props) {
               </g>
             );
           })}
-          {band && (() => {
+          {bands?.map((band, i) => {
             const [from, to] = [toX(Math.max(band[0] ?? -Infinity, xRange[0])), toX(Math.min(band[1] ?? Infinity, xRange[1]))];
-            return to > from && <rect className="band" x={from} y={MARGIN.top} width={to - from} height={height} />;
-          })()}
+            return to > from && <rect key={i} className="band" x={from} y={MARGIN.top} width={to - from} height={height} />;
+          })}
           {tip?.mark}
           {drag && pointer && onSelect && (
             <rect

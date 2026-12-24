@@ -162,6 +162,17 @@ int main(int argc, char **argv) {
                 filter.max = to;
                 require(filtered(trips, {filter}).size() == kept.size(), std::string("Filter by ") + attribute.label);
                 filteredOut += trips.size() - kept.size();
+                // Two intervals of the same attribute: within either.
+                const float higher = result.low + (result.high - result.low) * 0.9003f;
+                barPlot->addSelection(position(from), position(to));
+                barPlot->addSelection(position(higher), position(result.high) + 1);
+                KdTrip::TripSet either = expected;
+                bars.joinSelectedTrips(&either);
+                barPlot->clearSelections();
+                Filter top;
+                top.value = filter.value;
+                top.min = higher;
+                require(filtered(trips, {filter, top}).size() == either.size() && either.size() >= kept.size(), std::string("Two filters by ") + attribute.label);
                 ++compared;
                 for (int g = 0; g < barPlot->plottableCount(); ++g) {
                     auto plot = qobject_cast<QCPBars*>(barPlot->plottable(g));

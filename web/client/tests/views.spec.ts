@@ -112,3 +112,31 @@ test('each map has its own regions, and a link keeps all the maps', async ({ pag
   await expect(panes(copy)).toHaveCount(1);
   await expect(copy.getByTestId('status')).toHaveText('9,795 trips');
 });
+
+test('linked plots show the same attribute on one vertical scale', async ({ page }) => {
+  await page.getByRole('button', { name: 'Add map' }).click();
+  await page.getByLabel('Start').fill('2013-01-13T08:00');
+  await page.getByLabel('End', { exact: true }).fill('2013-01-13T09:00');
+  await page.getByRole('button', { name: 'Query' }).click();
+  await expect(page.getByTestId('status')).toHaveText('263 trips');
+  const [first, second] = [panes(page).nth(0), panes(page).nth(1)];
+  const ticks = (pane: Locator) => pane.locator('.chart svg text[text-anchor="end"]').allTextContents();
+  const chart = (pane: Locator) => pane.locator('.chart svg');
+  await expect(second.locator('.plots')).toHaveAttribute('aria-busy', 'false');
+  expect(await ticks(first)).not.toEqual(await ticks(second)); // a day and an hour: different scales
+
+  await page.getByRole('button', { name: 'Link plots' }).click();
+  await expect.poll(async () => (await ticks(first)).join()).toBe((await ticks(second)).join());
+  // What one shows, the other shows too.
+  await second.getByLabel('Attribute').selectOption('Fare per Mile');
+  await expect(chart(first)).toHaveAttribute('aria-label', 'US$ / mile');
+  await expect(first.getByLabel('Attribute')).toHaveValue('fare_per_mile');
+  await first.getByRole('tab', { name: 'Histogram' }).click();
+  await expect(chart(second)).toHaveAttribute('aria-label', 'Trips by Fare (US$)');
+  await expect.poll(async () => (await ticks(first)).join()).toBe((await ticks(second)).join());
+
+  await page.getByRole('button', { name: 'Link plots' }).click();
+  await second.getByRole('tab', { name: 'Time Series' }).click();
+  await expect(chart(second)).toHaveAttribute('aria-label', 'US$ / mile');
+  await expect(chart(first)).toHaveAttribute('aria-label', 'Trips by Fare (US$)'); // on its own again
+});

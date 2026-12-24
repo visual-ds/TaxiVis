@@ -117,6 +117,9 @@ try:
     short = {'attribute': 'duration', 'min': 5, 'max': 10}
     counts = [trips(**day, filters=f)[0] for f in ([cheap], [short], [cheap, short], [{'attribute': 'fare', 'min': 10.01}])]
     assert 0 < counts[2] < min(counts[:2]) and 9700 < counts[0] + counts[3] <= 9795, counts
+    dear = {'attribute': 'fare', 'min': 30}
+    assert trips(**day, filters=[cheap, dear])[0] == counts[0] + trips(**day, filters=[dear])[0] > counts[0]   # either range
+    assert trips(**day, filters=[cheap, short, dear])[0] > counts[2]
     bars = aggregate(plot='histogram', attribute='fare', bins=4, filters=[cheap, short])
     assert bars['high'] <= 10 and sum(bars['groups'][0]['values']) == counts[2]
     status, body = get('/api/heatmap', {**day, 'ends': 'pickup', 'step': 4, 'filters': [cheap, short]})

@@ -22,6 +22,8 @@ export function App() {
   const [activeId, setActiveId] = useState(1);
   const [linked, setLinked] = useState(true); // the maps move and zoom together
   const [timeLinked, setTimeLinked] = useState(false); // a step in time moves every map
+  const [plotsLinked, setPlotsLinked] = useState(false); // the plots show the same, with one vertical scale
+  const [extents, setExtents] = useState<Record<number, [number, number] | null>>({});
   const [summaries, setSummaries] = useState<Record<number, Summary>>({});
   const [outlines, setOutlines] = useState<GeoJSON.FeatureCollection | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +42,7 @@ export function App() {
         setActiveId((saved?.active ?? 0) + 1);
         setLinked(saved?.linked ?? true);
         setTimeLinked(saved?.timeLinked ?? false);
+        setPlotsLinked(saved?.plotsLinked ?? false);
       },
       (reason: Error) => setError(`Cannot load the dataset: ${reason.message}`),
     );
@@ -49,6 +52,12 @@ export function App() {
     setViews((all) => all && all.map((view) => (view.id === id ? { ...view, ...patch } : view)));
   }, []);
   const query = useCallback((id: number, ranges: TimeRange[], from?: Recurrence) => change(id, { ranges, recurrence: from ?? null }), [change]);
+  const linkedPlots = useRef(plotsLinked);
+  linkedPlots.current = plotsLinked;
+  const plot = useCallback((id: number, plots: ViewState['plots']) => {
+    setViews((all) => all && all.map((view) => (view.id === id || linkedPlots.current ? { ...view, plots } : view)));
+  }, []);
+  const measure = useCallback((id: number, extent: [number, number] | null) => setExtents((all) => ({ ...all, [id]: extent })), []);
   const summarize = useCallback((id: number, summary: Summary) => setSummaries((all) => ({ ...all, [id]: summary })), []);
 
   // Linked maps follow the one that moves.
@@ -79,10 +88,10 @@ export function App() {
   // The address always leads back to what is on screen.
   useEffect(() => {
     if (!views) return;
-    const link = { views: views.map(saveView), active: Math.max(0, views.findIndex((view) => view.id === activeId)), linked, timeLinked };
+    const link = { views: views.map(saveView), active: Math.max(0, views.findIndex((view) => view.id === activeId)), linked, timeLinked, plotsLinked };
     history.replaceState(null, '', `#${writeLink(link)}`);
     setCopied(false);
-  }, [views, activeId, linked, timeLinked]);
+  }, [views, activeId, linked, timeLinked, plotsLinked]);
 
   if (!views || !meta) return <div className="app">{error && <div className="notice error" role="alert">{error}</div>}</div>;
 
@@ -101,6 +110,7 @@ export function App() {
     setActiveId(id);
   };
   const close = (id: number) => {
+    setExtents(({ [id]: gone, ...others }) => others);
     setViews(views.filter((v) => v.id !== id));
     if (id === activeId) setActiveId(views.find((v) => v.id !== id)!.id);
   };
@@ -109,6 +119,14 @@ export function App() {
     if (!linked && leader) follow(leader);
     setLinked(!linked);
   };
+  // Linked plots show what the active map's do, on a vertical scale that fits them all.
+  const linkPlots = () => {
+    if (!plotsLinked && view.plots) setViews(views.map((v) => ({ ...v, plots: view.plots })));
+    setPlotsLinked(!plotsLinked);
+  };
+  const known = views.map((v) => extents[v.id]).filter((extent) => !!extent) as [number, number][];
+  const yRange: [number, number] | undefined = plotsLinked && views.length > 1 && known.length
+    ? [Math.min(...known.map((e) => e[0])), Math.max(...known.map((e) => e[1]))] : undefined;
   // With the time linked, a step moves all the maps.
   const step = (minutes: number) => {
     if (!timeLinked) return;
@@ -149,6 +167,9 @@ export function App() {
             <button type="button" aria-pressed={linked} title="The maps move and zoom together" onClick={link}>Link position</button>
             <button type="button" aria-pressed={timeLinked} title="The step buttons ◄ ► move the time of every map" onClick={() => setTimeLinked(!timeLinked)}>
               Link time
+            </button>
+            <button type="button" aria-pressed={plotsLinked} title="The plots of every map show the same attribute, on the same vertical scale" onClick={linkPlots}>
+              Link plots
             </button>
           </div>
         )}
@@ -246,6 +267,7 @@ export function App() {
         {views.map((each, i) => (
           <MapPane
             key={each.id} view={each} number={i + 1} active={each.id === view.id} alone={views.length === 1} outlines={outlines} alert={error}
+            plotsLinked={plotsLinked && views.length > 1} yRange={yRange} onPlots={plot} onExtent={measure}
             onChange={change} onQuery={query} onSummary={summarize} onMap={register} onActivate={setActiveId} onClose={close}
           />
         ))}
