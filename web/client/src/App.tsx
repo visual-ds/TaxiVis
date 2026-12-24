@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { fetchMeta, fetchTrips, type Meta, type TimeRange, type Trips } from './api';
 import { MapView } from './MapView';
+import { RegionEditor, type Selection, type Tool } from './RegionEditor';
+import { RegionTools } from './RegionTools';
+import { constraints, EMPTY, type Graph, type RegionType } from './regions';
 import { dayRange, describe } from './time';
 import { TimeControls } from './TimeControls';
 
@@ -9,6 +12,10 @@ const count = new Intl.NumberFormat('en-US');
 export function App() {
   const [meta, setMeta] = useState<Meta | null>(null);
   const [range, setRange] = useState<TimeRange | null>(null);
+  const [graph, setGraph] = useState<Graph>(EMPTY);
+  const [selection, setSelection] = useState<Selection>(new Set());
+  const [tool, setTool] = useState<Tool>('select');
+  const [type, setType] = useState<RegionType>('pickup');
   const [zoom, setZoom] = useState(12);
   const [showAll, setShowAll] = useState(false);
   const [trips, setTrips] = useState<Trips | null>(null);
@@ -27,11 +34,14 @@ export function App() {
 
   // Zooming only matters while trips are hidden, or could become hidden.
   const detail = showAll ? undefined : zoom;
-  useEffect(() => {
+  // Text, so that changes which do not affect the query, like colours, do not repeat it.
+  const filter = useMemo(() => JSON.stringify(constraints(graph)), [graph]);
+  // Before painting, so that new regions are never shown next to the old count.
+  useLayoutEffect(() => {
     if (!range) return;
     const controller = new AbortController();
     setBusy(true);
-    fetchTrips(range, detail, controller.signal).then(
+    fetchTrips(range, JSON.parse(filter), detail, controller.signal).then(
       (loaded) => {
         setTrips(loaded);
         setError(null);
@@ -45,9 +55,10 @@ export function App() {
       },
     );
     return () => controller.abort();
-  }, [range, detail]);
+  }, [range, filter, detail]);
 
   const hidden = trips !== null && trips.drawn < trips.total;
+  const editing = { graph, selection, tool, type, onGraph: setGraph, onSelection: setSelection, onTool: setTool };
   return (
     <div className="app">
       <header>
@@ -56,9 +67,14 @@ export function App() {
         {meta && <span className="dataset">{count.format(meta.trips)} trips · {meta.years.join(', ')}</span>}
       </header>
       <main aria-busy={busy}>
-        <MapView trips={trips} zoom={zoom} onZoom={setZoom} />
+        <MapView trips={trips} zoom={zoom} onZoom={setZoom}>
+          {(map) => <RegionEditor map={map} {...editing} />}
+        </MapView>
         {error && <div className="notice error" role="alert">{error}</div>}
-        {!error && !busy && trips?.total === 0 && <div className="notice">No trips in this time range</div>}
+        {!error && !busy && trips?.total === 0 && (
+          <div className="notice">{graph.regions.length ? 'No trips match these regions and times' : 'No trips in this time range'}</div>
+        )}
+        <RegionTools {...editing} onType={setType} />
         <div className="legend"><i className="pickup" /> Pickup <i className="dropoff" /> Dropoff</div>
         {trips && (
           <div className="status" data-testid="status">

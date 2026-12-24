@@ -1,3 +1,5 @@
+import type { Constraint } from './regions';
+
 export interface Meta {
   trips: number;
   initialDay: string; // yyyy-mm-dd
@@ -30,9 +32,11 @@ export async function fetchMeta(): Promise<Meta> {
 }
 
 /** `zoom` thins out large selections; leave it out to get every trip. */
-export async function fetchTrips(range: TimeRange, zoom: number | undefined, signal: AbortSignal): Promise<Trips> {
+export async function fetchTrips(
+  range: TimeRange, constraints: Constraint[], zoom: number | undefined, signal: AbortSignal,
+): Promise<Trips> {
   const response = await checked(
-    await fetch('/api/trips', { method: 'POST', body: JSON.stringify({ ...range, zoom }), signal }),
+    await fetch('/api/trips', { method: 'POST', body: JSON.stringify({ ...range, zoom, constraints }), signal }),
   );
   const buffer = await response.arrayBuffer();
   const [total, drawn] = new Uint32Array(buffer, 0, 2);

@@ -3,7 +3,7 @@ import { MapboxOverlay } from '@deck.gl/mapbox';
 import { AttributionControl, Map as MapLibre, NavigationControl, setWorkerUrl, type StyleSpecification } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Trips } from './api';
 
 setWorkerUrl(workerUrl);
@@ -47,11 +47,13 @@ interface Props {
   trips: Trips | null;
   zoom: number;
   onZoom: (zoom: number) => void; // whole OpenStreetMap level
+  children?: (map: MapLibre) => ReactNode; // drawn once the map exists
 }
 
-export function MapView({ trips, zoom, onZoom }: Props) {
+export function MapView({ trips, zoom, onZoom, children }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const overlay = useRef<MapboxOverlay>(null);
+  const [ready, setReady] = useState<MapLibre | null>(null);
 
   useEffect(() => {
     const map = new MapLibre({
@@ -61,6 +63,7 @@ export function MapView({ trips, zoom, onZoom }: Props) {
       zoom: 12 - ZOOM_OFFSET,
       dragRotate: false,
       pitchWithRotate: false,
+      boxZoom: false, // Shift selects several regions
       attributionControl: false,
     });
     map.touchZoomRotate.disableRotation();
@@ -70,9 +73,11 @@ export function MapView({ trips, zoom, onZoom }: Props) {
     const deck = new MapboxOverlay({ layers: [] });
     map.addControl(deck);
     overlay.current = deck;
+    setReady(map);
     map.on('zoomend', () => onZoom(Math.floor(map.getZoom() + ZOOM_OFFSET + 1e-6)));
     return () => {
       overlay.current = null;
+      setReady(null);
       map.remove();
     };
   }, [onZoom]);
@@ -85,5 +90,10 @@ export function MapView({ trips, zoom, onZoom }: Props) {
     });
   }, [trips, zoom]);
 
-  return <div ref={container} className="map" data-testid="map" />;
+  return (
+    <>
+      <div ref={container} className="map" data-testid="map" />
+      {ready && children?.(ready)}
+    </>
+  );
 }

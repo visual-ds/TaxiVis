@@ -9,6 +9,15 @@ It needs Node.js and the build dependencies of the desktop application. The
 server has no authentication and only listens on this computer. The base map
 comes from OpenStreetMap, so it needs an internet connection.
 
+
+## Regions
+
+Choose Pickup, Dropoff or Either and draw a rectangle, polygon or freehand shape;
+the map then shows only the trips that match any region. Link joins an origin to a
+destination, and those two regions then count only through the link. Click selects,
+Shift-click selects several, Delete removes and Escape cancels. Choosing a type
+also changes the selected regions.
+
 ## Layout
 
 - `server/`: C++ without Qt. Reads the index with `src/TaxiVis/KdTrip.hpp`.

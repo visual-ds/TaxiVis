@@ -1,0 +1,153 @@
+import { expect, test, type Page } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.getByTestId('status')).toHaveText('9,795 trips');
+});
+
+const regions = (page: Page) => page.locator('.region');
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const outline = (page: Page, index = 0) => regions(page).nth(index).getAttribute('d');
+
+async function trips(page: Page): Promise<number> {
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  return Number((await page.getByTestId('status').innerText()).match(/[\d,]+/)![0].replace(',', ''));
+}
+
+/** Presses at the first point, moves through the others and releases. */
+async function drag(page: Page, ...points: [number, number][]) {
+  await page.mouse.move(...points[0]);
+  await page.mouse.down();
+  for (const point of points.slice(1)) await page.mouse.move(...point, { steps: 6 });
+  await page.mouse.up();
+}
+
+async function rectangle(page: Page, from: [number, number], to: [number, number]) {
+  const before = await regions(page).count();
+  await button(page, 'Rectangle').click();
+  await drag(page, from, to);
+  await expect(regions(page)).toHaveCount(before + 1);
+}
+
+// On screen: Midtown is around (700, 450) and Lower Manhattan around (630, 600).
+const MIDTOWN: [[number, number], [number, number]] = [[660, 410], [760, 490]];
+const DOWNTOWN: [[number, number], [number, number]] = [[590, 560], [690, 640]];
+
+test('draws a rectangle, changes its type, moves and deletes it', async ({ page }) => {
+  await rectangle(page, ...MIDTOWN);
+  await expect(button(page, 'Select')).toHaveAttribute('aria-pressed', 'true');
+  const pickups = await trips(page);
+  expect(pickups).toBeGreaterThan(500);
+  expect(pickups).toBeLessThan(9000);
+
+  await page.mouse.click(700, 450);
+  await expect(regions(page)).toHaveAttribute('data-selected', 'true');
+  await expect(page.locator('.handle')).toHaveCount(4);
+  await button(page, 'Dropoff').click();
+  await expect(regions(page)).toHaveAttribute('data-type', 'dropoff');
+  const dropoffs = await trips(page);
+  await button(page, 'Either').click();
+  await expect(regions(page)).toHaveAttribute('data-type', 'either');
+  const either = await trips(page);
+  expect(either).toBeGreaterThan(Math.max(pickups, dropoffs));
+  expect(either).toBeLessThan(pickups + dropoffs);
+
+  const before = await outline(page);
+  await drag(page, [700, 450], [640, 600]);
+  expect(await outline(page)).not.toBe(before);
+  expect(await trips(page)).not.toBe(either);
+
+  await page.keyboard.press('Delete');
+  await expect(regions(page)).toHaveCount(0);
+  expect(await trips(page)).toBe(9795);
+});
+
+test('draws polygons and freehand shapes', async ({ page }) => {
+  await button(page, 'Polygon').click();
+  for (const point of [[660, 410], [760, 410], [760, 490], [660, 490]] as const) await page.mouse.click(...point);
+  await expect(regions(page)).toHaveCount(0);
+  await page.mouse.click(663, 412); // back on the first corner
+  await expect(regions(page)).toHaveCount(1);
+  const polygon = await trips(page);
+  await button(page, 'Clear all').click();
+  await expect(regions(page)).toHaveCount(0);
+  await rectangle(page, ...MIDTOWN);
+  expect(await trips(page)).toBe(polygon); // the same outline
+  await button(page, 'Clear all').click();
+
+  await button(page, 'Freehand').click();
+  await drag(page, [660, 410], [760, 410], [760, 490], [660, 490], [660, 415]);
+  await expect(regions(page)).toHaveCount(1);
+  expect(Math.abs((await trips(page)) - polygon)).toBeLessThan(polygon * 0.05);
+
+  await button(page, 'Polygon').click(); // Enter closes, Escape gives up
+  for (const point of [[590, 560], [690, 560], [690, 640]] as const) await page.mouse.click(...point);
+  await page.keyboard.press('Enter');
+  await expect(regions(page)).toHaveCount(2);
+  await button(page, 'Polygon').click();
+  await page.mouse.click(500, 300);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(button(page, 'Select')).toHaveAttribute('aria-pressed', 'true');
+  await expect(regions(page)).toHaveCount(2);
+});
+
+test('links two regions, and removing the link brings them back', async ({ page }) => {
+  await expect(button(page, 'Link')).toBeDisabled();
+  await rectangle(page, ...MIDTOWN);
+  await rectangle(page, ...DOWNTOWN);
+  const apart = await trips(page);
+  await button(page, 'Link').click();
+  await drag(page, [740, 430], [610, 620]);
+  await expect(page.locator('.link')).toHaveCount(1);
+  const linked = await trips(page);
+  expect(linked).toBeGreaterThan(0);
+  expect(linked).toBeLessThan(apart / 3);
+
+  await page.mouse.click(675, 525); // on the arrow, between the regions
+  await expect(page.locator('.link')).toHaveAttribute('data-selected', 'true');
+  await button(page, 'Delete').click();
+  await expect(page.locator('.link')).toHaveCount(0);
+  await expect(regions(page)).toHaveCount(2);
+  expect(await trips(page)).toBe(apart);
+});
+
+test('groups regions without repeating the query', async ({ page }) => {
+  await rectangle(page, ...MIDTOWN);
+  await rectangle(page, ...DOWNTOWN);
+  await trips(page);
+  let queries = 0;
+  page.on('request', (request) => { if (request.url().endsWith('/api/trips')) ++queries; });
+  await page.mouse.click(700, 450);
+  await page.mouse.click(640, 600);
+  await expect(regions(page).nth(0)).toHaveAttribute('data-selected', 'false');
+  await page.keyboard.down('Shift');
+  await page.mouse.click(700, 450);
+  await page.keyboard.up('Shift');
+  await button(page, 'Group').click();
+  await expect(regions(page).nth(1)).toHaveAttribute('data-group', '1');
+  await button(page, 'Ungroup').click();
+  await expect(regions(page).nth(1)).toHaveAttribute('data-group', '2');
+  await page.mouse.click(300, 300); // an empty place clears the selection
+  await expect(page.locator('[data-selected="true"]')).toHaveCount(0);
+  expect(queries).toBe(0);
+});
+
+test('reshapes a region, and the map still pans and zooms', async ({ page }) => {
+  await rectangle(page, ...MIDTOWN);
+  const before = await trips(page);
+  await page.mouse.click(700, 450);
+  await drag(page, [760, 490], [860, 560]);
+  await expect.poll(() => trips(page)).toBeGreaterThan(before);
+
+  const place = await outline(page);
+  await drag(page, [300, 300], [360, 340]);
+  await expect.poll(() => outline(page)).not.toBe(place);
+  const reshaped = await trips(page);
+  const zoomed = await outline(page);
+  await page.mouse.move(700, 470); // over the region
+  await page.mouse.wheel(0, -300);
+  await expect.poll(() => outline(page)).not.toBe(zoomed);
+  expect(await trips(page)).toBe(reshaped);
+});
