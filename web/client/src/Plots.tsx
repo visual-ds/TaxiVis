@@ -61,7 +61,7 @@ const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 /** The colour of a region group; every trip is drawn in ink. */
 export const plotColor = (group: number) => (group < 0 ? '#1d2329' : GROUP_COLORS[group]);
 
-// Time ranges compared with each other, where no trips are drawn: more colours fit.
+// Time ranges compared with each other, where no trips are drawn: D3's Category10.
 const RANGE_COLORS = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf'];
 /** The colour of the n-th range, from 1. */
 export const rangeColor = (range: number) => RANGE_COLORS[(range - 1) % RANGE_COLORS.length];

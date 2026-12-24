@@ -110,10 +110,10 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
   lateral controla el mapa activo (en Qt, cada mapa es una ventana con sus
   controles). Se enlazan por separado la posición y los pasos de tiempo; no el
   atributo ni la escala vertical de las gráficas, como hace Qt.
-- Colores de los grupos de regiones: seis (verde, rosa, violeta, aguamarina, dorado
-  y púrpura) más gris cuando se acaban, en lugar de los diez de Qt, para que
+- Colores de los grupos de regiones: el esquema Dark2 de D3 sin su naranja (seis
+  colores, más su gris cuando se acaban), en lugar de los diez de Qt, para que
   ninguno se parezca al azul y al rojo de los puntos. Los intervalos de Explore,
-  donde no hay puntos, conservan los diez colores.
+  donde no hay puntos, conservan los diez (Category10 de D3, los mismos de Qt).
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
@@ -121,8 +121,7 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
 ### 2026-12-24: regiones más visibles
 
 - Las regiones se dibujan sobre los viajes; antes los puntos tapaban el contorno.
-- Colores de grupo nuevos, sin azul, naranja ni rojo, comprobados para que se
-  distingan también con daltonismo.
+- Colores de grupo del esquema Dark2 de D3, sin azul, naranja ni rojo.
 
 ### 2026-12-24: herramientas de dibujo
 
