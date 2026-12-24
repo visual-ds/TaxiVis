@@ -1,4 +1,5 @@
 """Start the real server on a free port and exercise its HTTP API."""
+import csv
 import json
 import statistics
 import struct
@@ -36,6 +37,7 @@ streets = os.path.join(os.path.dirname(sample), 'manhattan_with_weights.txt')
 process = subprocess.Popen([server, sample, '--port', '0', '--neighborhoods', hoods, '--streets', streets], stdout=subprocess.PIPE, text=True)
 try:
     assert process.stdout.readline() == '10000 trips\n'
+    assert process.stdout.readline() == '132 neighborhoods by 48 hours\n'   # the table of trips by neighborhood and hour
     url = process.stdout.readline().split()[1]
     assert url.startswith('http://127.0.0.1:')
 
@@ -159,6 +161,31 @@ try:
     relative = get('/api/heatmap', {**day, 'ends': 'pickup', 'step': 4, 'relative': True})[1]
     assert len(relative) == len(plain) and relative != plain and min(relative[1056:]) < 128
     assert struct.unpack_from('<d', relative, 24) == struct.unpack_from('<d', plain, 24)
+    # Trips by neighborhood and hour, from the table counted at the start: pickups by the hour they start in.
+    both = {'start': '2013-01-13T00:00', 'end': '2013-01-15T00:00'}     # the two days of the table
+    table = {ends: json.loads(get('/api/hours', {**both, 'ends': ends})[1]) for ends in ('pickup', 'dropoff')}
+    assert table['pickup']['hours'] == 48 and len(table['pickup']['counts']) == 132 and len(table['pickup']['elsewhere']) == 48
+    rows = list(csv.reader(get('/api/export', {'start': '2013-01-01T00:00', 'end': '2013-02-01T00:00'})[1].decode().splitlines()))[1:]
+    for ends, column in (('pickup', 2), ('dropoff', 3)):               # against every trip, by the hour on its row
+        by_hour = [0] * 48
+        for row in rows:
+            if row[2][:8] not in ('01/13/13', '01/14/13'):              # the table leaves out trips that start outside it
+                continue
+            if row[column][:8] in ('01/13/13', '01/14/13'):
+                by_hour[(int(row[column][3:5]) - 13) * 24 + int(row[column][9:11])] += 1
+        places = table[ends]['counts'] + [table[ends]['elsewhere']]
+        assert [sum(place[hour] for place in places) for hour in range(48)] == by_hour, ends
+        assert sum(by_hour) > 9700 and max(map(sum, table[ends]['counts'])) > 600
+    # A neighborhood over those days has the trips a query finds there, when none of them ends later.
+    there = json.loads(get('/api/neighborhoods', {**both, 'ends': 'pickup'})[1])['counts']
+    assert [sum(place) for place in table['pickup']['counts']] == there
+    one = json.loads(get('/api/hours', {'start': '2013-01-13T08:00', 'end': '2013-01-13T09:00', 'ends': 'pickup'})[1])
+    assert one['hours'] == 1 and [place[0] for place in one['counts']] == [place[8] for place in table['pickup']['counts']]
+    before = json.loads(get('/api/hours', {'start': '2012-06-01T00:00', 'end': '2012-06-01T03:00', 'ends': 'dropoff'})[1])
+    assert before['elsewhere'] == [0, 0, 0] and not any(map(sum, before['counts']))   # outside the table there is nothing
+    for bad in [{'ends': 'either'}, {'end': '2013-01-13T08:30'}, {'start': '2013-01-13T09:00', 'end': '2013-01-13T09:00'},
+                {'start': '2011-01-01T00:00', 'end': '2013-01-13T09:00'}, {'ends': None}]:
+        assert get('/api/hours', {'start': '2013-01-13T08:00', 'end': '2013-01-13T09:00', 'ends': 'pickup', **bad})[0] == 400, bad
     # Routes along the streets: each trip within its own times.
     morning = {'start': '2013-01-13T08:00', 'end': '2013-01-13T09:00'}
     status, body = get('/api/routes', morning)
@@ -262,6 +289,7 @@ finally:
 # The same file as a sample of one trip in 24: answers are estimates of the real trips, with the half of their 95% interval.
 process = subprocess.Popen([server, sample, '--port', '0', '--neighborhoods', hoods, '--sample', '24'], stdout=subprocess.PIPE, text=True)
 try:
+    process.stdout.readline()
     process.stdout.readline()
     url = process.stdout.readline().split()[1]
     assert json.loads(get('/api/meta')[1])['sampleRate'] == 24

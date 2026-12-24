@@ -48,7 +48,9 @@ so changes to those go in both. The web version may go beyond it (TaxiVis++, in
 `PLAN-WEB.md`; literature in `doc/taxivis-plus-literature.md`). With `--sample RATE`
 the server answers estimates of the real trips with 95% margins
 (`web/server/Uncertainty.hpp`); `web_uncertainty_check` measures how often they hold.
-With a `reference` of comparable times it also answers what is usual (`Usual`, same file and check). Run it with `web/run.sh`; `npm test` in `web/client`
+With a `reference` of comparable times it also answers what is usual (`Usual`, same file and check).
+With `--neighborhoods` it counts at start the trips of every neighborhood in every hour (`web/server/PlaceHours.hpp`,
+read with `KdTrip::begin()` in file order, not through the index); `web_place_hours_check` compares it with the trips. Run it with `web/run.sh`; `npm test` in `web/client`
 drives the built client in Chrome. `-DTAXIVIS_WEB=OFF` leaves the server out.
 
 ## Data Management

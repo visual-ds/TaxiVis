@@ -7,7 +7,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
     web/run.sh      # y abrir http://127.0.0.1:8080
 
 **Ahora:** la versión web cubre la app Qt (fases 1 a 8) y empezó TaxiVis++: pasos 1
-y 2 hechos. **Sigue:** paso 3, la tabla interna de barrio por hora.
+a 3 hechos. **Sigue:** paso 4, la lista de lugares y horas inusuales.
 
 ## Decisiones
 
@@ -113,7 +113,7 @@ Etapa 1. Números en los que se puede confiar
   diferencia con días comparables. Falta en el mapa de calor y el histograma
 
 Etapa 2. La herramienta dice dónde mirar
-- [ ] 3. Tabla interna de barrio por hora
+- [x] 3. Tabla interna de barrio por hora
 - [ ] 4. Lista de lugares y horas inusuales; un clic abre esa consulta
 - [ ] 5. "Días como este"
 - [ ] 6. Prueba de robustez: ¿el hallazgo se mantiene si muevo un poco la región o la hora?
@@ -132,6 +132,11 @@ Etapa 4. Abrir la herramienta
 Para el paper hará falta además un modo de estudio, con efectos plantados y
 registro de interacción. No se hará: reescribir el motor, pronóstico con redes
 profundas, un chat autónomo ni realidad virtual.
+
+Por decidir: el índice del dataset grande tiene unos pocos viajes fuera de lugar
+(20 de 21,9 millones al consultar de dos en dos semanas), así que una consulta de
+pocas horas puede perder uno. Viene del índice original; se corrige
+reconstruyéndolo con `build_kdtrip`. Afecta igual a Qt y a la web.
 
 Por confirmar con el equipo original: cómo se hizo la muestra de 1 en 24 y por qué
 falta 2010. Los márgenes de error suponen lo que muestran los datos: cada 24.º
@@ -195,6 +200,29 @@ Cuentas de usuario, subida de datos y publicación en Internet.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: TaxiVis++, paso 3: tabla de barrio por hora
+
+- Al arrancar, el servidor cuenta los viajes de cada barrio en cada hora de los
+  datos: recogidas por la hora en que empiezan y destinos por la hora en que
+  terminan. Con el dataset grande son 132 barrios por 35 088 horas, 36 MB, y tarda
+  0,14 s (el arranque pasa de 0,44 a 0,58 s).
+- Para qué sirve: mirar muchos lugares y horas a la vez. Las horas de todos los
+  barrios para un día y sus ocho semanas de alrededor salen en menos de 1 ms cada
+  día; preguntar al índice hora por hora los cuatro años tarda minutos. Es la base
+  de los pasos 4 y 5. `POST /api/hours` la consulta.
+- El barrio de un punto sale ahora de una rejilla sobre los contornos, con las
+  mismas respuestas que antes: la paridad con Qt se mantiene (39 096 viajes por
+  barrio y 18 920 por destino).
+- `web_place_hours_check` compara la tabla con los viajes contados uno a uno
+  (75 012 números con 148 402 viajes de tres semanas al azar) y la rejilla con los
+  contornos en 837 814 puntos, incluidos los vértices de cada contorno.
+- La tabla tiene todos los viajes, sin regiones ni filtros, y una hora incluye los
+  viajes que empiezan en ella aunque terminen después; una consulta de esa hora
+  solo los que también terminan en ella.
+- Hallazgo: el índice del dataset grande tiene unos pocos viajes fuera de lugar.
+  La comprobación lo detectó porque una hora de 2011 daba 403 o 405 viajes según
+  el rango consultado. La tabla lee el archivo en orden y no lo hereda.
 
 ### 2026-12-24: barra lateral que cabe entera y leyenda sobre el mapa
 

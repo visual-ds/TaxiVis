@@ -9,6 +9,7 @@
 #include "Export.hpp"
 #include "HeatMap.hpp"
 #include "Neighborhoods.hpp"
+#include "PlaceHours.hpp"
 #include "Routes.hpp"
 #include <memory>
 #include "PopulatedDays.hpp"
@@ -505,6 +506,9 @@ int main(int argc, char **argv)
         std::unique_ptr<const Neighborhoods> neighborhoods;
         if (!neighborhoodFile.empty()) neighborhoods.reset(new Neighborhoods(neighborhoodFile));
         const std::string outlines = neighborhoods ? neighborhoods->geoJson() : std::string();
+        // Trips by neighborhood and hour, counted once: what looks at many places and hours reads it.
+        std::unique_ptr<const PlaceHours> placeHours;
+        if (neighborhoods) placeHours.reset(new PlaceHours(data, *neighborhoods));
         std::unique_ptr<const CityMap> streets;
         if (!streetFile.empty()) streets.reset(new CityMap(streetFile.c_str()));
         const std::string meta = metaResponse(data, bool(neighborhoods), bool(streets));
@@ -586,6 +590,30 @@ int main(int argc, char **argv)
             }, "application/json");
         }
 
+        if (placeHours) {
+            // Trips in the data of each neighborhood in each hour of a range of whole hours, from the table:
+            // pickups by the hour they start in, or dropoffs by the hour they end in, whatever else the trip does.
+            post("/api/hours", [&](const KdTrip &, const json::object &request) {
+                const Period period = parsePeriod(request);
+                const std::string ends = endsOf(request);
+                if (ends == "either") throw BadRequest("hours are of pickups or of dropoffs");
+                if (period.start % 3600 || period.end % 3600) throw BadRequest("hours need a range of whole hours");
+                const uint32_t first = period.start / 3600, hours = period.end / 3600 - first;
+                if (hours < 1 || hours > 24 * 366) throw BadRequest("hours need a range of 1 hour to 366 days");
+                const auto of = [&](size_t place) {
+                    json::array row;
+                    row.reserve(hours);
+                    for (uint32_t hour = first; hour < first + hours; ++hour)
+                        row.push_back(ends == "pickup" ? placeHours->pickups(place, hour, hour + 1) : placeHours->dropoffs(place, hour, hour + 1));
+                    return row;
+                };
+                json::array counts;
+                for (size_t place = 0; place + 1 < placeHours->places(); ++place) counts.push_back(of(place));
+                return json::serialize(json::object{{"start", period.start}, {"hours", hours}, {"counts", std::move(counts)},
+                                                    {"elsewhere", of(placeHours->places() - 1)}});
+            }, "application/json");
+        }
+
         if (streets) {
             // Little-endian: uint32 trips selected, trips looked at, routes, those of them along the streets (they
             // come first; the rest are straight) and points; then the points of each route as uint32, every point as float32 longitude, latitude, and every time as
@@ -616,7 +644,9 @@ int main(int argc, char **argv)
         // Port 0 picks a free one.
         const bool bound = port == 0 ? (port = server.bind_to_any_port(host)) > 0 : server.bind_to_port(host, port);
         if (!bound) throw std::runtime_error("cannot listen on " + host + ":" + std::to_string(port));
-        std::cout << data.tripCount() << " trips\nTaxiVis: http://" << (host == "0.0.0.0" ? "localhost" : host) << ':' << port << std::endl;
+        std::cout << data.tripCount() << " trips\n";
+        if (placeHours) std::cout << neighborhoods->size() << " neighborhoods by " << placeHours->hours() << " hours\n";
+        std::cout << "TaxiVis: http://" << (host == "0.0.0.0" ? "localhost" : host) << ':' << port << std::endl;
         return server.listen_after_bind() ? 0 : 1;
     } catch (const std::exception &error) {
         std::cerr << "taxivis_server: " << error.what() << std::endl;

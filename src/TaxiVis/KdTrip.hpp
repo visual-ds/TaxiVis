@@ -242,7 +242,8 @@ public:
         validate(nodeCount);
     }
 
-    Iterator begin()
+    // Every trip in the order of the file, whatever the index says of it.
+    Iterator begin() const
     {
         const KdNode *node = this->nodes;
         while (node<this->endNode && node->child_node!=0) node++;
@@ -250,7 +251,7 @@ public:
         return Iterator(reinterpret_cast<const Trip*>(&(node->median_value)), this->endNode);
     }
 
-    Iterator end()
+    Iterator end() const
     {
         return Iterator(reinterpret_cast<const Trip*>(this->endNode), this->endNode);
     }

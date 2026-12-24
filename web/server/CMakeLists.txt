@@ -18,6 +18,12 @@ if(BUILD_TESTING)
     target_include_directories(web_uncertainty_check PRIVATE ../../src/TaxiVis ${Boost_INCLUDE_DIRS})
     target_link_libraries(web_uncertainty_check PRIVATE Boost::iostreams)
     add_test(NAME web_uncertainty_check COMMAND web_uncertainty_check ${SAMPLE})
+    # The table of trips by neighborhood and hour against the trips counted one by one.
+    add_executable(web_place_hours_check ../tests/place_hours_check.cpp)
+    target_compile_features(web_place_hours_check PRIVATE cxx_std_17)
+    target_include_directories(web_place_hours_check PRIVATE ../../src/TaxiVis ${Boost_INCLUDE_DIRS})
+    target_link_libraries(web_place_hours_check PRIVATE Boost::iostreams Boost::json Threads::Threads)
+    add_test(NAME web_place_hours_check COMMAND web_place_hours_check ${SAMPLE} ${CMAKE_CURRENT_SOURCE_DIR}/../../data/neighborhoods.txt)
     # The desktop application is the reference for queries, plots, map layers and routes.
     find_package(Qt6 REQUIRED COMPONENTS Test)
     foreach(check query plot heat route)

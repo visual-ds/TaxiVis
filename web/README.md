@@ -148,6 +148,29 @@ picks years, months, weekdays and hours, such as the Mondays of May; Query joins
 those periods and Explore compares them. For Hurricane Sandy, as in the paper's
 Figure 12, explore October 28, 2012 with steps of one day.
 
+## Trips by neighborhood and hour
+
+With `--neighborhoods` the server counts, when it starts, the trips of every
+neighborhood in every hour of the data: pickups by the hour they start in and
+dropoffs by the hour they end in (`server/PlaceHours.hpp`). What looks at many
+places and hours at once reads that table instead of the trips: the hours of every
+neighborhood for a day take under a millisecond, and asking the index hour by hour
+for the four years takes minutes.
+With the large dataset it is 132 neighborhoods by 35,088 hours, 36 MB, counted in
+0.14 s.
+
+The table holds every trip, whatever the regions and filters of a query, and an
+hour has the trips that start in it even when they end later; a query for that
+hour only has those that also end in it. The neighborhood of a place comes from a
+grid over the outlines, which answers as they do (`server/Neighborhoods.hpp`).
+`web_place_hours_check DATA.kdtrip NEIGHBORHOODS.txt [WEEKS]` compares the table
+with the trips counted one by one, and the grid with the outlines.
+
+It reads the file in order, not through the index. The index of the large dataset
+has a few trips out of place, so a query for a short time can miss one: asked two
+weeks at a time, queries find 20 trips fewer than the 21,939,970 of the file, and
+the check says so. Queries for a year or more find them all.
+
 ## Layout
 
 - `server/`: C++ without Qt. Reads the index with `src/TaxiVis/KdTrip.hpp`.
@@ -181,6 +204,10 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
   `{ranges, constraints?, filters?, ends}` the trips of each in the data as `counts`, with
   `estimates` and `margins`, in the same order; with `origin`, a position in that order, those picked up there by
   where they are dropped off. With `reference` (see `/api/aggregate`), also `usual` and `references`.
+- `POST /api/hours` with `{start, end, ends}`, a range of whole hours of up to 366
+  days and `"pickup"` or `"dropoff"`, answers from the table below: `hours`, the
+  trips in the data of each neighborhood in each of them as `counts`, in the order
+  of the outlines, and those of everywhere else as `elsewhere`.
 - `POST /api/routes` with `{ranges, constraints?, filters?, limit?}` answers the
   routes of the animation, with `straight: true` also of the trips off the street map: uint32 trips selected, trips looked at, routes, those of
   them along the streets (first; the others are straight) and points; the points of each route as uint32; every point as float32 longitude,
