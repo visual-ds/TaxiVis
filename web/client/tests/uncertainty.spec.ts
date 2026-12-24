@@ -112,9 +112,12 @@ test('marks the neighborhoods with too few trips to tell', async ({ page }) => {
   await page.getByLabel('Neighborhoods').check();
   await expect(page.getByTestId('most')).toHaveText(/^≈ [\d,]{5,}$/);
   const box = (await page.getByTestId('map').boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.move(box.x + box.width / 2 + 3, box.y + box.height / 2 + 3);
-  await expect(page.getByRole('tooltip')).toContainText(/≈ [\d,]+ ± [\d,]+pickups/);
+  // The layer is drawn a moment after its numbers arrive: the pointer goes over it until it answers.
+  await expect(async () => {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.move(box.x + box.width / 2 + 3, box.y + box.height / 2 + 3);
+    await expect(page.getByRole('tooltip')).toContainText(/≈ [\d,]+ ± [\d,]+pickups/, { timeout: 500 });
+  }).toPass();
   await expect(page.getByRole('tooltip')).not.toContainText('too few');
   // Far from Manhattan, a neighborhood with a handful of trips or none.
   await page.getByRole('button', { name: 'Zoom out' }).click();

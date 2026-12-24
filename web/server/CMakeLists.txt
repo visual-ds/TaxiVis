@@ -30,6 +30,12 @@ if(BUILD_TESTING)
     target_include_directories(web_unusual_check PRIVATE ../../src/TaxiVis ${Boost_INCLUDE_DIRS})
     target_link_libraries(web_unusual_check PRIVATE Boost::iostreams Boost::json Threads::Threads)
     add_test(NAME web_unusual_check COMMAND web_unusual_check)
+    # Whether the search for similar days finds the days that are alike.
+    add_executable(web_similar_check ../tests/similar_check.cpp)
+    target_compile_features(web_similar_check PRIVATE cxx_std_17)
+    target_include_directories(web_similar_check PRIVATE ../../src/TaxiVis ${Boost_INCLUDE_DIRS})
+    target_link_libraries(web_similar_check PRIVATE Boost::iostreams Boost::json Threads::Threads)
+    add_test(NAME web_similar_check COMMAND web_similar_check)
     # The desktop application is the reference for queries, plots, map layers and routes.
     find_package(Qt6 REQUIRED COMPONENTS Test)
     foreach(check query plot heat route)

@@ -11,6 +11,7 @@
 #include "Neighborhoods.hpp"
 #include "PlaceHours.hpp"
 #include "Routes.hpp"
+#include "Similar.hpp"
 #include "Unusual.hpp"
 #include <memory>
 #include "PopulatedDays.hpp"
@@ -687,6 +688,63 @@ int main(int argc, char **argv)
                 return json::serialize(json::object{
                     {"start", period.start}, {"hours", hours}, {"clock", changed}, {"found", stretches.size()}, {"stretches", std::move(list)},
                     {"references", json::object{{"asked", asked.size()}, {"used", used}, {"needed", kFewPeriods}}}});
+            }, "application/json");
+        }
+
+        if (placeHours) {
+            // The days of the data most like a range of whole days, by the trips they have in common with it in each
+            // neighborhood and hour; of every trip, whatever else it does.
+            post("/api/similar", [&](const KdTrip &, const json::object &request) {
+                const Period period = parsePeriod(request);
+                const std::string ends = endsOf(request);
+                if (period.start % 3600 || period.end % 3600) throw BadRequest("similar days need a range of whole hours");
+                const int64_t first = period.start / 3600;
+                const uint32_t hours = uint32_t(period.end / 3600 - first);
+                if (hours < 1 || hours > 24 * 7) throw BadRequest("similar days need a range of 1 hour to 7 days");
+                const json::value *most = request.if_contains("limit");
+                const int64_t limit = most ? most->to_number<int64_t>() : 12;
+                if (limit < 1 || limit > 100) throw BadRequest("limit must be between 1 and 100");
+                const HourCounts counts = [&](size_t place, bool dropoffs, int64_t from, int64_t to) -> uint32_t {
+                    if (to <= 0 || from >= int64_t(UINT32_MAX)) return 0;
+                    const uint32_t low = uint32_t(std::max<int64_t>(0, from)), high = uint32_t(std::min<int64_t>(UINT32_MAX, to));
+                    return dropoffs ? placeHours->dropoffs(place, low, high) : placeHours->pickups(place, low, high);
+                };
+                // Every day of the table, from the same time of day as the range.
+                std::vector<int64_t> starts;
+                const time_t began = period.start;
+                struct tm clock;
+                localtime_r(&began, &clock);
+                for (int64_t day = int64_t(placeHours->firstHour()) / 24 - 1; day * 24 < int64_t(placeHours->firstHour()) + placeHours->hours(); ++day) {
+                    const time_t noon = time_t(day) * 86400 + 43200 + 5 * 3600; // within that day in New York, whatever the season
+                    struct tm local;
+                    localtime_r(&noon, &local);
+                    local.tm_hour = clock.tm_hour;
+                    local.tm_min = local.tm_sec = 0;
+                    local.tm_isdst = -1;
+                    const int64_t start = int64_t(mktime(&local)) / 3600;
+                    if (start >= int64_t(placeHours->firstHour()) && start + hours <= int64_t(placeHours->firstHour()) + placeHours->hours()) starts.push_back(start);
+                }
+                const size_t places = neighborhoods->size();
+                const SimilarAnswer answer = similarDays(counts, places, first, hours, starts, ends != "dropoff", ends != "pickup", size_t(limit));
+                // The trips of the whole city hour by hour, to draw each day over the one asked about.
+                const auto series = [&](int64_t start) {
+                    json::array values;
+                    for (uint32_t hour = 0; hour < hours; ++hour) {
+                        double sum = 0;
+                        for (size_t place = 0; place <= places; ++place) {
+                            if (ends != "dropoff") sum += counts(place, false, start + hour, start + hour + 1);
+                            if (ends != "pickup") sum += counts(place, true, start + hour, start + hour + 1);
+                        }
+                        values.push_back(dataset.rate * sum);
+                    }
+                    return values;
+                };
+                json::array days;
+                for (const SimilarDay &day : answer.days)
+                    days.push_back(json::object{{"start", day.first * 3600}, {"alike", day.alike}, {"trips", dataset.rate * day.trips}, {"series", series(day.first)}});
+                return json::serialize(json::object{
+                    {"start", period.start}, {"hours", hours}, {"trips", dataset.rate * answer.trips}, {"ceiling", answer.ceiling}, {"looked", answer.looked},
+                    {"series", series(first)}, {"days", std::move(days)}});
             }, "application/json");
         }
 

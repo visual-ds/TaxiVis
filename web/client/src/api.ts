@@ -245,3 +245,27 @@ export async function fetchUnusual(range: TimeRange, ends: RegionType, reference
   const body = JSON.stringify({ ...range, ends, reference });
   return (await checked(await fetch('/api/unusual', { method: 'POST', body, signal }))).json();
 }
+
+/** A day of the data, by how much it is like the one asked about. */
+export interface SimilarDay {
+  start: number; // seconds since the epoch
+  alike: number; // the share of trips the two have in common, neighborhood by neighborhood and hour by hour
+  trips: number; // the real trips
+  series: number[]; // of the whole city, hour by hour
+}
+
+export interface Similar {
+  start: number; // of the day asked about, in seconds since the epoch
+  hours: number;
+  trips: number;
+  ceiling: number; // what two samples of that same day would have in common: no day can be more alike
+  looked: number; // days compared
+  series: number[];
+  days: SimilarDay[]; // the most alike first
+}
+
+/** The days of the data most like a range of whole days of up to a week: of every trip, whatever the regions and filters. */
+export async function fetchSimilar(range: TimeRange, ends: RegionType, signal: AbortSignal): Promise<Similar> {
+  const body = JSON.stringify({ ...range, ends });
+  return (await checked(await fetch('/api/similar', { method: 'POST', body, signal }))).json();
+}

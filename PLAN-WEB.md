@@ -7,7 +7,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
     web/run.sh      # y abrir http://127.0.0.1:8080
 
 **Ahora:** la versión web cubre la app Qt (fases 1 a 8) y empezó TaxiVis++: pasos 1
-a 4 hechos. **Sigue:** paso 5, "días como este".
+a 5 hechos. **Sigue:** paso 6, la prueba de robustez.
 
 ## Decisiones
 
@@ -115,7 +115,7 @@ Etapa 1. Números en los que se puede confiar
 Etapa 2. La herramienta dice dónde mirar
 - [x] 3. Tabla interna de barrio por hora
 - [x] 4. Lista de lugares y horas inusuales; un clic abre esa consulta
-- [ ] 5. "Días como este"
+- [x] 5. "Días como este"
 - [ ] 6. Prueba de robustez: ¿el hallazgo se mantiene si muevo un poco la región o la hora?
 
 Etapa 3. Explicar y contar lo encontrado
@@ -196,10 +196,34 @@ Cuentas de usuario, subida de datos y publicación en Internet.
   los de Qt.
 - Propinas por viaje y por milla: la web usa solo viajes con tarjeta, salvo que se
   pida lo contrario; Qt promedia sobre todos. Pago y pasajeros solo se filtran en la web.
-- "Versus" (comparar con lo usual) y la pestaña "Unusual" solo existen en la web.
+- "Versus" (comparar con lo usual) y las pestañas "Unusual" y "Similar days" solo
+  existen en la web.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: TaxiVis++, paso 5: días como este
+
+- Pestaña "Similar days": los días de los datos más parecidos al día consultado.
+  Cada fila dibuja ese día hora a hora sobre la forma del día consultado, con sus
+  viajes y cuánto tienen en común. Un clic consulta ese día; "Explore them" abre el
+  día y los nueve más parecidos lado a lado, con mapas de calor y gráficas juntas.
+- Parecido: la parte de los viajes que los dos días tienen en común, barrio por
+  barrio y hora por hora. Un día con el mismo ritmo y la mitad de viajes tiene dos
+  tercios en común.
+- La muestra pone un techo: dos muestras del mismo día no coincidirían del todo.
+  La marca en cada barra dice cuánto coincidirían; un día que la alcanza es tan
+  parecido como los datos permiten decir.
+- Ejemplos: un martes cualquiera llega al 99 % de esa marca con otros martes y
+  miércoles; Navidad de 2012 encuentra las de 2011 y 2009; el lunes de Sandy no
+  comparte más del 59 % con ningún día, frente a una marca del 83 %.
+- Medido con `web_similar_check`: los días de tormenta plantados entre días
+  corrientes se encuentran entre sí 240 de 240 veces; en el dataset grande, el día
+  más parecido a cada día es de su mismo tipo (laborable o fin de semana) el 98,8 %
+  de las veces. Tarda de 12 a 22 ms por día.
+- Límites: es de toda la ciudad y todos los viajes, sin regiones ni filtros; una
+  semana como máximo. Falta la otra mitad de la idea, "barrios con el mismo
+  ritmo", que necesita una forma de elegir el barrio.
 
 ### 2026-12-24: TaxiVis++, paso 4: lugares y horas inusuales
 

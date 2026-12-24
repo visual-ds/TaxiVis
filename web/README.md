@@ -89,6 +89,29 @@ neighborhood with 2,000 trips an hour that loses half of them from 4 to 8 PM is
 found nine times in ten, one with 1,000 trips four times in ten, and one with 500
 almost never. Days when the clock changes are not compared, nor more than 31 days.
 
+## Days like this one
+
+The Similar days tab lists the days of the data most like the day in view, by the
+trips the two have in common: in every neighborhood and hour, the trips of the day
+that has fewer there, over the average of both. A day with the same rhythm and half
+the trips has two thirds in common; one with as many trips at other hours or in
+other places has few. Each row draws that day's trips hour by hour over the shape
+of the day in view, with its trips and how many more or fewer they are. Clicking a
+row queries that day, and "Explore them" opens the day and the nine most alike side
+by side, as heat maps with their plots together.
+
+Counting leaves its mark: two samples of the very same day would not have every
+trip in common. The mark on each bar says how much they would, so a day that
+reaches it is as alike as the data can tell. An ordinary Tuesday reaches 99% of that
+mark with other Tuesdays and Wednesdays; Christmas 2012 finds the Christmas days of
+2011 and 2009; and the Monday of hurricane Sandy has no more than 59% in common with
+any day, against a mark of 83%. Like the Unusual tab it is of every trip, whatever
+the regions and filters, of the whole days the query touches, a week at most, and
+takes 12 to 22 ms for a day (`server/Similar.hpp`). `web_similar_check [DATA.kdtrip
+NEIGHBORHOODS.txt]` plants storm days among ordinary ones and checks that they find
+each other and that the mark is right; with the large dataset, the day most like a
+day is of its kind, weekday or weekend, for 98.8% of the days.
+
 ## Regions
 
 Choose Pickup, Dropoff
@@ -241,6 +264,12 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
   since the epoch, `trips` and `margin`, `usual`, how far `beyond` it and its `series`
   hour by hour over the range. `clock` says that the clock changes in the range, and
   then nothing is compared.
+- `POST /api/similar` with `{start, end, ends, limit?}`, a range of whole hours of up
+  to 7 days, answers the `days` of the data most like it, at most `limit` (12) of the
+  `looked` at: for each its `start` in seconds since the epoch, the share of trips
+  `alike`, its `trips` and its `series` of the whole city hour by hour. `ceiling` is
+  what two samples of the range itself would have in common, and `trips` and `series`
+  are its own.
 - `POST /api/routes` with `{ranges, constraints?, filters?, limit?}` answers the
   routes of the animation, with `straight: true` also of the trips off the street map: uint32 trips selected, trips looked at, routes, those of
   them along the streets (first; the others are straight) and points; the points of each route as uint32; every point as float32 longitude,

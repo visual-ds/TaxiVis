@@ -7,6 +7,7 @@ import {
 import { Dataset, type UsualValue } from './estimate';
 import { Legend } from './Legend';
 import { MapView, ZOOM_OFFSET, type Camera, type MapHandle } from './MapView';
+import type { Exploration } from './TimeControls';
 import { Playback } from './Playback';
 import { NeighborhoodLayer, outlineOf, PlaceOutline } from './Neighborhoods';
 import { Plots, type PlotState } from './Plots';
@@ -38,10 +39,11 @@ interface Props {
   onMap: (id: number, map: MapLibre | null) => void;
   onActivate: (id: number) => void;
   onClose: (id: number) => void;
+  onExplore: (exploration: Exploration) => void; // times to compare side by side
 }
 
 /** A view: its map with the layers it asks the server for, and its plots. */
-export function MapPane({ view, number, active, alone, outlines, alert, plotsLinked, yRange, onChange, onPlots, onExtent, onQuery, onSummary, onMap, onActivate, onClose }: Props) {
+export function MapPane({ view, number, active, alone, outlines, alert, plotsLinked, yRange, onChange, onPlots, onExtent, onQuery, onSummary, onMap, onActivate, onClose, onExplore }: Props) {
   const { id, ranges, graph, filters, type, showAll, showTrips, showHeat, showHoods, showRoutes, straightRoutes, heatRelative, hoodFlows } = view;
   const [zoom, setZoom] = useState(view.camera ? Math.floor(view.camera.zoom + ZOOM_OFFSET + 1e-6) : 12);
   const [trips, setTrips] = useState<Trips | null>(null);
@@ -179,8 +181,11 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
     if (shown.current && !shown.current.getBounds().contains([lon, lat])) shown.current.easeTo({ center: [lon, lat] });
   }, [outlines, change]);
   const listing = useMemo(
-    () => ({ type, reference: view.reference, ready: !!outlines, onOpen: openStretch, onPoint: setSpot }),
-    [type, view.reference, outlines, openStretch],
+    () => ({
+      type, reference: view.reference, ready: !!outlines, onOpen: openStretch, onPoint: setSpot,
+      onDay: (range: TimeRange) => onQuery(id, [range]), onExplore: (periods: TimeRange[]) => onExplore({ periods }),
+    }),
+    [type, view.reference, outlines, openStretch, onQuery, id, onExplore],
   );
 
   const wrong = error ?? (active ? alert : null);

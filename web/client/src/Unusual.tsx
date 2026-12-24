@@ -86,7 +86,7 @@ export function UnusualList({ ranges, type, reference, ready, onOpen, onPoint, o
       <table>
         <caption>
           <b>{day}</b> · {ENDS[type].toLowerCase()} by neighborhood, against {against} · every trip, whatever the regions and filters
-          <span data-testid="stretches">
+          <span data-testid="stretches" className="count">
             {data.found > data.stretches.length ? `The ${data.stretches.length} largest of ${data.found} differences` : `${data.found} ${data.found === 1 ? 'difference' : 'differences'}, the largest first`}
           </span>
         </caption>

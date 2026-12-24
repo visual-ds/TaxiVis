@@ -215,7 +215,7 @@ export function App() {
           <MapPane
             key={each.id} view={each} number={i + 1} active={each.id === view.id} alone={views.length === 1} outlines={outlines} alert={error}
             plotsLinked={plotsLinked && views.length > 1} yRange={yRange} onPlots={plot} onExtent={measure}
-            onChange={change} onQuery={query} onSummary={summarize} onMap={register} onActivate={setActiveId} onClose={close}
+            onChange={change} onQuery={query} onSummary={summarize} onMap={register} onActivate={setActiveId} onClose={close} onExplore={setExploration}
           />
         ))}
       </div>

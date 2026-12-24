@@ -52,7 +52,8 @@ With a `reference` of comparable times it also answers what is usual (`Usual`, s
 With `--neighborhoods` it counts at start the trips of every neighborhood in every hour (`web/server/PlaceHours.hpp`,
 read with `KdTrip::begin()` in file order, not through the index); `web_place_hours_check` compares it with the trips.
 `web/server/Unusual.hpp` finds in that table the neighborhoods and hours far from usual; `web_unusual_check` plants changes
-and counts false alarms, and its limit (`kStandsOut`) should only change with those measurements. Run it with `web/run.sh`; `npm test` in `web/client`
+and counts false alarms, and its limit (`kStandsOut`) should only change with those measurements. `web/server/Similar.hpp`
+finds the days most like a day (`web_similar_check`). Run it with `web/run.sh`; `npm test` in `web/client`
 drives the built client in Chrome. `-DTAXIVIS_WEB=OFF` leaves the server out.
 
 ## Data Management

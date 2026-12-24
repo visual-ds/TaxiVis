@@ -217,6 +217,18 @@ try:
     for bad in [{'reference': []}, {'reference': None}, {'ends': 'x'}, {'end': '2013-01-13T09:30'}, {'end': '2013-03-01T00:00'}, {'limit': 0},
                 {'limit': 201}, {'reference': [[span(2, 4), span(3, 5)]]}]:
         assert get('/api/unusual', {**span(8, 10), 'ends': 'pickup', 'reference': night, **bad})[0] == 400, bad
+    # Days like a day, by the trips they have in common in each neighborhood and hour. The bundled trips have
+    # hardly another day, so there is little to find; web_similar_check plants days to find.
+    alike = json.loads(get('/api/similar', {**day, 'ends': 'pickup'})[1])
+    assert alike['hours'] == 24 and len(alike['series']) == 24
+    assert alike['trips'] == sum(alike['series']) == sum(sum(place[:24]) for place in table['pickup']['counts'] + [table['pickup']['elsewhere']])
+    assert 0.5 < alike['ceiling'] < 1 and alike['looked'] == len(alike['days']) <= 1
+    for each in alike['days']:                                           # the day after, with a handful of trips
+        assert each['start'] == alike['start'] + 86400 and 0 <= each['alike'] < 0.05 and each['trips'] == sum(each['series']) < 100
+    morning = json.loads(get('/api/similar', {**span(8, 10), 'ends': 'either', 'limit': 3})[1])
+    assert morning['hours'] == 2 and morning['trips'] > 2 * 500 and all(each['start'] % 3600 == 0 for each in morning['days'])
+    for bad in [{'ends': 'x'}, {'end': '2013-01-13T09:30'}, {'end': '2013-01-21T00:00'}, {'limit': 0}, {'limit': 101}, {'start': 5}]:
+        assert get('/api/similar', {**span(8, 10), 'ends': 'pickup', **bad})[0] == 400, bad
     # Routes along the streets: each trip within its own times.
     morning = {'start': '2013-01-13T08:00', 'end': '2013-01-13T09:00'}
     status, body = get('/api/routes', morning)

@@ -232,7 +232,7 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .unusual table { width: 100%; border-collapse: collapse; }
 .unusual caption { padding: 2px 0 6px; text-align: left; color: var(--muted); }
 .unusual caption b { font-weight: 600; color: var(--ink); }
-.unusual caption span { float: right; }
+.unusual caption > span { float: right; }
 .unusual thead th { position: sticky; top: 0; z-index: 1; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--line); background: #fff; font-weight: 400; text-align: left; white-space: nowrap; color: var(--muted); }
 .unusual tbody tr { cursor: pointer; }
 .unusual tbody tr:hover, .unusual tbody tr:focus-within { background: var(--track); }
@@ -244,12 +244,19 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .unusual .away { width: 150px; font-weight: 600; color: var(--ink); }
 .unusual .bar { display: inline-block; width: 72px; height: 8px; margin-right: 8px; vertical-align: middle; text-align: left; border-radius: 2px; background: var(--track); }
 .unusual .bar i { display: block; height: 100%; min-width: 2px; border-radius: 2px; }
+/* Days alike: how much they have in common, with a mark where two samples of the same day would be */
+.similar .bar { position: relative; }
+.similar .bar i { background: #6b747d; }
+.similar .bar u { position: absolute; top: -3px; bottom: -3px; width: 1.5px; background: var(--ink); }
+.unusual caption span span { margin-right: 10px; }
+.unusual caption button { height: 22px; padding: 0 8px; font-size: 12px; }
 @container (max-width: 760px) {
-  .unusual .spark, .unusual .usually, .unusual caption span { display: none; }
+  .unusual .spark, .unusual .usually, .unusual caption .count { display: none; }
   .unusual .away { width: auto; }
   .unusual .bar { width: 36px; }
 }
 @container (max-width: 520px) {
+  .plots nav .seg { display: flex; flex-wrap: wrap; }
   .plots nav .seg button { padding: 0 6px; white-space: nowrap; }
   .unusual { padding: 0 10px 8px; }
   .unusual .bar { display: none; }
