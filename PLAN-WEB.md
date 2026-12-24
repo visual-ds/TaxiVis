@@ -6,7 +6,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 
     web/run.sh      # y abrir http://127.0.0.1:8080
 
-**Ahora:** fase 2 terminada. **Sigue:** fase 3, gráficas.
+**Ahora:** fase 3 terminada. **Sigue:** fase 4, Explore y mapa de calor.
 
 ## Decisiones
 
@@ -37,12 +37,14 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 - [x] Agrupar y desagrupar, con un color por grupo
 - [x] Tests: reglas de grupos y enlaces, y dibujo en el navegador
 
-## Fase 3. Gráficas
+## Fase 3. Gráficas ✅
 
-- [ ] `POST /api/aggregate`, comparado con Qt
-- [ ] Serie temporal, con todos los atributos y Num Bins
-- [ ] Histograma
-- [ ] Scatter
+- [x] `POST /api/aggregate`, comparado con Qt
+- [x] Serie temporal, con todos los atributos y Num Bins
+- [x] Elegir un intervalo de tiempo arrastrando sobre la serie
+- [x] Histograma
+- [x] Scatter
+- [x] Tests: `web_plot_parity` (comparación con los widgets de Qt) y navegador
 
 ## Fase 4. Explore y mapa de calor
 
@@ -55,7 +57,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 
 - [ ] Varios mapas enlazados
 - [ ] Capa de barrios
-- [ ] Filtros por atributo
+- [ ] Filtros por atributo (en Qt, intervalos elegidos en el histograma)
 - [ ] Exportar CSV
 - [ ] Enlaces que guardan la vista
 
@@ -78,8 +80,26 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
 - Una flecha se selecciona solo cerca de su trazo; en Qt, también en su prolongación.
 - Los vértices se ajustan al seleccionar la región (en Qt, con Option-clic), si
   tiene 40 o menos.
+- **Unidades.** La app Qt dibuja en centésimas algunos atributos que rotula en
+  dólares o millas: en la serie, Fare y Tips per Mile, Tolls Amount y Tolls per
+  Trip salen 100 veces menores; en el scatter, Distance sale 100 veces mayor. La
+  web usa las unidades correctas. Falta decidir si se corrige en Qt.
+- Un intervalo con viajes pero sin millas da 0 por milla; Qt dibuja el total.
+- En el scatter, la velocidad no se trunca a un número entero y se dibujan hasta
+  20 000 puntos, repartidos; los ejes cubren todos los viajes.
+- La serie dibuja cada valor en el centro de su intervalo; Qt, al inicio.
+- 24 intervalos en la serie y 50 en el histograma al abrir (10 en Qt).
+- Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: fase 3
+
+- Los valores de las tres gráficas coinciden con los widgets de Qt en 24 consultas
+  aleatorias, con la muestra y con el dataset grande (57 697 valores).
+- Respuesta con el dataset grande: serie e histograma, 5 ms un día y 17 ms un mes;
+  scatter, 7 ms un día y 57 ms un mes.
+- Del 21 de octubre al 4 de noviembre de 2012 se ve la caída por el huracán Sandy.
 
 ### 2026-12-24: fase 2
 

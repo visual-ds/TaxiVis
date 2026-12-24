@@ -1,0 +1,256 @@
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+
+type Range = [low: number, high: number];
+
+export type Mark =
+  | { kind: 'line' | 'points'; group: number; x: number[]; y: number[] }
+  | { kind: 'bars'; group: number; x: number[]; y: number[]; width: number }; // x is the left edge
+
+export interface Tick {
+  at: number;
+  lines: string[];
+}
+
+interface Props {
+  x: Range;
+  y: Range;
+  xLabel: string;
+  yLabel: string;
+  marks: Mark[];
+  color: (group: number) => string;
+  title: (index: number) => string; // of a position of the lines or bars
+  ticks?: (from: number, to: number, count: number) => Tick[]; // of the horizontal axis
+  /** With it, dragging picks a horizontal range; without it, dragging pans and the wheel zooms. */
+  onSelect?: (from: number, to: number) => void;
+}
+
+const MARGIN = { left: 74, right: 34, top: 10, bottom: 42 };
+const RADIUS = 3;
+
+function roundTicks([low, high]: Range, count: number): Tick[] {
+  const raw = (high - low) / Math.max(1, count);
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((n) => n * power).find((n) => n >= raw * 0.999)!;
+  const digits = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+  const format = new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const ticks: Tick[] = [];
+  for (let n = Math.ceil(low / step - 1e-9) + 0; /* not -0 */ n * step <= high + step * 1e-9; ++n) ticks.push({ at: n * step, lines: [format.format(n * step)] });
+  return ticks;
+}
+
+export function Chart(props: Props) {
+  const { x, y, xLabel, yLabel, marks, color, title, ticks, onSelect } = props;
+  const box = useRef<SVGSVGElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [view, setView] = useState<{ of: Mark[]; x: Range; y: Range } | null>(null); // after zooming
+  const [pointer, setPointer] = useState<[number, number] | null>(null);
+  const [drag, setDrag] = useState<{ from: [number, number]; x: Range; y: Range } | null>(null);
+
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setSize({ width: entry.contentRect.width, height: entry.contentRect.height }));
+    observer.observe(box.current!);
+    return () => observer.disconnect();
+  }, []);
+
+  // New data starts without zoom.
+  const zoomed = view?.of === marks ? view : null;
+  const xRange = zoomed?.x ?? x;
+  const yRange = zoomed?.y ?? y;
+  const [width, height] = [Math.max(1, size.width - MARGIN.left - MARGIN.right), Math.max(1, size.height - MARGIN.top - MARGIN.bottom)];
+  const toX = (value: number) => MARGIN.left + ((value - xRange[0]) / (xRange[1] - xRange[0])) * width;
+  const toY = (value: number) => MARGIN.top + height - ((value - yRange[0]) / (yRange[1] - yRange[0])) * height;
+  const fromX = (pixel: number) => xRange[0] + ((pixel - MARGIN.left) / width) * (xRange[1] - xRange[0]);
+  const fromY = (pixel: number) => yRange[0] + ((MARGIN.top + height - pixel) / height) * (yRange[1] - yRange[0]);
+  const inside = (pixel: number) => Math.min(MARGIN.left + width, Math.max(MARGIN.left, pixel));
+  const scatter = marks[0]?.kind === 'points';
+
+  useEffect(() => {
+    const element = box.current!;
+    if (onSelect) return;
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const bounds = element.getBoundingClientRect();
+      const factor = Math.exp(Math.max(-100, Math.min(100, event.deltaY)) * 0.004);
+      const around = (range: Range, centre: number): Range => [centre + (range[0] - centre) * factor, centre + (range[1] - centre) * factor];
+      setView({
+        of: marks,
+        x: around(xRange, fromX(inside(event.clientX - bounds.left))),
+        y: scatter ? around(yRange, fromY(event.clientY - bounds.top)) : yRange, // bars keep their baseline
+      });
+    };
+    element.addEventListener('wheel', wheel, { passive: false }); // React's are passive
+    return () => element.removeEventListener('wheel', wheel);
+  });
+
+  useLayoutEffect(() => {
+    const surface = canvas.current;
+    if (!surface || !size.width) return;
+    const ratio = window.devicePixelRatio || 1;
+    surface.width = size.width * ratio;
+    surface.height = size.height * ratio;
+    const context = surface.getContext('2d')!;
+    context.scale(ratio, ratio);
+    context.beginPath();
+    context.rect(MARGIN.left, MARGIN.top, width, height);
+    context.clip();
+    for (const mark of marks) {
+      if (mark.kind !== 'points') continue;
+      context.fillStyle = color(mark.group);
+      context.globalAlpha = mark.group < 0 ? 0.15 : 0.3; // overlaps show the density
+      mark.x.forEach((value, i) => {
+        context.beginPath();
+        context.arc(toX(value), toY(mark.y[i]), RADIUS, 0, 7);
+        context.fill();
+      });
+    }
+  }, [marks, size, xRange[0], xRange[1], yRange[0], yRange[1]]);
+
+  const place = (event: PointerEvent): [number, number] => {
+    const bounds = box.current!.getBoundingClientRect();
+    return [event.clientX - bounds.left, event.clientY - bounds.top];
+  };
+  const move = (event: PointerEvent) => {
+    const at = place(event);
+    setPointer(at);
+    if (!drag || onSelect) return;
+    const shift = (range: Range, by: number): Range => [range[0] + by, range[1] + by];
+    setView({
+      of: marks,
+      x: shift(drag.x, ((drag.from[0] - at[0]) / width) * (drag.x[1] - drag.x[0])),
+      y: scatter ? shift(drag.y, ((at[1] - drag.from[1]) / height) * (drag.y[1] - drag.y[0])) : drag.y,
+    });
+  };
+  const up = (event: PointerEvent) => {
+    setDrag(null);
+    if (!drag || !onSelect) return;
+    const [a, b] = [inside(drag.from[0]), inside(place(event)[0])].sort((p, q) => p - q);
+    if (b - a >= 4) onSelect(fromX(a), fromX(b));
+  };
+
+  const over = pointer && !drag && pointer[0] >= MARGIN.left && pointer[0] <= MARGIN.left + width && pointer[1] <= MARGIN.top + height ? pointer : null;
+  const tip = over && describe(over);
+
+  function describe(at: [number, number]): { x: number; y: number; body: ReactNode; mark: ReactNode } | null {
+    const format = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+    if (scatter) {
+      let best = { distance: 12, x: 0, y: 0, group: 0 };
+      for (const mark of marks) {
+        mark.x.forEach((value, i) => {
+          const distance = Math.hypot(toX(value) - at[0], toY(mark.y[i]) - at[1]);
+          if (distance < best.distance) best = { distance, x: value, y: mark.y[i], group: mark.group };
+        });
+      }
+      if (best.distance === 12) return null;
+      const [px, py] = [toX(best.x), toY(best.y)];
+      return {
+        x: px,
+        y: py,
+        body: <><div><strong>{format.format(best.x)}</strong>{xLabel}</div><div><strong>{format.format(best.y)}</strong>{yLabel}</div></>,
+        mark: <circle cx={px} cy={py} r={RADIUS + 2} fill="none" stroke="#1d2329" strokeWidth={1.5} />,
+      };
+    }
+    const first = marks[0];
+    if (!first) return null;
+    const value = fromX(at[0]);
+    const index = first.kind === 'bars'
+      ? first.x.findLastIndex((left) => left <= value)
+      : first.x.reduce((best, position, i) => (Math.abs(position - value) < Math.abs(first.x[best] - value) ? i : best), 0);
+    if (index < 0 || (first.kind === 'bars' && value > first.x[index] + first.width)) return null;
+    const px = toX(first.x[index]);
+    return {
+      x: at[0],
+      y: at[1],
+      body: (
+        <>
+          <p>{title(index)}</p>
+          {marks.map((mark) => (
+            <div key={mark.group}><i style={{ background: color(mark.group) }} /><strong>{format.format(mark.y[index])}</strong>{yLabel}</div>
+          ))}
+        </>
+      ),
+      mark: first.kind === 'bars'
+        ? <rect x={px} y={MARGIN.top} width={toX(first.x[index] + first.width) - px} height={height} fill="#1d2329" fillOpacity={0.07} />
+        : (
+          <>
+            <line x1={px} x2={px} y1={MARGIN.top} y2={MARGIN.top + height} className="axis" />
+            {marks.map((mark) => <circle key={mark.group} cx={px} cy={toY(mark.y[index])} r={4} fill={color(mark.group)} stroke="#fff" strokeWidth={2} />)}
+          </>
+        ),
+    };
+  }
+
+  const xCount = Math.max(1, Math.floor(width / 90));
+  const xTicks = ticks ? ticks(xRange[0], xRange[1], xCount) : roundTicks(xRange, xCount);
+  const yTicks = roundTicks(yRange, Math.max(1, Math.floor(height / 32)));
+  return (
+    <>
+      {scatter && <canvas ref={canvas} />}
+      <svg
+        ref={box}
+        role="img"
+        aria-label={[yLabel, xLabel].filter(Boolean).join(' by ')}
+        style={{ cursor: onSelect ? 'crosshair' : drag ? 'grabbing' : 'grab' }}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          setDrag({ from: place(event), x: xRange, y: yRange });
+        }}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={() => setDrag(null)}
+        onPointerLeave={() => setPointer(null)}
+        onDoubleClick={() => setView(null)}
+      >
+        <clipPath id="plot-area"><rect x={MARGIN.left} y={0} width={width} height={MARGIN.top + height + 1} /></clipPath>
+        {yTicks.map((tick) => (
+          <g key={tick.at}>
+            <line className="grid" x1={MARGIN.left} x2={MARGIN.left + width} y1={toY(tick.at)} y2={toY(tick.at)} />
+            <text x={MARGIN.left - 8} y={toY(tick.at)} dy="0.35em" textAnchor="end">{tick.lines[0]}</text>
+          </g>
+        ))}
+        <line className="axis" x1={MARGIN.left} x2={MARGIN.left + width} y1={MARGIN.top + height} y2={MARGIN.top + height} />
+        {xTicks.map((tick) => (
+          <g key={tick.at} transform={`translate(${toX(tick.at)} ${MARGIN.top + height})`}>
+            <line className="axis" y2={4} />
+            {tick.lines.map((line, i) => <text key={i} y={16 + 13 * i} textAnchor="middle">{line}</text>)}
+          </g>
+        ))}
+        {xLabel && <text className="label" x={MARGIN.left + width / 2} y={size.height - 6} textAnchor="middle">{xLabel}</text>}
+        <text className="label" transform={`translate(14 ${MARGIN.top + height / 2}) rotate(-90)`} textAnchor="middle">{yLabel}</text>
+        <g clipPath="url(#plot-area)">
+          {marks.map((mark) => {
+            if (mark.kind === 'points') return null;
+            const ink = color(mark.group);
+            const right = mark.kind === 'bars' ? mark.width : 0;
+            const d = mark.kind === 'line'
+              ? `M${mark.x.map((value, i) => `${toX(value)} ${toY(mark.y[i])}`).join('L')}`
+              : mark.x.map((left, i) => (mark.y[i] ? `M${toX(left)} ${toY(0)}V${toY(mark.y[i])}H${toX(left + right)}V${toY(0)}` : '')).join('');
+            return (
+              <g key={mark.group} className="series" data-group={mark.group}>
+                <path d={d} fill={mark.kind === 'bars' ? ink : 'none'} fillOpacity={0.18} stroke={ink} strokeWidth={mark.kind === 'bars' ? 1.2 : 2} strokeLinejoin="round" />
+                {mark.kind === 'line' && mark.x.length === 1 && <circle cx={toX(mark.x[0])} cy={toY(mark.y[0])} r={4} fill={ink} />}
+              </g>
+            );
+          })}
+          {tip?.mark}
+          {drag && pointer && onSelect && (
+            <rect
+              x={Math.min(inside(drag.from[0]), inside(pointer[0]))} y={MARGIN.top}
+              width={Math.abs(inside(pointer[0]) - inside(drag.from[0]))} height={height}
+              fill="#1a4d80" fillOpacity={0.15} stroke="#1a4d80"
+            />
+          )}
+        </g>
+        {marks.length > 1 && marks.map((mark) => mark.kind === 'line' && (
+          <text key={mark.group} className="number" x={MARGIN.left + width + 6} y={toY(mark.y[mark.y.length - 1])} dy="0.35em">{mark.group}</text>
+        ))}
+      </svg>
+      {tip && (
+        <div className="tip" role="tooltip" style={tip.x > size.width / 2 ? { right: size.width - tip.x + 14, top: 6 } : { left: tip.x + 14, top: 6 }}>
+          {tip.body}
+        </div>
+      )}
+    </>
+  );
+}

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-  addLink, addRegion, canGroup, canUngroup, constraints, contains, EMPTY, group, remove, setType, ungroup, type LatLon,
+  addLink, addRegion, canGroup, canUngroup, constraints, contains, describeGroup, EMPTY, group, groupedConstraints, remove, setType, ungroup, type LatLon,
 } from '../src/regions';
 
 const square = (lat: number): LatLon[] => [[lat, 0], [lat, 1], [lat + 1, 1], [lat + 1, 0]];
@@ -37,6 +37,8 @@ test('groups and ungroups', () => {
   expect([canGroup(together, ids), canUngroup(together, ids)]).toEqual([false, true]);
   expect(ungroup(together, ids).regions.map((r) => r.group)).toEqual([1, 2, 3]);
   expect(constraints(together)).toEqual(constraints(three));
+  expect(groupedConstraints(together).map((c) => c.group)).toEqual([1, 2, 1]);
+  expect([describeGroup(together, 1), describeGroup(together, 2), describeGroup(EMPTY, -1)]).toEqual(['2 regions', '1 region', 'All trips']);
 });
 
 test('finds points in concave regions', () => {

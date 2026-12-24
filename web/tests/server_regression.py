@@ -61,6 +61,33 @@ try:
                 {**day, 'constraints': [{'pickup': [[1, 2, 3]] * 3}]}, {**day, 'constraints': [{'pickup': [[400, 0]] * 3}]}]:
         status, body = get('/api/trips', bad)
         assert status == 400 and json.loads(body)['error'], (bad, status, body)
+    def aggregate(**request):
+        status, body = get('/api/aggregate', {**day, **request})
+        assert status == 200, body
+        return json.loads(body)
+
+    series = aggregate(plot='series', attribute='trips', bins=24)
+    assert series['width'] == 3600 and series['end'] - series['start'] == 86400
+    assert [g['group'] for g in series['groups']] == [-1]
+    assert len(series['groups'][0]['values']) == 24 and sum(series['groups'][0]['values']) == 9795
+    regions = [{'pickup': midtown, 'group': 3}, {'dropoff': midtown, 'group': 1}, {'dropoff': midtown, 'group': 3}]
+    series = aggregate(plot='series', attribute='trips', bins=1, constraints=regions)
+    assert [g['group'] for g in series['groups']] == [1, 3] and series['groups'][1]['values'] == [either]
+    bars = aggregate(plot='histogram', attribute='distance', bins=20)
+    assert 0 <= bars['low'] < bars['high'] < 200 and 9700 < sum(bars['groups'][0]['values']) <= 9795
+    points = aggregate(plot='scatter', x='distance', y='fare')
+    assert points['total'] == points['drawn'] == len(points['groups'][0]['x']) == 9795
+    assert points['xRange'] == [min(points['groups'][0]['x']), max(points['groups'][0]['x'])]
+    nothing = {'start': '1990-01-01T00:00', 'end': '1990-01-01T00:00'}
+    assert aggregate(plot='series', attribute='speed', bins=2, **nothing)['groups'][0]['values'] == [0, 0]
+    assert aggregate(plot='histogram', attribute='tip', bins=2, **nothing)['groups'][0]['values'] == [0, 0]
+    assert aggregate(plot='scatter', x='hour', y='speed', **nothing)['drawn'] == 0
+    good = {**day, 'plot': 'series', 'attribute': 'trips', 'bins': 5}
+    for bad in [day, {**good, 'plot': 'pie'}, {**good, 'attribute': 'x'}, {**good, 'bins': 0}, {**good, 'bins': 10001},
+                {**good, 'bins': 'x'}, {**day, 'plot': 'series', 'attribute': 'trips'}, {**day, 'plot': 'scatter', 'x': 'fare'},
+                {**good, 'constraints': [{'pickup': midtown, 'group': -1}]}]:
+        status, body = get('/api/aggregate', bad)
+        assert status == 400 and json.loads(body)['error'], (bad, status, body)
     assert get('/api/unknown')[0] == 404
     assert process.poll() is None
     print('Server API passed')

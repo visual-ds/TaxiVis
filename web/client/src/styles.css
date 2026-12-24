@@ -41,3 +41,31 @@ main { position: relative; flex: 1; min-height: 0; }
 .status { right: 14px; bottom: 14px; font-variant-numeric: tabular-nums; }
 .status button { height: 24px; margin-left: 10px; padding: 0 8px; }
 footer { padding: 6px 18px; border-top: 1px solid var(--line); color: var(--muted); }
+.plots { border-top: 1px solid var(--line); }
+.plots nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 18px; }
+.plots nav label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.plots nav button, .plots nav select, .plots nav input { height: 28px; font-size: 13px; }
+.plots nav input { width: 76px; }
+.plots nav .toggle { margin-left: auto; }
+.tabs { display: flex; }
+.tabs button { border-radius: 0; margin-left: -1px; }
+.tabs button:first-child { border-radius: 6px 0 0 6px; }
+.tabs button:last-child { border-radius: 0 6px 6px 0; }
+.tabs button[aria-selected='true'] { position: relative; border-color: var(--accent); background: var(--accent); color: #fff; }
+.groups { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.groups i, .tip i { display: inline-block; width: 14px; height: 3px; margin-right: 5px; vertical-align: middle; }
+.chart { position: relative; height: 210px; touch-action: none; user-select: none; }
+.chart[data-stale='true'] { opacity: 0.55; }
+.chart canvas, .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.chart text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart .label { font-size: 12px; }
+.chart .number { fill: var(--ink); font-weight: 600; }
+.chart .grid { stroke: #eceef0; }
+.chart .axis { stroke: #b6bcc2; }
+.tip { position: absolute; z-index: 1; padding: 6px 10px; border-radius: 6px; background: rgb(255 255 255 / 95%); box-shadow: 0 1px 4px rgb(0 0 0 / 25%); font-size: 12px; white-space: nowrap; pointer-events: none; }
+.tip p { margin: 0; color: var(--muted); }
+.tip strong { margin-right: 6px; font-variant-numeric: tabular-nums; }
+.plots .message { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+.plots .message.error { color: #b3261e; }
+.sample { position: absolute; right: 30px; top: 6px; padding: 2px 8px; border-radius: 6px; background: rgb(255 255 255 / 90%); font-size: 12px; color: var(--muted); pointer-events: none; }
+.chart svg * { pointer-events: none; } /* a mark that goes away while pressed would lose the click */

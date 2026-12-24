@@ -107,17 +107,35 @@ export function ungroup(graph: Graph, ids: ReadonlySet<number>): Graph {
     .reduce((result, item) => withGroups(result, new Map([[item.id, availableGroup(result)]])), graph);
 }
 
+export interface GroupedConstraint extends Constraint {
+  group: number;
+}
+
 /** What the server filters by: a trip has to satisfy one of these. Linked regions only count through their links. */
-export function constraints(graph: Graph): Constraint[] {
+export function groupedConstraints(graph: Graph): GroupedConstraint[] {
   const points = new Map(graph.regions.map((r) => [r.id, r.points]));
-  const linked = graph.links.map((l) => ({ pickup: points.get(l.from), dropoff: points.get(l.to) }));
+  const linked = graph.links.map((l) => ({ pickup: points.get(l.from), dropoff: points.get(l.to), group: l.group }));
   const alone = graph.regions
     .filter((r) => !isLinked(graph, r.id))
-    .flatMap((r): Constraint[] => [
-      ...(r.type !== 'dropoff' ? [{ pickup: r.points }] : []),
-      ...(r.type !== 'pickup' ? [{ dropoff: r.points }] : []),
+    .flatMap((r): GroupedConstraint[] => [
+      ...(r.type !== 'dropoff' ? [{ pickup: r.points, group: r.group }] : []),
+      ...(r.type !== 'pickup' ? [{ dropoff: r.points, group: r.group }] : []),
     ]);
   return [...linked, ...alone];
+}
+
+/** The same without the groups, which only matter to the plots. */
+export const constraints = (graph: Graph): Constraint[] =>
+  groupedConstraints(graph).map(({ pickup, dropoff }) => ({ ...(pickup && { pickup }), ...(dropoff && { dropoff }) }));
+
+/** What a group of the plots holds, like "2 links, 1 region"; -1 is every trip. */
+export function describeGroup(graph: Graph, index: number): string {
+  if (index < 0) return 'All trips';
+  const count = (n: number, noun: string) => (n ? [`${n} ${noun}${n > 1 ? 's' : ''}`] : []);
+  return [
+    ...count(graph.links.filter((l) => l.group === index).length, 'link'),
+    ...count(graph.regions.filter((r) => r.group === index && !isLinked(graph, r.id)).length, 'region'),
+  ].join(', ');
 }
 
 /** Even-odd rule, as the queries use. */

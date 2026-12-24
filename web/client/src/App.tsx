@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { fetchMeta, fetchTrips, type Meta, type TimeRange, type Trips } from './api';
 import { MapView } from './MapView';
+import { Plots } from './Plots';
 import { RegionEditor, type Selection, type Tool } from './RegionEditor';
 import { RegionTools } from './RegionTools';
 import { constraints, EMPTY, type Graph, type RegionType } from './regions';
@@ -85,6 +86,7 @@ export function App() {
           </div>
         )}
       </main>
+      {range && <Plots range={range} graph={graph} onRange={setRange} />}
       {range && <footer>{describe(range)} · New York time</footer>}
     </div>
   );

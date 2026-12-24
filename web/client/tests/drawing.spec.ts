@@ -1,9 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
+// Room for the map: the plots are hidden, except for their bar.
+test.use({ viewport: { width: 1400, height: 945 } });
 test.beforeEach(async ({ page }) => {
   await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
   await page.goto('/');
   await expect(page.getByTestId('status')).toHaveText('9,795 trips');
+  await page.getByRole('button', { name: 'Hide plots' }).click();
 });
 
 const regions = (page: Page) => page.locator('.region');

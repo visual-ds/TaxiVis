@@ -1,0 +1,249 @@
+import { useEffect, useMemo, useState } from 'react';
+import { fetchPlot, type PlotData, type PlotRequest, type TimeRange } from './api';
+import { Chart, type Mark } from './Chart';
+import { describeGroup, GROUP_COLORS, groupedConstraints, type Graph } from './regions';
+import { describeInstant, textAt, timeTicks } from './time';
+
+interface Attribute {
+  name: string; // in the server
+  label: string;
+  axis: string;
+}
+
+// The attributes and names of the desktop application.
+const SERIES: Attribute[] = [
+  { name: 'trips', label: 'Num Trips', axis: 'Trips' },
+  { name: 'fare', label: 'Fare Amount', axis: 'US$' },
+  { name: 'tip', label: 'Tip', axis: 'US$' },
+  { name: 'revenue', label: 'Total Revenue', axis: 'US$' },
+  { name: 'fare_per_trip', label: 'Fare per Trip', axis: 'US$ / trip' },
+  { name: 'fare_per_mile', label: 'Fare per Mile', axis: 'US$ / mile' },
+  { name: 'tip_per_trip', label: 'Tips per Trip', axis: 'US$ / trip' },
+  { name: 'tip_per_mile', label: 'Tips per Mile', axis: 'US$ / mile' },
+  { name: 'tolls', label: 'Tolls Amount', axis: 'US$' },
+  { name: 'tolls_per_trip', label: 'Tolls per Trip', axis: 'US$ / trip' },
+  { name: 'cabs', label: 'Active Cabs', axis: 'Cabs' },
+  { name: 'distance', label: 'Distance', axis: 'Miles / trip' },
+  { name: 'duration', label: 'Duration', axis: 'Minutes / trip' },
+  { name: 'speed', label: 'Average Speed', axis: 'Miles / hour' },
+];
+const FARE = { name: 'fare', label: 'Fare Amount', axis: 'Fare (US$)' };
+const TIP = { name: 'tip', label: 'Tip', axis: 'Tip (US$)' };
+const DISTANCE = { name: 'distance', label: 'Distance', axis: 'Distance (miles)' };
+const DURATION = { name: 'duration', label: 'Duration', axis: 'Duration (minutes)' };
+const HISTOGRAM: Attribute[] = [FARE, TIP, DISTANCE, DURATION];
+const SCATTER: Attribute[] = [
+  FARE, TIP, DISTANCE, DURATION,
+  { name: 'tolls', label: 'Tolls Amount', axis: 'Tolls (US$)' },
+  { name: 'speed', label: 'Average Speed', axis: 'Speed (miles / hour)' },
+  { name: 'hour', label: 'Hour of Day', axis: 'Hour of day' },
+];
+const axisOf = (list: Attribute[], name: string) => list.find((a) => a.name === name)!.axis;
+
+type Tab = PlotData['plot'];
+const TABS: { tab: Tab; label: string }[] = [
+  { tab: 'series', label: 'Time Series' },
+  { tab: 'histogram', label: 'Histogram' },
+  { tab: 'scatter', label: 'Scatter Plot' },
+];
+
+const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+
+/** Every trip is drawn in ink; the group for when colours run out, in grey instead of white. */
+export const plotColor = (group: number) => (group < 0 ? '#1d2329' : group === 0 ? '#9aa1a8' : GROUP_COLORS[group]);
+
+interface Props {
+  range: TimeRange;
+  graph: Graph;
+  onRange: (range: TimeRange) => void;
+}
+
+export function Plots({ range, graph, onRange }: Props) {
+  const [open, setOpen] = useState(true);
+  const [tab, setTab] = useState<Tab>('series');
+  const [series, setSeries] = useState({ attribute: 'trips', bins: 24 });
+  const [bars, setBars] = useState({ attribute: 'fare', bins: 50 });
+  const [axes, setAxes] = useState({ x: 'distance', y: 'fare' });
+  const [result, setResult] = useState<{ query: string; request: PlotRequest; data: PlotData } | null>(null);
+  const [failure, setFailure] = useState<{ query: string; message: string } | null>(null);
+
+  const request: PlotRequest = tab === 'scatter' ? { plot: tab, ...axes } : { plot: tab, ...(tab === 'series' ? series : bars) };
+  const query = JSON.stringify([range, groupedConstraints(graph), request]);
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    const [when, constraints, what] = JSON.parse(query);
+    fetchPlot(when, constraints, what, controller.signal).then(
+      (data) => setResult({ query, request: what, data }),
+      (reason: Error) => {
+        if (!controller.signal.aborted) setFailure({ query, message: reason.message });
+      },
+    );
+    return () => controller.abort();
+  }, [open, query]);
+
+  const error = failure?.query === query ? failure.message : null;
+  // While a query runs, the previous plot of the same kind stays, faded.
+  const shown = !error && result?.request.plot === tab ? result : null;
+  const settings = tab === 'series' ? series : bars;
+  const change = tab === 'series' ? setSeries : setBars;
+
+  return (
+    <section className="plots" aria-label="Plots" aria-busy={open && !error && result?.query !== query}>
+      <nav>
+        <div className="tabs" role="tablist">
+          {TABS.map((t) => (
+            <button key={t.tab} type="button" role="tab" aria-selected={open && tab === t.tab} onClick={() => { setTab(t.tab); setOpen(true); }}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {open && tab !== 'scatter' && (
+          <>
+            <Choice label="Attribute" list={tab === 'series' ? SERIES : HISTOGRAM} value={settings.attribute}
+              onChange={(attribute) => change({ ...settings, attribute })} />
+            <Bins key={tab} value={settings.bins} onChange={(bins) => change({ ...settings, bins })} />
+          </>
+        )}
+        {open && tab === 'scatter' && (
+          <>
+            <Choice label="Horizontal" list={SCATTER} value={axes.x} onChange={(x) => setAxes({ ...axes, x })} />
+            <Choice label="Vertical" list={SCATTER} value={axes.y} onChange={(y) => setAxes({ ...axes, y })} />
+          </>
+        )}
+        {open && shown && shown.data.groups.some((g) => g.group >= 0) && (
+          <ul className="groups" aria-label="Groups">
+            {shown.data.groups.map(({ group }) => (
+              <li key={group}><i style={{ background: plotColor(group) }} />{group} · {describeGroup(graph, group)}</li>
+            ))}
+          </ul>
+        )}
+        <button type="button" className="toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'Hide plots' : 'Show plots'}
+        </button>
+      </nav>
+      {open && (
+        <div className="chart" data-stale={!!shown && shown.query !== query}>
+          {shown && <Plot request={shown.request} data={shown.data} onRange={onRange} />}
+          {error && <div className="message error" role="alert">{error}</div>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Plot({ request, data, onRange }: { request: PlotRequest; data: PlotData; onRange: Props['onRange'] }) {
+  // A new object for new data only, so that the chart keeps its zoom otherwise.
+  const chart = useMemo(() => {
+    if (data.plot === 'series' && request.plot === 'series') {
+      const { start, end, width } = data;
+      const bins = request.bins;
+      const until = (i: number) => (i === bins - 1 ? Math.max(end, start + i * width) : start + (i + 1) * width);
+      const values = data.groups.flatMap((g) => g.values);
+      const [low, high] = extent(values);
+      return {
+        x: [start, Math.max(end, start + 1)] as [number, number],
+        y: (low === high ? [Math.min(0, low), high || 1] : [0.95 * low, 1.05 * high]) as [number, number],
+        xLabel: '',
+        yLabel: axisOf(SERIES, request.attribute),
+        empty: false,
+        marks: data.groups.map(({ group, values: v }): Mark => ({
+          kind: 'line', group, x: v.map((_, i) => (start + i * width + until(i)) / 2), y: v,
+        })),
+        title: (i: number) => `${describeInstant(start + i * width)} – ${describeInstant(until(i))}`,
+      };
+    }
+    if (data.plot === 'histogram') {
+      const { low, high } = data;
+      const bins = data.groups[0]?.values.length ?? 1;
+      const edge = (i: number) => low + ((high - low) * i) / bins;
+      const highest = extent(data.groups.flatMap((g) => g.values))[1];
+      return {
+        x: [low, high] as [number, number],
+        y: [0, highest * 1.05 || 1] as [number, number],
+        xLabel: axisOf(HISTOGRAM, request.plot === 'histogram' ? request.attribute : 'fare'),
+        yLabel: 'Trips',
+        empty: highest === 0,
+        marks: data.groups.map(({ group, values }): Mark => ({ kind: 'bars', group, x: values.map((_, i) => edge(i)), y: values, width: edge(1) - low })),
+        title: (i: number) => `${number.format(edge(i))} – ${number.format(edge(i + 1))}`,
+      };
+    }
+    if (data.plot === 'scatter' && request.plot === 'scatter') {
+      const wide = ([low, high]: [number, number]): [number, number] => {
+        const margin = (high - low) * 0.03 || 0.5;
+        return [low - margin, high + margin];
+      };
+      return {
+        x: wide(data.xRange),
+        y: wide(data.yRange),
+        xLabel: axisOf(SCATTER, request.x),
+        yLabel: axisOf(SCATTER, request.y),
+        empty: data.total === 0,
+        marks: data.groups.map(({ group, x, y }): Mark => ({ kind: 'points', group, x, y })),
+        title: () => '',
+      };
+    }
+    return null;
+  }, [request, data]);
+  if (!chart) return null;
+  if (chart.empty) return <div className="message">No trips to plot</div>;
+
+  const time = data.plot === 'series';
+  return (
+    <>
+      <Chart
+        {...chart}
+        color={plotColor}
+        ticks={time ? (from, to, count) => timeTicks(from, to, count) : undefined}
+        onSelect={time ? (from, to) => {
+          const picked = { start: textAt(from), end: textAt(to) };
+          if (picked.start < picked.end) onRange(picked);
+        } : undefined}
+      />
+      {data.plot === 'scatter' && data.drawn < data.total && (
+        <span className="sample">Showing {number.format(data.drawn)} of {number.format(data.total)} points</span>
+      )}
+    </>
+  );
+}
+
+function extent(values: number[]): [number, number] {
+  let [low, high] = [Infinity, -Infinity];
+  for (const value of values) {
+    if (value < low) low = value;
+    if (value > high) high = value;
+  }
+  return values.length ? [low, high] : [0, 0];
+}
+
+function Choice({ label, list, value, onChange }: { label: string; list: Attribute[]; value: string; onChange: (name: string) => void }) {
+  return (
+    <label>
+      {label}
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+        {list.map((a) => <option key={a.name} value={a.name}>{a.label}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** Applies on Enter or when leaving the field, as on the desktop. */
+function Bins({ value, onChange }: { value: number; onChange: (bins: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  const apply = () => {
+    const bins = Math.min(10_000, Math.max(1, draft === '' ? value : Math.round(Number(draft))));
+    setDraft(String(bins));
+    if (bins !== value) onChange(bins);
+  };
+  return (
+    <label>
+      Num Bins
+      <input
+        type="number" min={1} max={10_000} value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={apply}
+        onKeyDown={(e) => { if (e.key === 'Enter') apply(); }}
+      />
+    </label>
+  );
+}
