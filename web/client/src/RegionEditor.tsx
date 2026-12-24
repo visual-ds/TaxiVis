@@ -283,22 +283,26 @@ export function RegionEditor(props: Props) {
     <svg className="regions" data-testid="regions">
       {regions.map((region) => {
         const linked = isLinked(graph, region.id);
-        return (
+        const chosen = selection.has(region.id);
+        return [
+          // A white edge, so that the outline stands out among the trips.
+          <path key={`edge ${region.id}`} d={path(region.points)} fill="none" stroke="#fff" strokeOpacity={0.95} strokeWidth={chosen ? 9 : 7} strokeLinejoin="round" />,
           <path
             key={region.id}
             className="region"
             data-type={region.type}
             data-group={region.group}
-            data-selected={selection.has(region.id)}
+            data-selected={chosen}
             d={path(region.points)}
             fill={linked ? 'none' : FILL[region.type]}
-            fillOpacity={0.08}
+            fillOpacity={0.12}
             fillRule="evenodd"
             stroke={linked ? '#000' : GROUP_COLORS[region.group]}
-            strokeWidth={3}
-            strokeDasharray={selection.has(region.id) ? '8 5' : undefined}
-          />
-        );
+            strokeWidth={chosen ? 4 : 3}
+            strokeDasharray={chosen ? '9 5' : undefined}
+            strokeLinejoin="round"
+          />,
+        ];
       })}
       {regions.map((region, i) => {
         // Its number in the side bar, at the top left corner.
