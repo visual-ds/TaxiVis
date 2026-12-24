@@ -1,6 +1,6 @@
 import type { Map as MapLibre } from 'maplibre-gl';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchExport, fetchMeta, fetchNeighborhoods, type Meta, type TimeRange } from './api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { fetchDays, fetchExport, fetchMeta, fetchNeighborhoods, type DayInfo, type Meta, type TimeRange } from './api';
 import { Explore } from './Explore';
 import { Dataset } from './estimate';
 import { Filters } from './Filters';
@@ -8,7 +8,7 @@ import { readLink, writeLink } from './link';
 import { MapPane, type Summary } from './MapPane';
 import { RegionTools } from './RegionTools';
 import { constraints } from './regions';
-import { dayRange, describePeriods, shiftRange, type Recurrence } from './time';
+import { dayRange, describeDay, describePeriods, shiftRange, wholeDays, type Recurrence } from './time';
 import { TimeControls, type Exploration } from './TimeControls';
 import { newView, restoreView, saveView, type ViewState } from './view';
 
@@ -17,6 +17,7 @@ const MOST_VIEWS = 3;
 
 export function App() {
   const [meta, setMeta] = useState<Meta | null>(null);
+  const [calendar, setCalendar] = useState<{ weather: boolean; days: ReadonlyMap<string, DayInfo> }>({ weather: false, days: new Map() });
   const [views, setViews] = useState<ViewState[] | null>(null);
   const [activeId, setActiveId] = useState(1);
   const [linked, setLinked] = useState(true); // the maps move and zoom together
@@ -31,13 +32,16 @@ export function App() {
   const [exploration, setExploration] = useState<Exploration | null>(null);
 
   useEffect(() => {
-    fetchMeta().then(
-      (loaded) => {
+    // What each day was like comes with the data set: a link may choose days by it.
+    Promise.all([fetchMeta(), fetchDays().catch(() => ({ weather: false, days: [] as DayInfo[] }))]).then(
+      ([loaded, known]) => {
         // A link brings back the views it was copied from.
         const saved = readLink(location.hash);
         const day = dayRange(loaded.initialDay);
+        const days = new Map(known.days.map((each) => [each.day, each]));
         setMeta(loaded);
-        setViews(saved ? saved.views.map((view, i) => restoreView(view, i + 1, day)) : [newView(1, day)]);
+        setCalendar({ weather: known.weather, days });
+        setViews(saved ? saved.views.map((view, i) => restoreView(view, i + 1, day, days)) : [newView(1, day)]);
         setActiveId((saved?.active ?? 0) + 1);
         setLinked(saved?.linked ?? true);
         setTimeLinked(saved?.timeLinked ?? false);
@@ -93,7 +97,8 @@ export function App() {
     setCopied(false);
   }, [views, activeId, linked, timeLinked, plotsLinked]);
 
-  if (!views || !meta) return <div className="app">{error && <div className="notice error" role="alert">{error}</div>}</div>;
+  const dataset = useMemo(() => (meta ? { ...meta, ...calendar } : null), [meta, calendar]);
+  if (!views || !meta || !dataset) return <div className="app">{error && <div className="notice error" role="alert">{error}</div>}</div>;
 
   const view = views.find((v) => v.id === activeId) ?? views[0];
   const summary = summaries[view.id];
@@ -155,12 +160,19 @@ export function App() {
     onTool: (tool: ViewState['tool']) => set({ tool }),
   };
   const explored = maps.current.get(view.id);
+  // A single day in view is said to be what it was: a holiday, its weather.
+  const today = ranges.length === 1 && wholeDays(ranges[0]).count === 1 ? calendar.days.get(ranges[0].start.slice(0, 10)) : undefined;
+  const like = describeDay(today);
+  const temperature = today?.high !== undefined && today.low !== undefined ? `From ${Math.round(today.low)} to ${Math.round(today.high)} °C in Central Park` : null;
   return (
-    <Dataset.Provider value={meta}>
+    <Dataset.Provider value={dataset}>
     <div className="app">
       <header className="top">
         <h1>TaxiVis</h1>
-        <p data-testid="period">{describePeriods(ranges)}<small>New York time</small></p>
+        <p data-testid="period">
+          {describePeriods(ranges)}<small>New York time</small>
+          {like && <small data-testid="day" title={temperature ?? undefined}>{like}</small>}
+        </p>
         <span className="dataset">{count.format(meta.trips)} trips · {meta.years.join(', ')}</span>
         {views.length > 1 && (
           <div className="seg" role="group" aria-label="Link the maps">

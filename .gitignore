@@ -3,6 +3,8 @@ build-*/
 
 # Large data files
 data/*.csv
+# (the daily weather is small: see web/README.md)
+!data/weather_central_park.csv
 data/*.trip
 data/*.kdtrip
 

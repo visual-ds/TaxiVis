@@ -1,4 +1,4 @@
-import type { Filter, TimeRange } from './api';
+import type { DayInfo, Filter, TimeRange } from './api';
 import type { View } from './link';
 import type { Camera } from './MapView';
 import type { PlotState } from './Plots';
@@ -48,10 +48,12 @@ export function saveView(view: ViewState): View {
   };
 }
 
-export function restoreView(saved: View, id: number, range: TimeRange): ViewState {
+export function restoreView(saved: View, id: number, range: TimeRange, days?: ReadonlyMap<string, DayInfo>): ViewState {
+  // Days chosen by their kind need what the server knows of them: without it, the recurrence gives nothing and is left.
+  const periods = saved.recurrence ? recurrentRanges(saved.recurrence, days) : [];
   return {
     ...newView(id, saved.range ?? range),
-    ...(saved.recurrence && { ranges: recurrentRanges(saved.recurrence), recurrence: saved.recurrence }),
+    ...(periods.length && { ranges: periods, recurrence: saved.recurrence }),
     reference: saved.reference ?? 'none',
     graph: saved.graph, filters: saved.filters, type: saved.type,
     showTrips: saved.trips, showHeat: saved.heat, showHoods: saved.hoods ?? false, showRoutes: saved.routes ?? false, straightRoutes: saved.straight ?? false,

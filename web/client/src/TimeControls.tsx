@@ -1,6 +1,7 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useContext, useEffect, useState, type CSSProperties } from 'react';
 import type { TimeRange } from './api';
-import { describeLength, rangeError, recurrenceOf, recurrentRanges, REFERENCES, shiftRange, STEPS, type Recurrence, type ReferenceKind } from './time';
+import { Dataset } from './estimate';
+import { describeLength, KINDS, rangeError, recurrenceOf, recurrentRanges, REFERENCES, shiftRange, STEPS, type Recurrence, type ReferenceKind } from './time';
 
 /** What to compare: a range and how far to move it each time, or separate periods. */
 export type Exploration = { range: TimeRange; step: number } | { periods: TimeRange[] };
@@ -104,11 +105,13 @@ function Regular({ range, reference, onReference, onChange, onStep, onExplore }:
 }
 
 function Recurrent({ years, onChange, onExplore, value, onValue }: Props & { value: Recurrence; onValue: (value: Recurrence) => void }) {
-  const periods = recurrentRanges(value);
+  const { days, weather } = useContext(Dataset);
+  const periods = recurrentRanges(value, days);
+  const kinds = value.kinds ?? [];
   const problem = !value.years.length ? 'Choose a year' : !value.months.length ? 'Choose a month' : !periods.length ? 'No such days'
     : periods.length > MOST_PERIODS ? 'Too many periods' : null;
   // Rows of 6 and 12 cells line up: a month is two hours wide.
-  const cells = (name: keyof Recurrence, label: string, columns: number, options: { value: number; label: string }[]) => (
+  const cells = (name: 'years' | 'months' | 'weekdays' | 'hours', label: string, columns: number, options: { value: number; label: string }[]) => (
     <div className="row">
       {label}
       <div role="group" aria-label={label} className="cells" style={{ '--columns': columns } as CSSProperties}>
@@ -139,11 +142,29 @@ function Recurrent({ years, onChange, onExplore, value, onValue }: Props & { val
         {cells('months', 'Months', 6, MONTHS.map((label, i) => ({ value: i + 1, label })))}
         {cells('weekdays', 'Days', 7, WEEKDAYS.map((label, i) => ({ value: i, label })))}
         {cells('hours', 'Hours', 12, Array.from({ length: 24 }, (_, hour) => ({ value: hour, label: String(hour) })))}
+        <div className="row">
+          Only
+          <div role="group" aria-label="Kinds of day" className="cells" style={{ '--columns': 4 } as CSSProperties}>
+            {KINDS.map(({ kind, label, title }) => {
+              const on = kinds.includes(kind);
+              const unknown = kind !== 'holiday' && !weather;
+              return (
+                <button
+                  key={kind} type="button" aria-pressed={on} disabled={unknown}
+                  title={unknown ? 'The server was started without the weather of the days' : title}
+                  onClick={() => onValue({ ...value, kinds: on ? kinds.filter((each) => each !== kind) : [...kinds, kind] })}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
       <div className="go">
         <p className="summary">
           {problem ? <span role="alert">{problem}</span>
-            : `${periods.length} ${periods.length === 1 ? 'period' : 'periods'}${value.weekdays.length ? '' : ' · every day'}${value.hours.length ? '' : ' · all day'}`}
+            : `${periods.length} ${periods.length === 1 ? 'period' : 'periods'}${value.weekdays.length || kinds.length ? '' : ' · every day'}${value.hours.length ? '' : ' · all day'}`}
         </p>
         <button type="submit" className="primary" disabled={!!problem}>Query</button>
         <button type="button" disabled={!!problem} title="Compare the periods with each other" onClick={() => onExplore({ periods })}>Explore</button>

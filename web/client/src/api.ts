@@ -44,6 +44,25 @@ export async function fetchMeta(): Promise<Meta> {
   return (await checked(await fetch('/api/meta'))).json();
 }
 
+/** A day is of one kind: a holiday, whatever its weather; else of snow, of rain or dry. */
+export type DayKind = 'dry' | 'rain' | 'snow' | 'holiday';
+
+/** What a day was like. */
+export interface DayInfo {
+  day: string; // 2012-10-29
+  kind?: DayKind; // not known without its weather, unless it is a holiday
+  holiday?: string; // its name
+  rain?: number; // millimeters of precipitation
+  snow?: number; // millimeters of snow that fell
+  high?: number; // degrees Celsius
+  low?: number;
+}
+
+/** Every day of the data, and whether the server has their weather. */
+export async function fetchDays(): Promise<{ weather: boolean; days: DayInfo[] }> {
+  return (await checked(await fetch('/api/days'))).json();
+}
+
 /** `zoom` thins out large selections; leave it out to get every trip. */
 export async function fetchTrips(
   ranges: TimeRange[], constraints: Constraint[], filters: Filter[], zoom: number | undefined, signal: AbortSignal,

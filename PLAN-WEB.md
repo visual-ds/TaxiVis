@@ -7,7 +7,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
     web/run.sh      # y abrir http://127.0.0.1:8080
 
 **Ahora:** la versión web cubre la app Qt (fases 1 a 8) y empezó TaxiVis++: pasos 1
-a 6 hechos, las etapas 1 y 2 completas. **Sigue:** paso 7, clima, feriados y eventos.
+a 7 hechos (el 7 sin eventos). **Sigue:** paso 8, la matriz origen-destino.
 
 ## Decisiones
 
@@ -119,7 +119,8 @@ Etapa 2. La herramienta dice dónde mirar
 - [x] 6. Prueba de robustez: ¿el hallazgo se mantiene si muevo un poco la región o la hora?
 
 Etapa 3. Explicar y contar lo encontrado
-- [ ] 7. Clima, feriados y eventos como selección de tiempo
+- [x] 7. Clima y feriados como selección de tiempo. Faltan los eventos, que no
+  tienen una fuente única, y el clima por hora
 - [ ] 8. Matriz origen-destino junto al mapa
 - [ ] 9. Historial del análisis, con notas y exportable
 - [ ] 10. "¿Por qué bajó?": respuestas como consultas editables
@@ -201,6 +202,28 @@ Cuentas de usuario, subida de datos y publicación en Internet.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: TaxiVis++, paso 7: días por cómo fueron
+
+- La selección recurrente tiene una fila más, "Only": Dry, Rain, Snow o Holiday.
+  Con las filas de días y horas da "las tardes de los días laborables de lluvia de
+  2012". Cabe en el mismo alto que antes: el panel sigue sin scroll.
+- Cada día es de un solo tipo: feriado federal, con el clima que tenga; si no,
+  nieve (cayó una pulgada o más); si no, lluvia (un milímetro o más); si no, seco.
+  Así "Dry" es un día seco corriente, con el que comparar los demás.
+- La cabecera dice cómo fue el día consultado ("Christmas Day · rain, 2 mm") y
+  cada fila de "Similar days" también: ayuda a explicar lo que se encuentra.
+- Los feriados se calculan por la fecha. El clima es el de Central Park, de los
+  resúmenes diarios de NOAA de 2009 a 2013, guardado en
+  `data/weather_central_park.csv` (107 KB; el comando para rehacerlo está en
+  `web/README.md`). `GET /api/days` lo sirve y `web_calendar_check` lo comprueba.
+- Con el dataset grande: 1 039 días secos, 352 de lluvia, 30 de nieve y 40
+  feriados. En las tardes laborables de 2012, de 5 a 8 PM, las 71 de lluvia tienen
+  un 2 % menos de viajes por hora que las 181 secas y van más despacio (11,6 ± 0,2
+  frente a 12,1 ± 0,2 millas por hora).
+- Límites: el clima es del día entero y de un solo lugar, así que un día de lluvia
+  pudo tener la tarde seca. No hay eventos (desfiles, partidos) ni temperatura
+  como criterio.
 
 ### 2026-12-24: TaxiVis++, paso 6: prueba de robustez
 

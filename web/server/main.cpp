@@ -1,11 +1,12 @@
 // TaxiVis web server: answers trip queries over HTTP and serves the web client.
 //
 //   taxivis_server DATA.kdtrip [--port 8080] [--host 127.0.0.1] [--client DIR] [--neighborhoods FILE]
-//                  [--streets FILE] [--sample RATE]
+//                  [--streets FILE] [--sample RATE] [--weather FILE]
 //
 // For internal use: there is no authentication, so it only listens on this
 // computer unless --host says otherwise. The API is described in web/README.md.
 #include "Aggregate.hpp"
+#include "Calendar.hpp"
 #include "Export.hpp"
 #include "HeatMap.hpp"
 #include "Neighborhoods.hpp"
@@ -205,6 +206,36 @@ static std::string dayText(int day)
     char text[16];
     std::snprintf(text, sizeof(text), "%04d-%02d-%02d", day / 10000, day / 100 % 100, day % 100);
     return text;
+}
+
+// What each day of the years of the data was like: its kind, the holiday it is, and its weather when known.
+static std::string daysResponse(const KdTrip &data, const Calendar &calendar)
+{
+    const std::set<int> populated = populatedDayNumbers(data.pickupsPerHour());
+    json::array days;
+    if (!populated.empty()) {
+        struct tm local = {};
+        local.tm_year = *populated.begin() / 10000 - 1900;
+        local.tm_mday = 1; // from the first of January of the first year
+        local.tm_hour = 12;
+        for (;; ++local.tm_mday) {
+            local.tm_isdst = -1;
+            mktime(&local); // the next day, whatever the month
+            const int day = (local.tm_year + 1900) * 10000 + (local.tm_mon + 1) * 100 + local.tm_mday;
+            if (day / 10000 > *populated.rbegin() / 10000) break;
+            json::object entry{{"day", dayText(day)}};
+            const std::string kind = calendar.kind(day), holiday = Calendar::holiday(day);
+            if (!kind.empty()) entry["kind"] = kind;
+            if (!holiday.empty()) entry["holiday"] = holiday;
+            const Weather weather = calendar.weather(day);
+            if (!std::isnan(weather.rain)) entry["rain"] = weather.rain;
+            if (!std::isnan(weather.snow)) entry["snow"] = weather.snow;
+            if (!std::isnan(weather.high)) entry["high"] = weather.high;
+            if (!std::isnan(weather.low)) entry["low"] = weather.low;
+            days.push_back(std::move(entry));
+        }
+    }
+    return json::serialize(json::object{{"weather", calendar.hasWeather()}, {"days", std::move(days)}});
 }
 
 static std::string metaResponse(const KdTrip &data, bool neighborhoods, bool streets)
@@ -463,7 +494,7 @@ int main(int argc, char **argv)
     setenv("TZ", "America/New_York", 1); // before any thread starts
     tzset();
 
-    std::string file, host = "127.0.0.1", client, neighborhoodFile, streetFile;
+    std::string file, host = "127.0.0.1", client, neighborhoodFile, streetFile, weatherFile;
     double rate = 1;
     int port = 8080;
     for (int i = 1; i < argc; ++i) {
@@ -473,13 +504,15 @@ int main(int argc, char **argv)
         else if (option == "--client" && i + 1 < argc) client = argv[++i];
         else if (option == "--neighborhoods" && i + 1 < argc) neighborhoodFile = argv[++i];
         else if (option == "--streets" && i + 1 < argc) streetFile = argv[++i];
+        else if (option == "--weather" && i + 1 < argc) weatherFile = argv[++i];
         else if (option == "--sample" && i + 1 < argc) rate = std::atof(argv[++i]);
         else if (file.empty() && option[0] != '-') file = option;
         else { file.clear(); break; }
     }
     if (file.empty() || !(rate >= 1)) {
         std::cerr << "Usage: taxivis_server DATA.kdtrip [--port 8080] [--host 127.0.0.1] [--client DIR] [--neighborhoods FILE] [--streets FILE]\n"
-                     "                      [--sample RATE]   the data keeps one trip in RATE, taken in order of pickup\n";
+                     "                      [--sample RATE]   the data keeps one trip in RATE, taken in order of pickup\n"
+                     "                      [--weather FILE]  daily summaries of a weather station, to choose days by their weather\n";
         return 2;
     }
 
@@ -514,12 +547,17 @@ int main(int argc, char **argv)
         std::unique_ptr<const CityMap> streets;
         if (!streetFile.empty()) streets.reset(new CityMap(streetFile.c_str()));
         const std::string meta = metaResponse(data, bool(neighborhoods), bool(streets));
+        const Calendar calendar = weatherFile.empty() ? Calendar() : Calendar(weatherFile);
+        const std::string days = daysResponse(data, calendar);
         httplib::Server server;
         server.set_payload_max_length(1 << 20);
         if (!client.empty() && !server.set_mount_point("/", client)) throw std::runtime_error("no such directory: " + client);
 
         server.Get("/api/meta", [&](const httplib::Request &, httplib::Response &response) {
             response.set_content(meta, "application/json");
+        });
+        server.Get("/api/days", [&](const httplib::Request &, httplib::Response &response) {
+            response.set_content(days, "application/json");
         });
         typedef std::function<std::string(const KdTrip &, const json::object &)> Answer;
         const auto post = [&](const char *path, Answer answer, const char *type) {

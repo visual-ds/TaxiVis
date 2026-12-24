@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-  dayRange, describeElapsed, describeInstant, elapsedTicks, nameRange, recurrenceOf, recurrentRanges, referenceRanges, steppedRanges, textAt,
+  dayRange, describeDay, describeElapsed, describeInstant, elapsedTicks, nameRange, recurrenceOf, recurrentRanges, referenceRanges, steppedRanges, textAt,
   timeTicks,
 } from '../src/time';
 
@@ -75,4 +75,30 @@ test('finds the times a range is compared with', () => {
   const days = referenceRanges({ start: '2012-06-01T00:00', end: '2012-06-11T00:00' }, 'around', [2012]);
   expect(starts(days).slice(3, 5)).toEqual(['2012-05-18T00:00', '2012-06-15T00:00']);
   expect(days[3].end).toBe('2012-05-28T00:00');
+});
+
+test('chooses days by what they were like', () => {
+  // A week of October 2012: a holiday, three days of rain, and one the weather is not known of.
+  const days = new Map([
+    ['2012-10-08', { day: '2012-10-08', kind: 'holiday' as const, holiday: 'Columbus Day', rain: 2.1, snow: 0 }],
+    ['2012-10-09', { day: '2012-10-09', kind: 'rain' as const, rain: 5.3, snow: 0 }],
+    ['2012-10-10', { day: '2012-10-10', kind: 'rain' as const, rain: 1.2, snow: 0 }],
+    ['2012-10-11', { day: '2012-10-11', kind: 'dry' as const, rain: 0, snow: 0 }],
+    ['2012-10-12', { day: '2012-10-12', kind: 'rain' as const, rain: 18, snow: 0 }],
+    ['2012-10-13', { day: '2012-10-13', kind: 'snow' as const, rain: 30, snow: 254 }],
+    ['2012-10-14', { day: '2012-10-14' }],
+  ]);
+  const october = { years: [2012], months: [10], weekdays: [], hours: [] };
+  const starts = (kinds: ('dry' | 'rain' | 'snow' | 'holiday')[], hours: number[] = []) => recurrentRanges({ ...october, hours, kinds }, days).map((r) => `${r.start.slice(8)}–${r.end.slice(8)}`);
+  expect(starts(['rain'])).toEqual(['09T00:00–10T23:59:59', '12T00:00–12T23:59:59']); // days in a row are one period
+  expect(starts(['rain', 'holiday'])).toEqual(['08T00:00–10T23:59:59', '12T00:00–12T23:59:59']);
+  expect(starts(['dry'], [17, 18])).toEqual(['11T17:00–11T18:59:59']);
+  expect(starts(['snow'])).toEqual(['13T00:00–13T23:59:59']);
+  expect(recurrentRanges({ ...october, kinds: [] }, days)).toHaveLength(1); // no kind chosen: the whole month
+  expect(recurrentRanges({ ...october, kinds: ['rain'] })).toEqual([]); // nothing is known of the days
+  expect(describeDay(days.get('2012-10-08'))).toBe('Columbus Day · rain, 2 mm');
+  expect(describeDay(days.get('2012-10-11'))).toBe('Dry');
+  expect(describeDay(days.get('2012-10-13'))).toBe('Snow, 25 cm');
+  expect(describeDay(days.get('2012-10-14'))).toBeNull();
+  expect(describeDay(undefined)).toBeNull();
 });

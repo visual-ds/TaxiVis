@@ -36,16 +36,18 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .top h1 { margin: 0; font-size: 16px; letter-spacing: -0.01em; color: var(--ink); }
 .top p { margin: 0; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .top p small { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.top p small[data-testid='day'] { margin-left: 12px; padding: 2px 8px; border-radius: 10px; background: var(--track); color: var(--text); }
+.unusual tbody th small { margin-left: 8px; color: var(--muted); }
 .top > button { height: 28px; }
 .top .dataset { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .side { grid-row: 2 / 4; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; border-right: 1px solid var(--line); }
 .side button, .side input, .side select { height: var(--control); }
 .side button.quiet { height: auto; }
 @media (max-height: 820px) {
-  :root { --pad: 10px; --gap: 6px; --control: 28px; --cell: 20px; --tool: 38px; }
+  :root { --pad: 10px; --gap: 6px; --control: 28px; --cell: 19px; --tool: 36px; }
 }
 @media (max-height: 720px) {
-  :root { --pad: 7px; --gap: 5px; --control: 26px; --cell: 19px; --tool: 34px; }
+  :root { --pad: 7px; --gap: 5px; --control: 26px; --cell: 17px; --tool: 32px; }
 }
 .panes { grid-column: 2; grid-row: 2 / 4; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); min-height: 0; }
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -108,12 +110,14 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .stepper { display: grid; grid-template-columns: 30px minmax(0, 1fr) 30px; gap: 4px; }
 .stepper button { padding: 0; }
 .time { display: flex; flex-direction: column; gap: var(--gap); }
-.rows { display: grid; align-content: space-between; gap: 4px; height: calc(4 * var(--control) + 3 * var(--gap) + 10px); }
+/* Seven rows of cells, with the kinds of day, or four fields */
+.rows { display: grid; align-content: space-between; gap: 3px; height: calc(7 * var(--cell) + 22px); }
 .recurrent .row { align-items: start; line-height: var(--cell); }
 .cells { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: 2px; }
 .side .cells button { height: var(--cell); padding: 0; border: 0; border-radius: 4px; background: var(--track); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .cells button:hover { background: var(--hover); }
 .side .cells button[aria-pressed='true'] { background: var(--ink); color: #fff; font-weight: 600; }
+.side .cells button:disabled { opacity: 0.4; }
 .go { display: grid; grid-template-columns: minmax(0, 1fr) 72px 72px; align-items: center; gap: 6px; }
 .go button { padding: 0; }
 .summary { margin: 0; font-size: 12px; line-height: 1.2; color: var(--muted); font-variant-numeric: tabular-nums; }

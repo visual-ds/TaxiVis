@@ -80,8 +80,8 @@ test('a link keeps a recurrent selection, and a broken one opens the default vie
   await expect(copy.getByRole('group', { name: 'Hours' }).getByRole('button', { name: '9', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
   for (const hash of ['#nonsense', '#eyJ2IjoxfQ', `${new URL(url).hash.slice(0, 40)}`]) {
+    await copy.goto('about:blank'); // a fresh page: the one before would write its own link back
     await copy.goto(`/${hash}`);
-    await copy.reload();
     await expect(copy.getByTestId('status')).toHaveText('9,795 trips');
     await expect(copy.getByLabel('Start')).toHaveValue('2013-01-13T00:00');
   }

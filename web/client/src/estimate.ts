@@ -1,12 +1,15 @@
 import { createContext } from 'react';
+import type { DayInfo } from './api';
 
 /** What the client needs to know of the data as a whole. */
 export interface DatasetInfo {
   sampleRate: number; // the data keeps one trip in so many; 1 when it has them all
   cardTips: boolean; // tips are only recorded for card trips
   years: number[]; // with trips
+  days: ReadonlyMap<string, DayInfo>; // what each day was like, by its date
+  weather: boolean; // the weather of the days is known
 }
-export const Dataset = createContext<DatasetInfo>({ sampleRate: 1, cardTips: false, years: [] });
+export const Dataset = createContext<DatasetInfo>({ sampleRate: 1, cardTips: false, years: [], days: new Map(), weather: false });
 
 /**
  * An estimate with the half of its 95% interval, both rounded to what the margin can tell:

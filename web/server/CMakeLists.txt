@@ -36,6 +36,10 @@ if(BUILD_TESTING)
     target_include_directories(web_similar_check PRIVATE ../../src/TaxiVis ${Boost_INCLUDE_DIRS})
     target_link_libraries(web_similar_check PRIVATE Boost::iostreams Boost::json Threads::Threads)
     add_test(NAME web_similar_check COMMAND web_similar_check)
+    # Holidays and kinds of day, against known dates and the weather file.
+    add_executable(web_calendar_check ../tests/calendar_check.cpp)
+    target_compile_features(web_calendar_check PRIVATE cxx_std_17)
+    add_test(NAME web_calendar_check COMMAND web_calendar_check ${CMAKE_CURRENT_SOURCE_DIR}/../../data/weather_central_park.csv)
     # The desktop application is the reference for queries, plots, map layers and routes.
     find_package(Qt6 REQUIRED COMPONENTS Test)
     foreach(check query plot heat route)

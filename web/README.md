@@ -132,6 +132,31 @@ NEIGHBORHOODS.txt]` plants storm days among ordinary ones and checks that they f
 each other and that the mark is right; with the large dataset, the day most like a
 day is of its kind, weekday or weekend, for 98.8% of the days.
 
+## Days by what they were like
+
+Recurrent has a row, "Only", that keeps the days of some kinds: Dry, Rain, Snow or
+Holiday. With the weekdays and the hours of the rows above it, that is "the
+evenings of rainy weekdays of 2012". A day is of one kind: a federal holiday of the
+United States, whatever its weather; else of snow, when an inch or more fell; else
+of rain, with a millimeter or more of precipitation; else dry. So Dry is an
+ordinary dry day, to compare the others with. The header says what a single day in
+view was like, "Christmas Day · rain, 2 mm", with its temperatures in the tooltip,
+and so does each row of the similar days.
+
+The holidays are worked out from the date (`server/Calendar.hpp`). The weather is
+that of Central Park, in `data/weather_central_park.csv`, which `web/run.sh` passes
+as `--weather`: the daily summaries of NOAA for station USW00094728 from 2009 to
+2013, in metric units. It is of the whole day and of one place, so a day of rain may
+have had a dry evening. For other years, download it again:
+
+    curl -o data/weather_central_park.csv "https://www.ncei.noaa.gov/access/services/data/v1?dataset=daily-summaries&stations=USW00094728&startDate=2009-01-01&endDate=2013-12-31&dataTypes=PRCP,SNOW,SNWD,TMAX,TMIN&format=csv&units=metric"
+
+Without it only Holiday can be chosen. `web_calendar_check` checks the holidays
+against known dates and the kinds against the file. With the large dataset, 2009 to
+2012 have 1,039 dry days, 352 of rain, 30 of snow and 40 holidays; on the weekday
+evenings of 2012, from 5 to 8 PM, the 71 of rain have 2% fewer trips an hour than the
+181 dry ones and are slower, 11.6 ± 0.2 against 12.1 ± 0.2 miles an hour.
+
 ## Regions
 
 Choose Pickup, Dropoff
@@ -273,6 +298,10 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
   `{ranges, constraints?, filters?, ends}` the trips of each in the data as `counts`, with
   `estimates` and `margins`, in the same order; with `origin`, a position in that order, those picked up there by
   where they are dropped off. With `reference` (see `/api/aggregate`), also `usual` and `references`.
+- `GET /api/days` answers what each day of the years of the data was like: its `day`,
+  its `kind` (`"dry"`, `"rain"`, `"snow"` or `"holiday"`) when known, the `holiday` it
+  is, and `rain` and `snow` in millimeters and `high` and `low` in degrees Celsius
+  when the server has the `weather`.
 - `POST /api/hours` with `{start, end, ends}`, a range of whole hours of up to 366
   days and `"pickup"` or `"dropoff"`, answers from the table below: `hours`, the
   trips in the data of each neighborhood in each of them as `counts`, in the order

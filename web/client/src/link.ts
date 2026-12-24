@@ -54,7 +54,8 @@ function isView(view: View): boolean {
   const { range, recurrence, graph, filters, map, plots } = view;
   const ids = new Set<number>(graph.regions.map((r) => r.id));
   return (range === undefined || (TIME.test(range.start) && TIME.test(range.end)))
-    && (recurrence === undefined || (['years', 'months', 'weekdays', 'hours'] as const).every((key) => numbers(recurrence[key])))
+    && (recurrence === undefined || ((['years', 'months', 'weekdays', 'hours'] as const).every((key) => numbers(recurrence[key]))
+      && (recurrence.kinds === undefined || (Array.isArray(recurrence.kinds) && recurrence.kinds.every((kind) => ['dry', 'rain', 'snow', 'holiday'].includes(kind))))))
     && graph.regions.every((r) => number(r.id) && number(r.group) && TYPES.includes(r.type) && r.points.length >= 3 && r.points.every((p) => numbers(p, 2)))
     && graph.links.every((l) => number(l.id) && number(l.group) && ids.has(l.from) && ids.has(l.to) && l.from !== l.to)
     && number(graph.nextId) && [...ids, ...graph.links.map((l) => l.id)].every((id) => id < graph.nextId)

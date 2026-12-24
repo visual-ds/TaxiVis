@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useState } from 'react';
 import { fetchSimilar, type Similar, type SimilarDay, type TimeRange } from './api';
 import { Dataset } from './estimate';
 import type { RegionType } from './regions';
-import { nameRange, textAt, wholeDays } from './time';
+import { describeDay, nameRange, textAt, wholeDays } from './time';
 
 const MOST_DAYS = 7; // the server's limit
 const MOST_COMPARED = 9; // with the day itself, what the exploration shows at once
@@ -24,7 +24,7 @@ interface Props {
  * neighborhood and hour by hour. A row queries that day.
  */
 export function SimilarList({ ranges, type, onOpen, onExplore, onBusy }: Props) {
-  const { sampleRate } = useContext(Dataset);
+  const { sampleRate, days } = useContext(Dataset);
   const scope = useMemo(() => (ranges.length === 1 ? wholeDays(ranges[0]) : null), [ranges]);
   const query = scope && scope.count <= MOST_DAYS ? JSON.stringify([scope.days, type]) : null;
   const [result, setResult] = useState<{ query: string; data: Similar } | null>(null);
@@ -86,6 +86,7 @@ export function SimilarList({ ranges, type, onOpen, onExplore, onBusy }: Props) 
               <tr key={each.start} onClick={() => onOpen(span(each.start))}>
                 <th scope="row">
                   <button type="button" title="Query this day" onClick={(event) => { event.stopPropagation(); onOpen(span(each.start)); }}>{nameRange(span(each.start))}</button>
+                  {data.hours <= 24 && <small>{describeDay(days.get(textAt(each.start).slice(0, 10)))}</small>}
                 </th>
                 <td className="spark"><Spark own={data.series} other={each} top={top} /></td>
                 <td className="number">{sampleRate > 1 ? '≈ ' : ''}{rounded.format(each.trips)}</td>

@@ -1,4 +1,4 @@
-import type { TimeRange } from './api';
+import type { DayInfo, DayKind, TimeRange } from './api';
 
 export const STEPS = [
   { label: '15 min', minutes: 15 },
@@ -59,6 +59,23 @@ export interface Recurrence {
   months: number[]; // 1 to 12
   weekdays: number[]; // none means all
   hours: number[]; // none means all
+  kinds?: DayKind[]; // only the days of these kinds; none means all
+}
+
+export const KINDS: { kind: DayKind; label: string; title: string }[] = [
+  { kind: 'dry', label: 'Dry', title: 'Days with under a millimeter of rain and under an inch of snow, holidays apart' },
+  { kind: 'rain', label: 'Rain', title: 'Days with a millimeter of rain or more, holidays and days of snow apart' },
+  { kind: 'snow', label: 'Snow', title: 'Days when an inch of snow or more fell, holidays apart' },
+  { kind: 'holiday', label: 'Holiday', title: 'Federal holidays, whatever their weather' },
+];
+
+/** What a day was like, in a few words: "Thanksgiving Day · rain, 3 mm". */
+export function describeDay(info: DayInfo | undefined): string | null {
+  if (!info) return null;
+  const weather = info.rain === undefined ? null
+    : (info.snow ?? 0) >= 25 ? `snow, ${Math.round(info.snow! / 10)} cm` : info.rain >= 1 ? `rain, ${Math.round(info.rain)} mm` : 'dry';
+  const text = [info.holiday, weather].filter(Boolean).join(' · ');
+  return text ? text[0].toUpperCase() + text.slice(1) : null;
 }
 
 export function recurrenceOf(day: string): Recurrence {
@@ -70,13 +87,17 @@ export function recurrenceOf(day: string): Recurrence {
  * The periods of a recurrence, as in the desktop's recurrent selection: runs of
  * hours within each day, or of whole days. They end one second before the next hour.
  */
-export function recurrentRanges({ years, months, weekdays, hours }: Recurrence): TimeRange[] {
+export function recurrentRanges({ years, months, weekdays, hours, kinds }: Recurrence, known?: ReadonlyMap<string, DayInfo>): TimeRange[] {
   const DAY = 24 * 3_600_000;
   const days: number[] = [];
+  // With kinds chosen, only the days known to be of one of them.
+  const kind = (day: number) => known?.get(new Date(day).toISOString().slice(0, 10))?.kind;
   for (const year of [...years].sort((a, b) => a - b)) {
     for (const month of [...months].sort((a, b) => a - b)) {
       for (let day = Date.UTC(year, month - 1, 1); new Date(day).getUTCMonth() === month - 1; day += DAY) {
-        if (!weekdays.length || weekdays.includes((new Date(day).getUTCDay() + 6) % 7)) days.push(day);
+        if (weekdays.length && !weekdays.includes((new Date(day).getUTCDay() + 6) % 7)) continue;
+        if (kinds?.length && !kinds.includes(kind(day)!)) continue;
+        days.push(day);
       }
     }
   }

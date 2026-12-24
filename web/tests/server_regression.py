@@ -33,6 +33,7 @@ def trips(**request):
 
 import os
 hoods = os.path.join(os.path.dirname(sample), 'neighborhoods.txt')
+weather = os.path.join(os.path.dirname(sample), 'weather_central_park.csv')
 streets = os.path.join(os.path.dirname(sample), 'manhattan_with_weights.txt')
 process = subprocess.Popen([server, sample, '--port', '0', '--neighborhoods', hoods, '--streets', streets], stdout=subprocess.PIPE, text=True)
 try:
@@ -45,6 +46,13 @@ try:
     assert meta == {'trips': 10000, 'initialDay': '2013-01-13', 'firstDay': '2013-01-13',
                     'lastDay': '2013-01-13', 'years': [2013], 'neighborhoods': True, 'streets': True,
                     'sampleRate': 1, 'cardTips': True}, meta
+
+    # What each day of the year of the data was like: without the weather, only the holidays are of a kind.
+    known = json.loads(get('/api/days')[1])
+    assert known['weather'] is False and len(known['days']) == 365 and known['days'][12] == {'day': '2013-01-13'}
+    assert known['days'][0] == {'day': '2013-01-01', 'kind': 'holiday', 'holiday': "New Year's Day"}
+    assert [each['day'] for each in known['days'] if 'holiday' in each] == [
+        '2013-01-01', '2013-01-21', '2013-02-18', '2013-05-27', '2013-07-04', '2013-09-02', '2013-10-14', '2013-11-11', '2013-11-28', '2013-12-25']
 
     day = {'start': '2013-01-13T00:00', 'end': '2013-01-14T00:00'}
     total, pickups, dropoffs = trips(**day)
@@ -330,12 +338,18 @@ finally:
     process.wait(10)
 
 # The same file as a sample of one trip in 24: answers are estimates of the real trips, with the half of their 95% interval.
-process = subprocess.Popen([server, sample, '--port', '0', '--neighborhoods', hoods, '--sample', '24'], stdout=subprocess.PIPE, text=True)
+process = subprocess.Popen([server, sample, '--port', '0', '--neighborhoods', hoods, '--sample', '24', '--weather', weather], stdout=subprocess.PIPE, text=True)
 try:
     process.stdout.readline()
     process.stdout.readline()
     url = process.stdout.readline().split()[1]
     assert json.loads(get('/api/meta')[1])['sampleRate'] == 24
+    # With the weather of Central Park, every day has a kind: a holiday, else snow, rain or dry.
+    known = json.loads(get('/api/days')[1])
+    assert known['weather'] is True and known['days'][12] == {'day': '2013-01-13', 'kind': 'dry', 'rain': 0, 'snow': 0, 'high': 10, 'low': 6.1}
+    assert known['days'][0]['kind'] == 'holiday' and all('kind' in each for each in known['days'])
+    january = [each['kind'] for each in known['days'][:31]]
+    assert [january.count(kind) for kind in ('dry', 'rain', 'snow', 'holiday')] == [20, 8, 1, 2]
 
     def estimate(**request):
         return struct.unpack_from('<IIdd', get('/api/trips', {**day, 'zoom': 12, **request})[1])

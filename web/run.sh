@@ -14,4 +14,5 @@ case "$data" in *_sampled_[0-9]*) rate=${data##*_sampled_}; sample="--sample ${r
 cmake --build "$root/build" --target taxivis_server -j4
 (cd "$root/web/client" && { [ -d node_modules ] || npm ci; } && npm run build)
 exec "$root/build/web/server/taxivis_server" "$data" --client "$root/web/client/dist" \
-    --neighborhoods "$root/data/neighborhoods.txt" --streets "$root/data/manhattan_with_weights.txt" $sample "$@"
+    --neighborhoods "$root/data/neighborhoods.txt" --streets "$root/data/manhattan_with_weights.txt" \
+    --weather "$root/data/weather_central_park.csv" $sample "$@"
