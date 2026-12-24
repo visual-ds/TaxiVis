@@ -48,13 +48,15 @@ const DOWNTOWN: [[number, number], [number, number]] = [[-110, 98], [-10, 178]];
 
 test('draws a rectangle, changes its type, moves and deletes it', async ({ page }) => {
   await rectangle(page, ...MIDTOWN);
-  await expect(button(page, 'Select')).toHaveAttribute('aria-pressed', 'true');
+  // The new region is selected, ready to change or delete.
+  await expect(regions(page)).toHaveAttribute('data-selected', 'true');
+  await expect(page.getByTestId('delete-region')).toBeVisible();
   const pickups = await trips(page);
   expect(pickups).toBeGreaterThan(500);
   expect(pickups).toBeLessThan(9000);
 
-  await page.mouse.click(...at(0, -12));
-  await expect(regions(page)).toHaveAttribute('data-selected', 'true');
+  await expect(page.locator('.handle')).toHaveCount(0); // corners are dragged with Move
+  await button(page, 'Move').click();
   await expect(page.locator('.handle')).toHaveCount(4);
   await button(page, 'Dropoff').click();
   await expect(regions(page)).toHaveAttribute('data-type', 'dropoff');
@@ -103,8 +105,34 @@ test('draws polygons and freehand shapes', async ({ page }) => {
   await page.mouse.click(...at(-200, -162));
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await expect(button(page, 'Select')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button(page, 'Move')).toHaveAttribute('aria-pressed', 'true');
   await expect(regions(page)).toHaveCount(2);
+});
+
+test('a drawing tool stays on until another is chosen', async ({ page }) => {
+  await button(page, 'Rectangle').click();
+  await drag(page, ...MIDTOWN);
+  await drag(page, ...DOWNTOWN);
+  await expect(regions(page)).toHaveCount(2);
+  await expect(button(page, 'Rectangle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(regions(page).nth(1)).toHaveAttribute('data-selected', 'true'); // the last one drawn
+  // A click, which draws nothing, selects the region under it; its row in the side bar does too.
+  await page.mouse.click(...at(0, -12));
+  await expect(regions(page).nth(0)).toHaveAttribute('data-selected', 'true');
+  await expect(regions(page).nth(1)).toHaveAttribute('data-selected', 'false');
+  await button(page, 'Region 2 Pickup').click();
+  await expect(regions(page).nth(1)).toHaveAttribute('data-selected', 'true');
+  await expect(button(page, 'Rectangle')).toHaveAttribute('aria-pressed', 'true');
+  // The cross deletes without leaving the tool, and Escape goes back to moving.
+  const cross = (await page.getByTestId('delete-region').boundingBox())!;
+  await page.mouse.click(cross.x + cross.width / 2, cross.y + cross.height / 2);
+  await expect(regions(page)).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(button(page, 'Move')).toHaveAttribute('aria-pressed', 'true');
+  const before = await outline(page);
+  await drag(page, [0, -12], [30, 20]);
+  await expect(regions(page)).toHaveCount(1);
+  expect(await outline(page)).not.toBe(before); // moved, not drawn
 });
 
 test('links two regions, and removing the link brings them back', async ({ page }) => {
@@ -119,6 +147,8 @@ test('links two regions, and removing the link brings them back', async ({ page 
   expect(linked).toBeGreaterThan(0);
   expect(linked).toBeLessThan(apart / 3);
 
+  await expect(button(page, 'Link')).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'Move').click();
   await page.mouse.click(...at(-25, 63)); // on the arrow, between the regions
   await expect(page.locator('.link')).toHaveAttribute('data-selected', 'true');
   await button(page, 'Delete link 1 → 2').click();
@@ -161,7 +191,7 @@ test('groups regions without repeating the query', async ({ page }) => {
 test('reshapes a region, and the map still pans and zooms', async ({ page }) => {
   await rectangle(page, ...MIDTOWN);
   const before = await trips(page);
-  await page.mouse.click(...at(0, -12));
+  await button(page, 'Move').click();
   await drag(page, [60, 28], [160, 98]);
   await expect.poll(() => trips(page)).toBeGreaterThan(before);
 

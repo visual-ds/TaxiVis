@@ -114,6 +114,13 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
 
 ## Avances
 
+### 2026-12-24: herramientas de dibujo
+
+- La herramienta elegida queda activa para dibujar varias regiones, hasta elegir
+  otra o pulsar Esc. "Select" pasó a llamarse "Move": arrastra el mapa o una región.
+- La región nueva queda seleccionada. Con cualquier herramienta, un clic selecciona
+  una región y su × la borra.
+
 ### 2026-12-24: varios mapas enlazados
 
 - "Add map" abre otro mapa, copia del activo, con su propia consulta, regiones,

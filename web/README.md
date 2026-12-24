@@ -14,9 +14,11 @@ comes from OpenStreetMap, so it needs an internet connection.
 
 The controls are in the side bar: time, regions and layers. Choose Pickup, Dropoff
 or Either and draw a rectangle, polygon or freehand shape; the map then shows only
-the trips that match any region. Link joins an origin to a destination, and those
-two regions then count only through the link. Click a region, or its row in the
-side bar, to select it; Shift-click selects several. The cross on a row, or beside
+the trips that match any region. A drawing tool stays on, to draw several, until
+another is chosen or Escape is pressed; Move drags the map and the regions. Link
+joins an origin to a destination, and those two regions then count only through
+the link. A new region is selected. Click a region, or its row in the side bar, to
+select it; Shift-click selects several. The cross on a row, or beside
 the selected region, deletes it, and so does the Delete key. Escape
 cancels. Choosing a type also changes the selected regions.
 

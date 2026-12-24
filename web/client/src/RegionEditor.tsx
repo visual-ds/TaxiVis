@@ -85,6 +85,7 @@ export function RegionEditor(props: Props) {
   useEffect(() => {
     const surface = map.getCanvasContainer();
     let taken = false; // the current gesture is ours, not the map's
+    let adding = false; // it began with Shift, which adds to the selection
 
     const change = (next: Draft | null) => {
       latest.current.draft = next; // events can arrive before the next render
@@ -110,8 +111,8 @@ export function RegionEditor(props: Props) {
       return index < 0 ? undefined : { region, index };
     };
     const deletes = (pixel: Pixel) => {
-      const { graph: current, selection: ids, tool: active } = latest.current;
-      const region = ids.size === 1 && active === 'select' ? current.regions.find((r) => ids.has(r.id)) : undefined;
+      const { graph: current, selection: ids, draft: open } = latest.current;
+      const region = ids.size === 1 && !open ? current.regions.find((r) => ids.has(r.id)) : undefined;
       return region && distance(pixel, deleteSpot(region.points.map(toPixel))) < 10 ? region : undefined;
     };
     const select = (id: number, extend: boolean) => {
@@ -123,21 +124,36 @@ export function RegionEditor(props: Props) {
       } else if (!ids.has(id)) onSelection(new Set([id]));
     };
     const finish = (points: LatLon[]) => {
-      const { graph: current, type: kind, onGraph, onTool } = latest.current;
+      const { graph: current, type: kind, onGraph, onSelection } = latest.current;
       change(null);
       const pixels = points.map(toPixel);
       const extent = (axis: 0 | 1) => Math.max(...pixels.map((p) => p[axis])) - Math.min(...pixels.map((p) => p[axis]));
-      if (points.length < 3 || extent(0) * extent(1) <= 10) return; // a click, not a shape
+      if (points.length < 3 || extent(0) * extent(1) <= 10) { // a click, not a shape: it selects what is there
+        const under = regionAt(points[0]);
+        if (under) select(under.id, adding);
+        else if (!adding) onSelection(EMPTY_SELECTION);
+        return;
+      }
+      // The tool stays on for the next one. The new region is selected, to change or delete it right away.
       onGraph(addRegion(current, kind, points));
-      onTool('select');
+      onSelection(new Set([current.nextId]));
     };
 
     const down = (event: PointerEvent) => {
       taken = false;
       if (event.button !== 0 || !event.isPrimary) return;
+      adding = event.shiftKey;
       const { tool: current, draft: open } = latest.current;
       const { pixel, place } = locate(event);
 
+      const doomed = deletes(pixel); // the cross works with any tool
+      if (doomed) {
+        const { graph: before, onGraph, onSelection } = latest.current;
+        onGraph(remove(before, new Set([doomed.id])));
+        onSelection(EMPTY_SELECTION);
+        taken = true;
+        return;
+      }
       if (current === 'polygon') {
         taken = true;
         if (open?.kind !== 'polygon') return change({ kind: 'polygon', points: [place], pointer: place });
@@ -154,10 +170,6 @@ export function RegionEditor(props: Props) {
         const from = regionAt(place);
         if (!from) return; // drag the map as usual
         change({ kind: 'link', from: from.id, start: place, pointer: place });
-      } else if (deletes(pixel)) {
-        const { graph: before, onGraph, onSelection } = latest.current;
-        onGraph(remove(before, new Set([deletes(pixel)!.id])));
-        onSelection(EMPTY_SELECTION);
       } else {
         const handle = handleAt(pixel);
         const link = handle ? undefined : linkAt(pixel);
@@ -179,7 +191,7 @@ export function RegionEditor(props: Props) {
         if (event.buttons || !(event.target instanceof Node && surface.contains(event.target))) return;
         const { pixel, place } = locate(event);
         const over = current === 'select' ? deletes(pixel) || handleAt(pixel) || linkAt(pixel) || regionAt(place) : current === 'link' && regionAt(place);
-        surface.style.cursor = current === 'select' ? (over ? 'pointer' : '') : current === 'link' && !over ? '' : 'crosshair';
+        surface.style.cursor = deletes(pixel) ? 'pointer' : current === 'select' ? (over ? 'pointer' : '') : current === 'link' && !over ? '' : 'crosshair';
         return;
       }
       const { pixel, place } = locate(event);
@@ -191,7 +203,7 @@ export function RegionEditor(props: Props) {
     };
 
     const up = (event: PointerEvent) => {
-      const { draft: open, graph: current, onGraph, onTool } = latest.current;
+      const { draft: open, graph: current, onGraph } = latest.current;
       if (!open || open.kind === 'polygon' || !event.isPrimary) return;
       if (open.kind === 'rectangle') return finish(corners(open.from, open.to));
       if (open.kind === 'freehand') return finish(open.points);
@@ -201,7 +213,6 @@ export function RegionEditor(props: Props) {
         const next = to ? addLink(current, open.from, to.id) : current;
         if (next === current) return;
         onGraph(next);
-        onTool('select');
       } else if (open.kind === 'reshape') onGraph(setPoints(current, open.id, open.points));
       else if (distance(toPixel(open.start), toPixel(open.pointer)) >= 2) onGraph(setPoints(current, open.id, moved(open)));
     };
@@ -261,7 +272,8 @@ export function RegionEditor(props: Props) {
     return region;
   });
   const endOf = (id: number) => toPixel(centre(regions.find((r) => r.id === id)!.points));
-  const only = selection.size === 1 && tool === 'select' ? regions.find((r) => selection.has(r.id)) : undefined;
+  const single = selection.size === 1 ? regions.find((r) => selection.has(r.id)) : undefined;
+  const only = tool === 'select' ? single : undefined; // with handles to reshape it
   const drawing = { fill: FILL[type], fillOpacity: 0.25, stroke: '#1d2329', strokeWidth: 2, strokeDasharray: '5 4' };
 
   return createPortal(
@@ -304,8 +316,8 @@ export function RegionEditor(props: Props) {
         const [x, y] = toPixel(point);
         return <circle key={i} className="handle" cx={x} cy={y} r={5} fill="#fff" stroke="#000" strokeWidth={1.5} />;
       })}
-      {only && !draft && (() => {
-        const [x, y] = deleteSpot(only.points.map(toPixel));
+      {single && !draft && (() => {
+        const [x, y] = deleteSpot(single.points.map(toPixel));
         return (
           <g className="x" data-testid="delete-region">
             <circle cx={x} cy={y} r={9} fill="#fff" />

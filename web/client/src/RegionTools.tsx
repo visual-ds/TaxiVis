@@ -11,14 +11,16 @@ const TYPES: { type: RegionType; label: string; title: string }[] = [
 ];
 const TYPE_NAME: Record<RegionType, string> = { pickup: 'Pickup', dropoff: 'Dropoff', either: 'Pickup or dropoff' };
 
+// A tool says what dragging on the map does, and stays on until another is chosen.
+const STAYS = 'The tool stays on: press Esc or choose Move when done.';
 const TOOLS: { tool: Tool; label: string; hint: string; icon: ReactNode }[] = [
   {
-    tool: 'select', label: 'Select', hint: 'Click a region to select it, drag it to move it. Shift-click selects several.',
-    icon: <path d="M5 3l11 6.5-5 1.5-2 5z" />,
+    tool: 'select', label: 'Move', hint: 'Drag the map, or a region to move it. Click a region to select it; Shift-click adds more.',
+    icon: <path d="M10 3v14M3 10h14M8 5l2-2 2 2M8 15l2 2 2-2M5 8l-2 2 2 2M15 8l2 2-2 2" />,
   },
-  { tool: 'rectangle', label: 'Rectangle', hint: 'Drag on the map from corner to corner.', icon: <rect x="3.5" y="5.5" width="13" height="9" rx="1" /> },
-  { tool: 'polygon', label: 'Polygon', hint: 'Click each corner on the map, then the first one to finish.', icon: <path d="M10 3l7 5-2.6 8H5.6L3 8z" /> },
-  { tool: 'freehand', label: 'Freehand', hint: 'Drag on the map around the area.', icon: <path d="M4 11c0-5 5-8 9-6s5 7 1 10-10 2-10-4z" /> },
+  { tool: 'rectangle', label: 'Rectangle', hint: `Drag from corner to corner. ${STAYS}`, icon: <rect x="3.5" y="5.5" width="13" height="9" rx="1" /> },
+  { tool: 'polygon', label: 'Polygon', hint: `Click each corner, then the first one to close it. ${STAYS}`, icon: <path d="M10 3l7 5-2.6 8H5.6L3 8z" /> },
+  { tool: 'freehand', label: 'Freehand', hint: `Drag around the area. ${STAYS}`, icon: <path d="M4 11c0-5 5-8 9-6s5 7 1 10-10 2-10-4z" /> },
   {
     tool: 'link', label: 'Link', hint: 'Drag from the origin region to the destination: only trips between them count.',
     icon: <><rect x="2" y="7" width="5" height="6" rx="1" /><rect x="13" y="7" width="5" height="6" rx="1" /><path d="M7.5 10h5M10.5 8l2 2-2 2" /></>,
@@ -54,7 +56,6 @@ export function RegionTools({ graph, selection, tool, type, onGraph, onSelection
     if (selection.has(id) && (extend || selection.size === 1)) next.delete(id);
     else next.add(id);
     onSelection(next);
-    onTool('select');
   };
   const number = (id: number) => graph.regions.findIndex((r) => r.id === id) + 1;
   const some = selection.size > 0;
