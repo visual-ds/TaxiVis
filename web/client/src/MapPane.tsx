@@ -13,6 +13,7 @@ import { NeighborhoodLayer, outlineOf, PlaceOutline } from './Neighborhoods';
 import { Plots, type PlotState } from './Plots';
 import { RegionEditor } from './RegionEditor';
 import { TOOL_HINT } from './RegionTools';
+import { variants, type Checked } from './robust';
 import { addRegion, constraints, remove, type LatLon } from './regions';
 import { describePeriods, referenceRanges, textAt, type Recurrence, type ReferenceKind } from './time';
 import type { ViewState } from './view';
@@ -160,6 +161,34 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
   const total = trips?.total ?? null;
   useEffect(() => onSummary(id, { total }), [onSummary, id, total]);
 
+  // Whether what the legend says against usual holds a little way from the query: asked of queries that differ
+  // by a tenth, when the analyst wants to know, and forgotten with the query.
+  const [nearby, setNearby] = useState<{ key: string; results: Checked[] | null } | null>(null);
+  const key = useMemo(() => JSON.stringify([ranges, what, view.reference]), [ranges, what, view.reference]);
+  const checking = useRef<AbortController | null>(null);
+  useEffect(() => () => checking.current?.abort(), [key]);
+  const check = useCallback(() => {
+    const { ranges: when, graph: where, filters: limits, reference: kind } = latest.current;
+    if (when.length !== 1 || kind === 'none') return;
+    checking.current?.abort();
+    const controller = new AbortController();
+    checking.current = controller;
+    setNearby({ key, results: null });
+    Promise.all(variants(when[0], where, kind, years).map(async (variant): Promise<Checked> => {
+      const others = referenceRanges(variant.range, variant.kind, years).map((range) => [range]);
+      const ungrouped = constraints(variant.graph).map((each) => ({ ...each, group: 0 }));
+      const data = await fetchPlot([variant.range], ungrouped, limits, false, { plot: 'series', attribute: 'trips', bins: 1, reference: others }, controller.signal);
+      const group = data.plot === 'series' ? data.groups[0] : undefined;
+      const [median, low, high] = [group?.usual?.median[0], group?.usual?.low[0], group?.usual?.high[0]];
+      return {
+        variant, value: group?.values[0] ?? 0, margin: group?.margins?.[0] ?? null,
+        usual: median != null && low != null && high != null ? { median, low, high } : null,
+      };
+    })).then((results) => setNearby({ key, results }), () => {
+      if (!controller.signal.aborted) setNearby(null);
+    });
+  }, [key, years]);
+
   // What stands out: the neighborhood under the pointer in the list is brought out on the map, and a row
   // becomes the query of that neighborhood in its hours, compared as the list compared it.
   const [spot, setSpot] = useState<number | null>(null);
@@ -226,7 +255,7 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
         </MapView>
         <Legend
           view={view} trips={trips} heat={heat} most={most} routes={routes} compared={versus} comparing={reference !== null}
-          onChange={change}
+          nearby={nearby?.key === key ? nearby.results ?? 'asking' : null} onCheck={check} onChange={change}
         />
         {routes && routes.count > 0 && (
           <Playback routes={routes} start={ranges.map((r) => r.start).sort()[0]} map={handle} trail={trail} onTrail={setTrail} />

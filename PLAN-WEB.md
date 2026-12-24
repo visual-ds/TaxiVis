@@ -7,7 +7,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
     web/run.sh      # y abrir http://127.0.0.1:8080
 
 **Ahora:** la versión web cubre la app Qt (fases 1 a 8) y empezó TaxiVis++: pasos 1
-a 5 hechos. **Sigue:** paso 6, la prueba de robustez.
+a 6 hechos, las etapas 1 y 2 completas. **Sigue:** paso 7, clima, feriados y eventos.
 
 ## Decisiones
 
@@ -116,7 +116,7 @@ Etapa 2. La herramienta dice dónde mirar
 - [x] 3. Tabla interna de barrio por hora
 - [x] 4. Lista de lugares y horas inusuales; un clic abre esa consulta
 - [x] 5. "Días como este"
-- [ ] 6. Prueba de robustez: ¿el hallazgo se mantiene si muevo un poco la región o la hora?
+- [x] 6. Prueba de robustez: ¿el hallazgo se mantiene si muevo un poco la región o la hora?
 
 Etapa 3. Explicar y contar lo encontrado
 - [ ] 7. Clima, feriados y eventos como selección de tiempo
@@ -196,11 +196,31 @@ Cuentas de usuario, subida de datos y publicación en Internet.
   los de Qt.
 - Propinas por viaje y por milla: la web usa solo viajes con tarjeta, salvo que se
   pida lo contrario; Qt promedia sobre todos. Pago y pasajeros solo se filtran en la web.
-- "Versus" (comparar con lo usual) y las pestañas "Unusual" y "Similar days" solo
-  existen en la web.
+- "Versus" (comparar con lo usual), "Does it hold nearby?" y las pestañas "Unusual"
+  y "Similar days" solo existen en la web.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: TaxiVis++, paso 6: prueba de robustez
+
+- "Does it hold nearby?", en la leyenda del mapa bajo lo que dice contra lo usual:
+  hace la misma pregunta a consultas a un décimo de distancia. Cada región movida
+  al norte, este, sur y oeste un décimo de su lado menor, un décimo más grande y
+  más pequeña; las horas un décimo antes, después, más largas y más cortas; y las
+  otras dos opciones de Versus.
+- Responde "Holds: all 12 nearby queries are also below usual, by 77% to 83%" o
+  "Fragile: only 10 of the 11… It changes with where the regions end", y dibuja
+  cada consulta vecina como un punto según cuánto se aparta de lo usual, relleno
+  si queda fuera de su rango, junto a la línea de la consulta misma.
+- Tarda unos 0,2 s con el dataset grande (7 a 13 consultas). Se hace al pedirla y
+  se olvida al cambiar la consulta.
+- Por qué importa, medido en 300 días de 2012 con el total de la ciudad: 31 días
+  quedan fuera de su rango usual, y en 18 de ellos alguna consulta vecina dice que
+  no. El Memorial Day está 28 % por debajo de los lunes de alrededor, y dentro de
+  lo usual frente a los mismos lunes de otros años, que también son Memorial Day.
+- Límites: solo donde hay comparación con lo usual (un intervalo de tiempo y
+  Versus elegido). Todas las regiones se mueven a la vez.
 
 ### 2026-12-24: TaxiVis++, paso 5: días como este
 

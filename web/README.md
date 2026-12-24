@@ -63,6 +63,26 @@ often an hour or a day of the data falls inside its own usual range: about 9 in 
 with the large dataset, holidays and storms included. A recurrent selection is
 not compared, and neither are the heat map and the histogram yet.
 
+## Does it hold nearby?
+
+Where the regions and the hours of a query end is a choice, and so is what it is
+compared with. "Does it hold nearby?", under what the legend says against usual,
+asks the same of queries a tenth away: every region moved north, east, south and
+west by a tenth of its shorter side, a tenth larger and a tenth smaller; the hours
+a tenth earlier, later, longer and shorter; and the other two choices of Versus.
+Each is compared with what is usual for it. The legend then says "Holds: all 12
+nearby queries are also below usual, by 77% to 83%", or "Fragile: only 10 of the 11
+nearby queries are also below usual. It changes with where the regions end", and
+draws each nearby query as a dot at how far it is from usual, full when it is
+outside its usual range, beside the line of the query itself. It takes about 0.2 s
+with the large dataset, and is forgotten when the query changes
+(`client/src/robust.ts`).
+
+It matters: of 300 days of 2012, the trips of the whole city are outside their usual
+range on 31, and on 18 of those some nearby query says they are not. Memorial Day
+is 28% below the Mondays around it, and within the usual range of the same Mondays
+of other years, which are Memorial Days too.
+
 ## What stands out
 
 The Unusual tab, beside the plots, says where to look: the neighborhoods and hours

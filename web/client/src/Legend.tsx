@@ -2,6 +2,7 @@ import { useContext, useState, type ReactNode } from 'react';
 import type { HeatMap, References, Routes, Trips } from './api';
 import { approx, Dataset, describeUsual, versus, type UsualValue } from './estimate';
 import { NEIGHBORHOOD_RAMP, VERSUS_RAMP } from './Neighborhoods';
+import { changeOf, FAMILIES, judge, sideOf, type Checked } from './robust';
 import type { ViewState } from './view';
 
 const count = new Intl.NumberFormat('en-US');
@@ -31,6 +32,8 @@ interface Props {
   routes: Routes | null;
   compared: { usual: UsualValue | null; references: References } | null; // against what is usual, once known
   comparing: boolean;
+  nearby: Checked[] | 'asking' | null; // the same asked of queries a little different, once asked for
+  onCheck: () => void;
   onChange: (patch: Partial<ViewState>) => void;
 }
 
@@ -38,7 +41,7 @@ interface Props {
  * What a map shows: how many trips, how that compares with what is usual, and how to read each layer that is
  * on. It follows the data, and holds the choices that change what the colours mean.
  */
-export function Legend({ view, trips, heat, most, routes, compared, comparing, onChange }: Props) {
+export function Legend({ view, trips, heat, most, routes, compared, comparing, nearby, onCheck, onChange }: Props) {
   const { sampleRate } = useContext(Dataset);
   const [open, setOpen] = useState(true); // closed, it leaves the map free and keeps the count
   const sampled = sampleRate > 1; // then what is shown are estimates of the real trips
@@ -56,7 +59,7 @@ export function Legend({ view, trips, heat, most, routes, compared, comparing, o
         <svg viewBox="0 0 12 12" aria-hidden="true"><path d={open ? 'M2.5 7.5l3.5-3.5 3.5 3.5' : 'M2.5 4.5l3.5 3.5 3.5-3.5'} /></svg>
       </button>
       <div className="result">
-        <div>
+        <div className="line">
           <strong data-testid="status">
             {!trips ? '…' : sampled ? `${approx(trips.estimate, trips.margin)} trips`
               : hidden ? `Showing ${count.format(trips.drawn)} of ${count.format(trips.total)} trips` : `${count.format(trips.total)} trips`}
@@ -64,7 +67,7 @@ export function Legend({ view, trips, heat, most, routes, compared, comparing, o
           {!sampled && thin}
         </div>
         {open && sampled && trips && (
-          <div title={`The data keeps one trip in ${sampleRate}, taken in order of pickup. Counts are estimates of all the trips, with the range that holds the real number 95 times in 100.`}>
+          <div className="line" title={`The data keeps one trip in ${sampleRate}, taken in order of pickup. Counts are estimates of all the trips, with the range that holds the real number 95 times in 100.`}>
             <span data-testid="sampled">
               {hidden ? `${count.format(trips.drawn)} of ${count.format(trips.total)} in the data drawn` : `${count.format(trips.total)} in the data, 1 in ${sampleRate}`}
             </span>
@@ -80,6 +83,16 @@ export function Legend({ view, trips, heat, most, routes, compared, comparing, o
               : !compared.usual ? `No usual value: ${compared.references.used} of ${compared.references.asked} times to compare with have trips`
                 : `${versus(trips.estimate, trips.margin, compared.usual).text} · usually ${describeUsual(compared.usual)}`}
           </p>
+        )}
+        {open && comparing && compared?.usual && trips && (
+          nearby === null ? (
+            <button
+              type="button" className="quiet check" onClick={onCheck}
+              title="Asks the same of queries a little different: the regions moved or resized by a tenth, the hours a tenth earlier, later, longer and shorter, and the other times to compare with"
+            >
+              Does it hold nearby?
+            </button>
+          ) : nearby === 'asking' ? <span className="holds">Asking the queries nearby…</span> : <Nearby results={nearby} />
         )}
       </div>
       {open && view.showTrips && (
@@ -151,5 +164,43 @@ export function Legend({ view, trips, heat, most, routes, compared, comparing, o
         </div>
       )}
     </aside>
+  );
+}
+
+/**
+ * What the queries a little different from this one show: each a dot at how far it is from what is usual for
+ * it, full when it is outside its usual range. Where the dots agree with the line of the query itself, what the
+ * legend says does not hang on where a region or an hour ends.
+ */
+function Nearby({ results }: { results: Checked[] }) {
+  const verdict = judge(results);
+  const [itself, ...others] = results;
+  const [wide, tall] = [180, 14];
+  const x = (change: number) => 4 + ((Math.max(-1, Math.min(1, change)) + 1) / 2) * (wide - 8);
+  const own = changeOf(itself);
+  return (
+    <div className="holds" data-holds={verdict.holds}>
+      <p data-testid="holds">{verdict.text}</p>
+      {FAMILIES.filter(({ family }) => others.some((each) => each.variant.family === family)).map(({ family, label }) => (
+        <div key={family} className="row">
+          {label}
+          <svg viewBox={`0 0 ${wide} ${tall}`} width={wide} height={tall} role="img" aria-label={`${label}: nearby queries`}>
+            <line x1={x(0)} x2={x(0)} y2={tall} className="usual" />
+            {own !== null && <line x1={x(own)} x2={x(own)} y2={tall} className="itself" />}
+            {others.filter((each) => each.variant.family === family).map((each) => {
+              const [side, change] = [sideOf(each), changeOf(each)];
+              if (side === null || change === null) return null;
+              const percent = `${Math.round(100 * Math.abs(change))}%`;
+              return (
+                <circle key={each.variant.label} cx={x(change)} cy={tall / 2} r={3.2} data-side={side}>
+                  <title>{`${each.variant.label}: ${side === 'within' ? 'within the usual range' : `${percent} ${side} usual`}`}</title>
+                </circle>
+              );
+            })}
+          </svg>
+        </div>
+      ))}
+      <div className="row ends"><span /><span><span>−100%</span><span>usual</span><span>+100%</span></span></div>
+    </div>
   );
 }
