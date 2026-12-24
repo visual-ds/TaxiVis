@@ -38,7 +38,9 @@ The window has four parts:
 
 The query window is defined by the Start Time and End Time fields. Edit them
 directly, or use the step size and the arrow buttons to move the window by
-one step. Every change re-runs the query for all regions on the map.
+one step. Every change re-runs the query for all regions on the map. The step
+starts at 1 day; day and week steps follow the calendar when clocks change. If
+nothing matches, the map says so.
 
 ![Stepping the window forward by one hour](figs/usage/08_step_time.png)
 

@@ -39,12 +39,14 @@ public:
 
   void        showColorBar(bool b);
   bool        isColorBarVisible();
+  ColorBar   *getColorBar() const { return colorBar; }
 
   virtual void setEnabled(bool r);
   virtual void initGL();
   virtual void render(QPainter *painter);
 
 signals:
+  void colorBarChanged();
   void maxValueUpdated(float value);
 
 public slots:

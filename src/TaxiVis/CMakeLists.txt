@@ -163,7 +163,7 @@ if(BUILD_TESTING)
         "QT_QPA_PLATFORM=offscreen;TAXIVIS_DATA=${CMAKE_CURRENT_SOURCE_DIR}/../../data/sample_merged_1.kdtrip;TZ=America/New_York")
     # The host zone is deliberately not New York.
     add_executable(dataset_time_regression ../../tests/dataset_time_regression.cpp ${RESOURCES})
-    target_link_libraries(dataset_time_regression PRIVATE taxivis_widgets)
+    target_link_libraries(dataset_time_regression PRIVATE taxivis_widgets Qt6::Test)
     add_test(NAME dataset_time_regression COMMAND dataset_time_regression)
     set_tests_properties(dataset_time_regression PROPERTIES TIMEOUT 60 ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen;TAXIVIS_DATA=${CMAKE_CURRENT_SOURCE_DIR}/../../data/sample_merged_1.kdtrip;TZ=America/Lima")

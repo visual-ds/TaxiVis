@@ -103,6 +103,7 @@ public:
     void updateData();
     bool hasCurrentSelection() const { return selectionCurrent_; }
     bool queryBusy() const { return queryJob.isBusy(); }
+    QString emptyMessage() const; // empty unless the current selection has no trips
     quint64 dataRevision() const { return dataRevision_; }
     void cancelQuery() { queryJob.cancel(); }
     bool mergeSelections();
@@ -147,6 +148,7 @@ protected:
     void initGL();
     void paintOverlay(QPainter *painter);
     void renderTripCount(QPainter *painter);
+    void renderEmptyMessage(QPainter *painter);
 
     void drawArrow(QPainter *painter, QLineF line);
 

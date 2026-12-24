@@ -160,6 +160,13 @@ int main(int argc, char **argv) {
         geo->mapView()->setView(centre, zoom);
     }
 
+    // --- Empty result
+    times->setTimes(QDateTime(QDate(1990, 1, 1), QTime(0, 0)), QDateTime(QDate(1990, 1, 2), QTime(0, 0)));
+    child<QPushButton>(times, "queryButton")->click();
+    settle(geo, view);
+    report(geo->getSelectedTrips()->empty() && !geo->emptyMessage().isEmpty(), "Empty result: " + geo->emptyMessage());
+    shot("00-empty");
+
     // --- Query button
     times->setTimes(start, end);
     child<QPushButton>(times, "queryButton")->click();
@@ -378,6 +385,47 @@ int main(int argc, char **argv) {
         if (dialog) { dialog->close(); delete dialog; }
     }
 
+    // --- A week of one-day steps, with the dialog's own proportions.
+    // TAXIVIS_CHECK_WEEK sets the first day, e.g. 2012-10-28 (Hurricane Sandy).
+    {
+        auto combo = child<QComboBox>(times, "comboBox_2");
+        const QDateTime s0 = times->getStartTime(), e0 = times->getEndTime();
+        const int zoom = geo->mapView()->zoomLevel();
+        const QPointF centre = geo->mapView()->center();
+        const QByteArray env = qgetenv("TAXIVIS_CHECK_WEEK");
+        const QDate day = env.isEmpty() ? start.date() : QDate::fromString(QString::fromUtf8(env), Qt::ISODate);
+        combo->setCurrentIndex(3);
+        times->setTimes(QDateTime(day, QTime(0, 0)), QDateTime(day.addDays(1), QTime(0, 0)));
+        child<QPushButton>(times, "queryButton")->click();
+        geo->mapView()->setView(QPointF(40.7500, -73.9800), 12);
+        settle(geo, view);
+        QTimer::singleShot(400, [] {
+            if (auto d = qobject_cast<QInputDialog*>(QApplication::activeModalWidget())) d->accept();
+        });
+        child<QPushButton>(times, "exploreButton")->click();
+        QTest::qWaitFor([&] { return !view->explorationBusy(); }, 60000);
+        TimeExplorationDialog *dialog = nullptr;
+        QTest::qWaitFor([&] { return (dialog = view->findChild<TimeExplorationDialog*>()) != nullptr; }, 10000);
+        bool ok = dialog != nullptr;
+        if (dialog) {
+            QTest::qWaitFor([&] { return plotsIdle(dialog); }, 60000);
+            QTest::qWait(3000); // tiles
+            const auto maps = dialog->findChildren<GeographicalViewWidget*>();
+            ok = maps.size() == 7;
+            for (int i = 0; ok && i < maps.size(); ++i)
+                ok = maps[i]->height() >= 340 && maps[i]->getSelectedStartTime() == QDateTime(day.addDays(i), QTime(0, 0));
+            shot("13-week-exploration", dialog);
+            dialog->close();
+            delete dialog;
+        }
+        report(ok, "Time exploration: seven midnight-to-midnight maps");
+        combo->setCurrentIndex(2);
+        times->setTimes(s0, e0);
+        child<QPushButton>(times, "queryButton")->click();
+        geo->mapView()->setView(centre, zoom);
+        settle(geo, view);
+    }
+
     // --- Second map and the sync button
     {
         auto action = window.findChild<QAction*>("actionAddMap");
@@ -405,6 +453,7 @@ int main(int argc, char **argv) {
             // Linked time stepping goes through the map's arrow keys (the step
             // buttons are per-view by design); each linked view advances one step.
             auto times2 = child<TimeSelectionWidget>(second, "timeSelectionWidget");
+            child<QComboBox>(times2, "comboBox_2")->setCurrentIndex(2); // 1 hour, like the first view
             const QDateTime s1 = times->getStartTime(), s2 = times2->getStartTime();
             geo->setFocus();
             QTest::keyClick(geo, Qt::Key_Right);

@@ -105,6 +105,7 @@ void HeatMap::setEnabled(bool r)
     this->enabled = r;
     if (this->enabled && this->visualDirty)
         this->computeVisualData();
+    emit colorBarChanged();
   }
 }
 
@@ -154,6 +155,7 @@ void HeatMap::updateColorBar()
     this->colorBar->setRealMinMax(0.0, 32.0);
     this->colorBar->setUnit("Average Rides per Hour");
   }
+  emit colorBarChanged();
 }
 
 void HeatMap::render(QPainter *painter)

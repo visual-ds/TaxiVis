@@ -8,6 +8,15 @@
 
 using namespace std;
 
+// Whole days follow the calendar, so midnight stays midnight when daylight
+// saving time starts or ends.
+static QDateTime stepped(const QDateTime &time, int stepMinutes, int steps)
+{
+    const int day = 24*60;
+    return stepMinutes % day == 0 ? time.addDays(qint64(steps)*(stepMinutes/day))
+                                  : time.addSecs(qint64(steps)*stepMinutes*60);
+}
+
 TimeSelectionWidget::TimeSelectionWidget(QWidget *parent) :
     QWidget(parent),
     ui(new Ui::TimeSelectionWidget)
@@ -76,10 +85,10 @@ void TimeSelectionWidget::stepBack(){
     int stepSize = getStepSize();
 
     QDateTime startDate = ui->startTime->dateTime();
-    startDate = startDate.addSecs(-stepSize*60);
+    startDate = stepped(startDate, stepSize, -1);
     ui->startTime->setDateTime(startDate);
     QDateTime endDate = ui->endTime->dateTime();
-    endDate = endDate.addSecs(-stepSize*60);
+    endDate = stepped(endDate, stepSize, -1);
     ui->endTime->setDateTime(endDate);
 
     timeDialogsChanged();
@@ -89,10 +98,10 @@ void TimeSelectionWidget::stepForward(){
     int stepSize = getStepSize();
 
     QDateTime startDate = ui->startTime->dateTime();
-    startDate = startDate.addSecs(stepSize*60);
+    startDate = stepped(startDate, stepSize, 1);
     ui->startTime->setDateTime(startDate);
     QDateTime endDate = ui->endTime->dateTime();
-    endDate = endDate.addSecs(stepSize*60);
+    endDate = stepped(endDate, stepSize, 1);
     ui->endTime->setDateTime(endDate);
 
     timeDialogsChanged();
@@ -122,13 +131,12 @@ void TimeSelectionWidget::exploreTime()
                                      QString("Specify the number of '%1' steps").arg(this->ui->comboBox_2->currentText()),
                                      defaultValue[this->ui->comboBox_2->currentIndex()], 2, 12, 1, &ok);
     if (ok) {
-      uint stepSizes[] = {15, 30, 60, 24*60, 7*24*60};
-      uint delta = stepSizes[this->ui->comboBox_2->currentIndex()]*60;
+      const int stepSize = this->getStepSize();
       DateTimeList timeRanges;
       QDateTime start = this->getStartTime();
       QDateTime end = this->getEndTime();
       for (int i=0; i<steps; i++)
-        timeRanges.append(qMakePair(start.addSecs(i*delta), end.addSecs(i*delta)));
+        timeRanges.append(qMakePair(stepped(start, stepSize, i), stepped(end, stepSize, i)));
       emit exploreInTime(timeRanges);
     }
   }

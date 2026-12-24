@@ -8,6 +8,8 @@
 #include "layers/TripLocationLOD.hpp"
 #include "timewidget.h"
 #include <QApplication>
+#include <QComboBox>
+#include <QTest>
 #include <iostream>
 #include <stdexcept>
 
@@ -78,6 +80,25 @@ int main(int argc, char **argv) {
         require(recurrent.getSelectedDays().contains(QDate(2013, 1, 13)), "Recurrent selection misses the initial day");
         require(Global::getInstance()->numExtraFields() == 4, "Extra fields not loaded");
         require(!Global::getInstance()->getExtraField(0).active, "Placeholder field shown");
+        // Stepping by days keeps midnight when daylight saving time ends.
+        require(times->findChild<QComboBox*>("comboBox_2")->currentText() == "1 day", "Default step size");
+        const QDateTime sunday(QDate(2012, 11, 4), QTime(0, 0));
+        times->setTimes(sunday, sunday.addDays(1));
+        times->stepForward();
+        require(times->getStartTime() == QDateTime(QDate(2012, 11, 5), QTime(0, 0))
+                && times->getEndTime() == QDateTime(QDate(2012, 11, 6), QTime(0, 0)), "Day step across DST");
+        times->stepBack();
+        require(times->getStartTime() == sunday, "Day step back across DST");
+
+        // An empty result is announced; a populated one is not.
+        auto map = qobject_cast<GeographicalViewWidget*>(view.mapWidget());
+        const auto message = [&](QDateTime start) {
+            view.updateTimes(start, start.addDays(1));
+            require(QTest::qWaitFor([&] { return !map->queryBusy(); }, 30000), "Query timed out");
+            return map->emptyMessage();
+        };
+        require(!message(QDateTime(QDate(1990, 1, 1), QTime(0, 0))).isEmpty(), "Empty result not announced");
+        require(message(QDateTime(QDate(2013, 1, 13), QTime(0, 0))).isEmpty(), "Populated result announced as empty");
         std::cout << "New York time and initial day passed\n";
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';

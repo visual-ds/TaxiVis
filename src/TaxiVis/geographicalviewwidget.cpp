@@ -294,10 +294,37 @@ void GeographicalViewWidget::paintOverlay(QPainter *painter){
     colorbar->paint(painter);
     //
     this->renderTripCount(painter);
+    this->renderEmptyMessage(painter);
     if (this->selectionTimeVisible)
       this->renderSelectionTime(painter);
     if (this->queryDescriptionVisible)
       this->renderQueryDescription(painter);
+}
+
+QString GeographicalViewWidget::emptyMessage() const
+{
+  if (queryBusy() || !hasCurrentSelection() || !selectedTrips || !selectedTrips->empty()) return QString();
+  return selectionGraph && selectionGraph->numberOfNodes() > 0
+      ? tr("No trips match these regions and times") : tr("No trips in this time range");
+}
+
+void GeographicalViewWidget::renderEmptyMessage(QPainter *painter)
+{
+  const QString text = this->emptyMessage();
+  if (text.isEmpty()) return;
+  painter->save();
+  QFont font("Arial", 14);
+  QFontMetrics metrics(font);
+  painter->setFont(font);
+  const int available = this->viewport()->width();
+  const int width = std::min(available - 10, metrics.horizontalAdvance(text) + 24);
+  const QRect textArea = metrics.boundingRect(QRect(0, 0, width - 12, 1000), Qt::AlignCenter | Qt::TextWordWrap, text);
+  const QRect box((available - width)/2, this->selectionTimeVisible ? 60 : 10, width, textArea.height() + 14);
+  painter->setPen(Qt::black);
+  painter->setBrush(QColor(255, 255, 255, 230));
+  painter->drawRoundedRect(box, 4, 4);
+  painter->drawText(box.adjusted(6, 0, -6, 0), Qt::AlignCenter | Qt::TextWordWrap, text);
+  painter->restore();
 }
 
 // Say so when level of detail hides part of the selection.
@@ -329,7 +356,11 @@ void GeographicalViewWidget::renderSelectionTime(QPainter *painter)
   QString dateStr = this->getSelectedStartTime().toString("ddd MM/dd/yy");
   QString timeStr = this->getSelectedStartTime().toString("h:mmAP");
   int days = this->getSelectedStartTime().secsTo(this->getSelectedEndTime().addSecs(1))/3600/24;
-  if (days==0) {
+  const qint64 pastOneDay = this->getSelectedStartTime().addDays(1).secsTo(this->getSelectedEndTime());
+  if (pastOneDay==0 || pastOneDay==-1) { // one calendar day: the date says it all
+    timeStr = QString();
+  }
+  else if (days==0) {
     timeStr = QString("%1-%2").arg(timeStr).arg(this->getSelectedEndTime().addSecs(1).toString("h:mm AP"));
   }
   else {
@@ -338,6 +369,10 @@ void GeographicalViewWidget::renderSelectionTime(QPainter *painter)
   }
 
   QFont font("Arial", 18);
+  const int widest = this->viewport()->width() - 4;
+  while (font.pointSize() > 9 && std::max(QFontMetrics(font).horizontalAdvance(dateStr),
+                                          QFontMetrics(font).horizontalAdvance(timeStr)) > widest)
+    font.setPointSize(font.pointSize() - 1);
   QFontMetrics metrics(font);
   painter->setFont(font);  
   painter->setPen(Qt::black);

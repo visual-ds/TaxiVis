@@ -4,6 +4,31 @@
 #include "coordinator.h"
 #include "layers/HeatMap.hpp"
 #include "GroupRepository.h"
+#include "util/colorbar.h"
+#include <QPainter>
+#include <QPointer>
+
+// The heat maps share one scale, so it is drawn once beside them, not over a map.
+class ColorBarStrip : public QWidget
+{
+public:
+  ColorBarStrip(HeatMap *hm, QWidget *parent) : QWidget(parent), heatMap(hm)
+  {
+    setObjectName("colorBarStrip");
+    setFixedWidth(105);
+    setMinimumHeight(340);
+    connect(hm, &HeatMap::colorBarChanged, this, [this] { update(); });
+  }
+protected:
+  void paintEvent(QPaintEvent *)
+  {
+    QPainter painter(this);
+    painter.fillRect(rect(), QColor(230, 230, 227)); // like the map: the labels are dark
+    if (heatMap && heatMap->isEnabled()) heatMap->getColorBar()->paint(&painter);
+  }
+private:
+  QPointer<HeatMap> heatMap;
+};
 
 TimeExplorationDialog::TimeExplorationDialog(QWidget *parent)
     : QDialog(parent),
@@ -12,6 +37,10 @@ TimeExplorationDialog::TimeExplorationDialog(QWidget *parent)
 {
   this->coordinator = new Coordinator(this);
   this->ui->setupUi(this);
+  // Most of the height goes to the maps; the plots keep their minimum.
+  this->ui->splitter->setSizes({520, 260});
+  this->ui->splitter->setStretchFactor(0, 3);
+  this->ui->splitter->setStretchFactor(1, 1);
 }
 
 TimeExplorationDialog::~TimeExplorationDialog()
@@ -49,7 +78,9 @@ void TimeExplorationDialog::addGeoWidget(QDateTime startTime, QDateTime endTime,
   geoWidget->showSelectionTime(true);
   
   HeatMap *hm = dynamic_cast<HeatMap*>(geoWidget->mapView()->getRenderingLayer(0));
-  hm->showColorBar(this->geoWidgets.count()==1);
+  hm->showColorBar(false);
+  if (this->geoWidgets.count()==1)
+    this->ui->mainLayout->insertWidget(0, new ColorBarStrip(hm, this));
   hm->setEnabled(true);
   this->connect(hm, SIGNAL(maxValueUpdated(float)), this, SLOT(maxValueUpdated(float)));
   
