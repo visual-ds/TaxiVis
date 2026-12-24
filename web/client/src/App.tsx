@@ -1,7 +1,8 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { fetchHeatMap, fetchMeta, fetchTrips, type HeatMap, type Meta, type TimeRange, type Trips } from './api';
+import { fetchHeatMap, fetchMeta, fetchTrips, type Filter, type HeatMap, type Meta, type TimeRange, type Trips } from './api';
 import { Explore } from './Explore';
+import { Filters } from './Filters';
 import { HeatLegend } from './HeatLegend';
 import { MapView } from './MapView';
 import { Plots } from './Plots';
@@ -20,6 +21,7 @@ export function App() {
   const [selection, setSelection] = useState<Selection>(new Set());
   const [tool, setTool] = useState<Tool>('select');
   const [type, setType] = useState<RegionType>('pickup');
+  const [filters, setFilters] = useState<Filter[]>([]);
   const [zoom, setZoom] = useState(12);
   const [showAll, setShowAll] = useState(false);
   const [trips, setTrips] = useState<Trips | null>(null);
@@ -44,13 +46,14 @@ export function App() {
   // Zooming only matters while trips are hidden, or could become hidden.
   const detail = showAll ? undefined : zoom;
   // Text, so that changes which do not affect the query, like colours, do not repeat it.
-  const filter = useMemo(() => JSON.stringify(constraints(graph)), [graph]);
+  const what = useMemo(() => JSON.stringify([constraints(graph), filters]), [graph, filters]);
   // Before painting, so that new regions are never shown next to the old count.
   useLayoutEffect(() => {
     if (!ranges) return;
     const controller = new AbortController();
     setBusy(true);
-    fetchTrips(ranges, JSON.parse(filter), detail, controller.signal).then(
+    const [where, limits] = JSON.parse(what);
+    fetchTrips(ranges, where, limits, detail, controller.signal).then(
       (loaded) => {
         setTrips(loaded);
         setError(null);
@@ -64,17 +67,18 @@ export function App() {
       },
     );
     return () => controller.abort();
-  }, [ranges, filter, detail]);
+  }, [ranges, what, detail]);
 
   // The previous heat map stays until the new one arrives.
   useEffect(() => {
     if (!ranges || !showHeat) return;
     const controller = new AbortController();
-    fetchHeatMap(ranges, JSON.parse(filter), type, 1, controller.signal).then(setHeat, () => {
+    const [where, limits] = JSON.parse(what);
+    fetchHeatMap(ranges, where, limits, type, 1, controller.signal).then(setHeat, () => {
       if (!controller.signal.aborted) setHeat(null); // the trips report the error
     });
     return () => controller.abort();
-  }, [ranges, filter, type, showHeat]);
+  }, [ranges, what, type, showHeat]);
 
   const hidden = trips !== null && trips.drawn < trips.total;
   const editing = { graph, selection, tool, type, onGraph: setGraph, onSelection: setSelection, onTool: setTool };
@@ -90,6 +94,7 @@ export function App() {
           <TimeControls ranges={ranges} years={meta.years} initialDay={meta.initialDay} onChange={setRanges} onExplore={setExploration} />
         )}
         <RegionTools {...editing} onType={setType} />
+        <Filters filters={filters} onChange={setFilters} />
         <section className="panel" aria-label="Layers">
           <h2>Layers</h2>
           <div className="layer" data-on={showTrips}>
@@ -118,13 +123,18 @@ export function App() {
         </MapView>
         {error && <div className="notice error" role="alert">{error}</div>}
         {!error && !busy && trips?.total === 0 && (
-          <div className="notice">{graph.regions.length ? 'No trips match these regions and times' : 'No trips in this time range'}</div>
+          <div className="notice">{graph.regions.length || filters.length ? 'No trips match this selection' : 'No trips in this time range'}</div>
         )}
       </main>
-      {ranges && <Plots ranges={ranges} graph={graph} onRange={(range) => setRanges([range])} />}
+      {ranges && (
+        <Plots
+          ranges={ranges} graph={graph} filters={filters} onRange={(range) => setRanges([range])}
+          onFilter={(filter) => setFilters([...filters.filter((f) => f.attribute !== filter.attribute), filter])}
+        />
+      )}
       {exploration && map && (
         <Explore
-          exploration={exploration} graph={graph} ends={type} view={{ center: map.getCenter(), zoom: map.getZoom() }}
+          exploration={exploration} graph={graph} filters={filters} ends={type} view={{ center: map.getCenter(), zoom: map.getZoom() }}
           onClose={() => setExploration(null)}
         />
       )}

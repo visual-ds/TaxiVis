@@ -14,6 +14,13 @@ export interface TimeRange {
   end: string;
 }
 
+/** A limit on an attribute of the histogram; without `min` or `max`, open on that side. */
+export interface Filter {
+  attribute: string;
+  min?: number;
+  max?: number;
+}
+
 export interface Trips {
   total: number;
   drawn: number;
@@ -33,10 +40,10 @@ export async function fetchMeta(): Promise<Meta> {
 
 /** `zoom` thins out large selections; leave it out to get every trip. */
 export async function fetchTrips(
-  ranges: TimeRange[], constraints: Constraint[], zoom: number | undefined, signal: AbortSignal,
+  ranges: TimeRange[], constraints: Constraint[], filters: Filter[], zoom: number | undefined, signal: AbortSignal,
 ): Promise<Trips> {
   const response = await checked(
-    await fetch('/api/trips', { method: 'POST', body: JSON.stringify({ ranges, zoom, constraints }), signal }),
+    await fetch('/api/trips', { method: 'POST', body: JSON.stringify({ ranges, zoom, constraints, filters }), signal }),
   );
   const buffer = await response.arrayBuffer();
   const [total, drawn] = new Uint32Array(buffer, 0, 2);
@@ -63,9 +70,9 @@ export type PlotData =
     };
 
 export async function fetchPlot(
-  ranges: TimeRange[], constraints: GroupedConstraint[], compare: boolean, request: PlotRequest, signal: AbortSignal,
+  ranges: TimeRange[], constraints: GroupedConstraint[], filters: Filter[], compare: boolean, request: PlotRequest, signal: AbortSignal,
 ): Promise<PlotData> {
-  const body = JSON.stringify({ ranges, constraints, compare, ...request });
+  const body = JSON.stringify({ ranges, constraints, filters, compare, ...request });
   return (await checked(await fetch('/api/aggregate', { method: 'POST', body, signal }))).json();
 }
 
@@ -76,9 +83,9 @@ export interface HeatMap {
 
 /** `step` skips pixels, for small maps. */
 export async function fetchHeatMap(
-  ranges: TimeRange[], constraints: Constraint[], ends: RegionType, step: number, signal: AbortSignal,
+  ranges: TimeRange[], constraints: Constraint[], filters: Filter[], ends: RegionType, step: number, signal: AbortSignal,
 ): Promise<HeatMap> {
-  const body = JSON.stringify({ ranges, constraints, ends, step });
+  const body = JSON.stringify({ ranges, constraints, filters, ends, step });
   const buffer = await (await checked(await fetch('/api/heatmap', { method: 'POST', body, signal }))).arrayBuffer();
   const [trips, side] = new Uint32Array(buffer, 0, 2);
   const palette = new Uint32Array(buffer, 8, 256);

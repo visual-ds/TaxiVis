@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fetchPlot, type PlotData, type PlotRequest, type TimeRange } from './api';
+import { fetchPlot, type Filter, type PlotData, type PlotRequest, type TimeRange } from './api';
 import { Chart, type Mark } from './Chart';
 import { describeGroup, GROUP_COLORS, groupedConstraints, type Graph } from './regions';
 import { describeElapsed, describeInstant, elapsedTicks, nameRange, textAt, timeTicks } from './time';
@@ -31,7 +31,7 @@ const FARE = { name: 'fare', label: 'Fare Amount', axis: 'Fare (US$)' };
 const TIP = { name: 'tip', label: 'Tip', axis: 'Tip (US$)' };
 const DISTANCE = { name: 'distance', label: 'Distance', axis: 'Distance (miles)' };
 const DURATION = { name: 'duration', label: 'Duration', axis: 'Duration (minutes)' };
-const HISTOGRAM: Attribute[] = [FARE, TIP, DISTANCE, DURATION];
+export const HISTOGRAM: Attribute[] = [FARE, TIP, DISTANCE, DURATION];
 const SCATTER: Attribute[] = [
   FARE, TIP, DISTANCE, DURATION,
   { name: 'tolls', label: 'Tolls Amount', axis: 'Tolls (US$)' },
@@ -57,10 +57,12 @@ interface Props {
   graph: Graph;
   /** One series for each range, from a common start, instead of for each region group. */
   compare?: boolean;
+  filters: Filter[];
   onRange?: (range: TimeRange) => void;
+  onFilter?: (filter: Filter) => void;
 }
 
-export function Plots({ ranges, graph, compare = false, onRange }: Props) {
+export function Plots({ ranges, graph, filters, compare = false, onRange, onFilter }: Props) {
   const [open, setOpen] = useState(true);
   const [tab, setTab] = useState<Tab>('series');
   const [series, setSeries] = useState({ attribute: 'trips', bins: 24 });
@@ -70,12 +72,14 @@ export function Plots({ ranges, graph, compare = false, onRange }: Props) {
   const [failure, setFailure] = useState<{ query: string; message: string } | null>(null);
 
   const request: PlotRequest = tab === 'scatter' ? { plot: tab, ...axes } : { plot: tab, ...(tab === 'series' ? series : bars) };
-  const query = JSON.stringify([ranges, groupedConstraints(graph), compare, request]);
+  // The histogram of an attribute shows all its values, with the filtered ones marked.
+  const own = tab === 'histogram' ? filters.find((f) => f.attribute === bars.attribute) : undefined;
+  const query = JSON.stringify([ranges, groupedConstraints(graph), filters.filter((f) => f !== own), compare, request]);
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    const [when, constraints, each, what] = JSON.parse(query);
-    fetchPlot(when, constraints, each, what, controller.signal).then(
+    const [when, constraints, limits, each, what] = JSON.parse(query);
+    fetchPlot(when, constraints, limits, each, what, controller.signal).then(
       (data) => setResult({ query, request: what, compared: each ? when : null, data }),
       (reason: Error) => {
         if (!controller.signal.aborted) setFailure({ query, message: reason.message });
@@ -120,13 +124,15 @@ export function Plots({ ranges, graph, compare = false, onRange }: Props) {
             ))}
           </ul>
         )}
+        {open && shown && <span className="note">{tab === 'series' && onRange ? 'Drag across the plot to query that time'
+          : tab === 'histogram' && onFilter ? 'Drag across the plot to filter the trips' : ''}</span>}
         {!compare && <button type="button" className="toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? 'Hide plots' : 'Show plots'}
         </button>}
       </nav>
       {open && (
         <div className="chart" data-stale={!!shown && shown.query !== query}>
-          {shown && <Plot request={shown.request} data={shown.data} compared={shown.compared} onRange={onRange} />}
+          {shown && <Plot request={shown.request} data={shown.data} compared={shown.compared} band={own} onRange={onRange} onFilter={onFilter} />}
           {error && <div className="message error" role="alert">{error}</div>}
         </div>
       )}
@@ -134,8 +140,9 @@ export function Plots({ ranges, graph, compare = false, onRange }: Props) {
   );
 }
 
-function Plot({ request, data, compared, onRange }: {
-  request: PlotRequest; data: PlotData; compared: TimeRange[] | null; onRange: Props['onRange'];
+function Plot({ request, data, compared, band, onRange, onFilter }: {
+  request: PlotRequest; data: PlotData; compared: TimeRange[] | null; band: Filter | undefined;
+  onRange: Props['onRange']; onFilter: Props['onFilter'];
 }) {
   // A new object for new data only, so that the chart keeps its zoom otherwise.
   const chart = useMemo(() => {
@@ -205,9 +212,13 @@ function Plot({ request, data, compared, onRange }: {
         ticks={!time ? undefined : compared
           ? (from, to, count) => elapsedTicks(from - data.start, to - data.start, count, compared).map((t) => ({ ...t, at: t.at + data.start }))
           : timeTicks}
+        band={band && [band.min, band.max]}
         onSelect={time && onRange ? (from, to) => {
           const picked = { start: textAt(from), end: textAt(to) };
           if (picked.start < picked.end) onRange(picked);
+        } : request.plot === 'histogram' && onFilter ? (from, to) => {
+          const cents = (value: number) => Math.round(value * 100) / 100;
+          onFilter({ attribute: request.attribute, min: cents(from), max: cents(to) });
         } : undefined}
       />
       {data.plot === 'scatter' && data.drawn < data.total && (

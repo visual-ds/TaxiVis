@@ -142,6 +142,30 @@ inline Histogram histogram(const Members &members, TripValue value, int bins)
     return out;
 }
 
+// ---- Filters by attribute
+
+// Trips whose value of a histogram attribute is within [min, max].
+struct Filter {
+    TripValue value;
+    float min = std::numeric_limits<float>::lowest(), max = std::numeric_limits<float>::max();
+};
+
+// Trips that pass every filter. As in the desktop application, filtering
+// leaves out trips that end before they start.
+inline Trips filtered(Trips trips, const std::vector<Filter> &filters)
+{
+    if (filters.empty()) return trips;
+    trips.erase(std::remove_if(trips.begin(), trips.end(), [&](const KdTrip::Trip *trip) {
+        if (tripSeconds(*trip) < 0) return true;
+        for (const Filter &filter : filters) {
+            const float value = filter.value(*trip);
+            if (value < filter.min || value > filter.max) return true;
+        }
+        return false;
+    }), trips.end());
+    return trips;
+}
+
 // ---- Scatter plot
 
 typedef double (*TripCoordinate)(const KdTrip::Trip &);

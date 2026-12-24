@@ -94,6 +94,38 @@ static std::vector<Constraint> parseConstraints(const json::object &request)
     return constraints;
 }
 
+template <class Value>
+static Value parseAttribute(const json::object &request, const char *name, const std::map<std::string, Value> &attributes)
+{
+    const auto found = attributes.find(request.at(name).as_string().c_str());
+    if (found == attributes.end()) throw BadRequest(std::string("unknown attribute: ") + name);
+    return found->second;
+}
+
+// "filters": [{attribute, min?, max?}], of the histogram's attributes.
+static std::vector<Filter> parseFilters(const json::object &request)
+{
+    std::vector<Filter> filters;
+    const json::value *list = request.if_contains("filters");
+    if (!list) return filters;
+    for (const json::value &item : list->as_array()) {
+        const json::object &object = item.as_object();
+        Filter filter;
+        filter.value = parseAttribute(object, "attribute", histogramAttributes());
+        if (const json::value *min = object.if_contains("min")) filter.min = min->to_number<float>();
+        if (const json::value *max = object.if_contains("max")) filter.max = max->to_number<float>();
+        filters.push_back(filter);
+    }
+    return filters;
+}
+
+// The trips a request is about: of its time ranges, regions and filters.
+static Trips selectedTrips(const KdTrip &data, const std::vector<Period> &periods, const std::vector<Constraint> &constraints,
+                           const std::vector<Filter> &filters)
+{
+    return filtered(queryTrips(data, periods, constraints), filters);
+}
+
 static std::string dayText(int day)
 {
     char text[16];
@@ -120,7 +152,7 @@ static std::string metaResponse(const KdTrip &data)
 // `drawn` dropoff positions, each float32 longitude, latitude.
 static std::string tripsResponse(const KdTrip &data, const json::object &request)
 {
-    const Trips trips = queryTrips(data, parsePeriods(request), parseConstraints(request));
+    const Trips trips = selectedTrips(data, parsePeriods(request), parseConstraints(request), parseFilters(request));
     size_t limit = trips.size();
     if (const json::value *zoom = request.if_contains("zoom")) limit = tripLimit(zoom->to_number<double>());
     const Trips drawn = thinned(trips, limit);
@@ -157,20 +189,13 @@ static int parseBins(const json::object &request)
     return bins;
 }
 
-template <class Value>
-static Value parseAttribute(const json::object &request, const char *name, const std::map<std::string, Value> &attributes)
-{
-    const auto found = attributes.find(request.at(name).as_string().c_str());
-    if (found == attributes.end()) throw BadRequest(std::string("unknown attribute: ") + name);
-    return found->second;
-}
-
 static const size_t kScatterLimit = 20000; // points sent for all the groups together
 
 static std::string aggregateResponse(const KdTrip &data, const json::object &request)
 {
     const std::vector<Period> periods = parsePeriods(request);
     const std::vector<Constraint> constraints = parseConstraints(request);
+    const std::vector<Filter> filters = parseFilters(request);
     const json::value *option = request.if_contains("compare");
     const bool compare = option && option->as_bool();
     // Either the trips of all the periods by region group, or those of each
@@ -180,13 +205,13 @@ static std::string aggregateResponse(const KdTrip &data, const json::object &req
     if (compare) {
         uint32_t longest = 0;
         for (size_t i = 0; i < periods.size(); ++i) {
-            members[int(i) + 1] = queryTrips(data, periods[i].start, periods[i].end, constraints);
+            members[int(i) + 1] = selectedTrips(data, {periods[i]}, constraints, filters);
             longest = std::max(longest, periods[i].end - periods[i].start);
         }
         end = start + longest;
     } else {
         for (const Period &period : periods) { start = std::min(start, period.start); end = std::max(end, period.end); }
-        members = membersOf(queryTrips(data, periods, constraints), parseGroups(request, constraints));
+        members = membersOf(selectedTrips(data, periods, constraints, filters), parseGroups(request, constraints));
     }
     const std::string plot(request.at("plot").as_string().c_str());
     json::object response{{"plot", plot}};
@@ -256,7 +281,7 @@ static std::string heatMapResponse(const KdTrip &data, const json::object &reque
     if (step != 1 && step != 2 && step != 4) throw BadRequest("step must be 1, 2 or 4");
     double seconds = 0;
     for (const Period &period : periods) seconds += period.end - period.start;
-    const Trips trips = queryTrips(data, periods, parseConstraints(request));
+    const Trips trips = selectedTrips(data, periods, parseConstraints(request), parseFilters(request));
     const HeatMap map(trips, ends != "dropoff", ends != "pickup", std::max(1.0, seconds) / 3600);
 
     const uint32_t header[2] = {uint32_t(trips.size()), uint32_t(HeatMap::kSize / step)};

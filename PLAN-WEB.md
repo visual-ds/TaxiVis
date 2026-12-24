@@ -6,7 +6,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 
     web/run.sh      # y abrir http://127.0.0.1:8080
 
-**Ahora:** fase 4 terminada. **Sigue:** fase 5, resto de la herramienta.
+**Ahora:** fase 5, filtros hechos. **Sigue:** rediseñar Explore y exportar CSV.
 
 ## Decisiones
 
@@ -61,7 +61,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 
 - [ ] Varios mapas enlazados
 - [ ] Capa de barrios
-- [ ] Filtros por atributo (en Qt, intervalos elegidos en el histograma)
+- [x] Filtros por atributo: arrastrar en el histograma o escribir los límites
 - [ ] Exportar CSV
 - [ ] Enlaces que guardan la vista
 
@@ -95,9 +95,17 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
   una selección recurrente con más periodos muestra los 10 primeros y lo avisa.
 - En la selección recurrente, otro clic quita una casilla; en Qt, el clic derecho
   vacía la fila.
+- Filtros: un intervalo por atributo (en Qt, varios) y valen para el mapa y todas
+  las gráficas (en Qt, solo dentro de la ventana de histogramas). El histograma
+  del atributo filtrado sigue mostrando todos sus valores, con el intervalo marcado.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: filtros por atributo
+
+- Tarifa, propina, distancia y duración. Dejan los mismos viajes que los
+  intervalos del histograma de Qt (`web_plot_parity`).
 
 ### 2026-12-24: rediseño de la interfaz
 

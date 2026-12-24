@@ -91,6 +91,14 @@ main { grid-column: 2; grid-row: 2; position: relative; min-height: 0; }
 .items small { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); }
 .empty { margin: 0; font-size: 12px; color: var(--muted); }
 
+.filter { display: grid; grid-template-columns: minmax(0, 1fr) 62px auto 62px 22px; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+.filter span { color: var(--text); }
+.filter input { padding: 0 6px; font-variant-numeric: tabular-nums; }
+.filter input::-webkit-inner-spin-button { display: none; }
+.filter .x { height: 22px; padding: 0; border: 0; background: none; font-size: 16px; line-height: 1; color: var(--muted); }
+.filter .x:hover { color: var(--danger); }
+.panel > select { width: 100%; color: var(--muted); }
+
 /* ---- Layers: everything keeps its place, off or on */
 .layer { display: grid; gap: 6px; }
 .layer > :not(.switch) { padding-left: 38px; font-size: 12px; color: var(--muted); transition: opacity 0.15s; }
@@ -112,6 +120,8 @@ main { grid-column: 2; grid-row: 2; position: relative; min-height: 0; }
 .plots nav label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .plots nav select, .plots nav input, .plots nav .toggle { height: 28px; }
 .plots nav input { width: 76px; }
+.plots nav .note { margin-left: auto; font-size: 12px; color: var(--muted); }
+.plots nav .note + .toggle { margin-left: 0; }
 .plots nav .toggle { margin-left: auto; }
 .groups { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
 .groups i, .tip i { display: inline-block; width: 14px; height: 3px; margin-right: 5px; vertical-align: middle; }
@@ -123,6 +133,7 @@ main { grid-column: 2; grid-row: 2; position: relative; min-height: 0; }
 .chart .label { font-size: 12px; }
 .chart .number { fill: var(--ink); font-weight: 600; }
 .chart .grid { stroke: #eceef0; }
+.chart .band { fill: rgb(22 25 29 / 8%); stroke: var(--ink); stroke-width: 1; stroke-dasharray: 3 3; }
 .chart .axis { stroke: #b6bcc2; }
 .tip { position: absolute; z-index: 1; padding: 6px 10px; border-radius: 7px; background: rgb(255 255 255 / 96%); box-shadow: 0 1px 4px rgb(0 0 0 / 25%); font-size: 12px; white-space: nowrap; pointer-events: none; }
 .tip p { margin: 0; color: var(--muted); }

@@ -21,7 +21,8 @@ interface Props {
   name?: (group: number) => string; // for the tooltip, instead of the vertical axis
   title: (index: number) => string; // of a position of the lines or bars
   ticks?: (from: number, to: number, count: number) => Tick[]; // of the horizontal axis
-  /** With it, dragging picks a horizontal range; without it, dragging pans and the wheel zooms. */
+  band?: [from: number | undefined, to: number | undefined]; // a horizontal range to mark, open without a number
+  /** With it, dragging picks a horizontal range; without it, dragging pans. The wheel zooms. */
   onSelect?: (from: number, to: number) => void;
 }
 
@@ -40,7 +41,7 @@ function roundTicks([low, high]: Range, count: number): Tick[] {
 }
 
 export function Chart(props: Props) {
-  const { x, y, xLabel, yLabel, marks, color, name, title, ticks, onSelect } = props;
+  const { x, y, xLabel, yLabel, marks, color, name, title, ticks, band, onSelect } = props;
   const clip = useId();
   const box = useRef<SVGSVGElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -69,7 +70,6 @@ export function Chart(props: Props) {
 
   useEffect(() => {
     const element = box.current!;
-    if (onSelect) return;
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
       const bounds = element.getBoundingClientRect();
@@ -235,6 +235,10 @@ export function Chart(props: Props) {
               </g>
             );
           })}
+          {band && (() => {
+            const [from, to] = [toX(Math.max(band[0] ?? -Infinity, xRange[0])), toX(Math.min(band[1] ?? Infinity, xRange[1]))];
+            return to > from && <rect className="band" x={from} y={MARGIN.top} width={to - from} height={height} />;
+          })()}
           {tip?.mark}
           {drag && pointer && onSelect && (
             <rect

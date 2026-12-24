@@ -1,6 +1,6 @@
 import { Map as MapLibre, type GeoJSONSource, type LngLatLike } from 'maplibre-gl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { fetchHeatMap, type HeatMap, type TimeRange } from './api';
+import { fetchHeatMap, type Filter, type HeatMap, type TimeRange } from './api';
 import { HeatLegend } from './HeatLegend';
 import { showHeatMap } from './heat';
 import { STYLE } from './MapView';
@@ -15,13 +15,14 @@ const DEFAULT_STEPS: Record<number, number> = { 15: 4, 30: 2, 60: 2, 1440: 7, 10
 interface Props {
   exploration: Exploration;
   graph: Graph;
+  filters: Filter[];
   ends: RegionType; // of the trips, in the heat maps
   view: { center: LngLatLike; zoom: number };
   onClose: () => void;
 }
 
 /** The same query in several time ranges: a heat map of each, all with one scale and camera, and their plots together. */
-export function Explore({ exploration, graph, ends, view, onClose }: Props) {
+export function Explore({ exploration, graph, filters, ends, view, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const stepped = 'range' in exploration ? exploration : null;
   const [steps, setSteps] = useState(stepped ? DEFAULT_STEPS[stepped.step] : 0);
@@ -67,10 +68,10 @@ export function Explore({ exploration, graph, ends, view, onClose }: Props) {
       </header>
       <div className="slices" data-rows={ranges.length > 7 ? 2 : 1}>
         {ranges.map((range, i) => (
-          <Slice key={i} range={range} color={plotColor(i + 1)} graph={graph} ends={ends} camera={camera.current} register={register} />
+          <Slice key={i} range={range} color={plotColor(i + 1)} graph={graph} filters={filters} ends={ends} camera={camera.current} register={register} />
         ))}
       </div>
-      <Plots ranges={ranges} graph={graph} compare />
+      <Plots ranges={ranges} graph={graph} filters={filters} compare />
     </dialog>
   );
 }
@@ -79,12 +80,13 @@ interface SliceProps {
   range: TimeRange;
   color: string;
   graph: Graph;
+  filters: Filter[];
   ends: RegionType;
   camera: Props['view'];
   register: (map: MapLibre) => () => void;
 }
 
-function Slice({ range, color, graph, ends, camera, register }: SliceProps) {
+function Slice({ range, color, graph, filters, ends, camera, register }: SliceProps) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapLibre | null>(null);
   const [heat, setHeat] = useState<HeatMap | null>(null);
@@ -110,11 +112,11 @@ function Slice({ range, color, graph, ends, camera, register }: SliceProps) {
     const controller = new AbortController();
     setHeat(null);
     setError(null);
-    fetchHeatMap([{ start, end }], constraints(graph), ends, 2, controller.signal).then(setHeat, (reason: Error) => {
+    fetchHeatMap([{ start, end }], constraints(graph), filters, ends, 2, controller.signal).then(setHeat, (reason: Error) => {
       if (!controller.signal.aborted) setError(reason.message);
     });
     return () => controller.abort();
-  }, [start, end, graph, ends]);
+  }, [start, end, graph, filters, ends]);
 
   useEffect(() => (map ? showHeatMap(map, heat?.canvas ?? null) : undefined), [map, heat]);
   useEffect(() => {

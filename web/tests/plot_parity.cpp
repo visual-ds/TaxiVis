@@ -56,7 +56,7 @@ int main(int argc, char **argv) {
         const QDateTime day(Global::getInstance()->initialDay(), QTime(0, 0));
         std::mt19937 random(11);
         std::uniform_real_distribution<double> lat(40.71, 40.79), lon(-74.01, -73.95), size(0.01, 0.04);
-        size_t compared = 0, severalGroups = 0;
+        size_t compared = 0, severalGroups = 0, filteredOut = 0;
         for (int round = 0; round < 24; ++round) {
             const QDateTime start = day.addSecs(round % 5 * 3000), end = start.addSecs(round % 4 ? 86400 : 5000);
             const uint32_t t0 = start.toSecsSinceEpoch(), t1 = end.toSecsSinceEpoch();
@@ -148,6 +148,21 @@ int main(int argc, char **argv) {
                 require(labels.first().startsWith("[" + QString::number(result.low, 'f', 1) + ","), "Histogram bounds");
                 require(labels.last().endsWith("," + QString::number(result.low + (bins - 1) * ((result.high - result.low) / bins)
                                                                     + (result.high - result.low) / bins, 'f', 1) + "]"), "Histogram bounds");
+                // An interval of the histogram as a filter: here, its middle half.
+                // Bars are 0.75 wide and the first one is centred at 0.75.
+                const float from = result.low + (result.high - result.low) * 0.2503f, to = result.low + (result.high - result.low) * 0.7497f;
+                const auto position = [&](float value) { return 0.375 + (value - result.low) / (result.high - result.low) * 0.75 * bins; };
+                barPlot->addSelection(position(from), position(to));
+                KdTrip::TripSet kept = expected;
+                bars.joinSelectedTrips(&kept);
+                barPlot->clearSelections();
+                Filter filter;
+                filter.value = histogramAttributes().at(attribute.name);
+                filter.min = from;
+                filter.max = to;
+                require(filtered(trips, {filter}).size() == kept.size(), std::string("Filter by ") + attribute.label);
+                filteredOut += trips.size() - kept.size();
+                ++compared;
                 for (int g = 0; g < barPlot->plottableCount(); ++g) {
                     auto plot = qobject_cast<QCPBars*>(barPlot->plottable(g));
                     const auto &counts = result.counts.at(groupOf(plot->pen().color()));
@@ -182,6 +197,7 @@ int main(int argc, char **argv) {
             }
         }
         require(severalGroups > 4, "Too few rounds had several groups");
+        require(filteredOut > 1000, "The filters left out too few trips to be a useful check");
         std::cout << compared << " plot values agree with the desktop application, " << severalGroups << " of 24 rounds with several groups\n";
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';

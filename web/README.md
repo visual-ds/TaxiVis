@@ -27,6 +27,13 @@ an attribute over time, its histogram, or two attributes against each other.
 Dragging on the time series queries that time range. In the other two, the wheel
 zooms, dragging pans and a double click goes back.
 
+## Filters
+
+Dragging across the histogram keeps only the trips in that range of its
+attribute, on the map and in every plot. The Filters panel shows the limits, which
+can be typed, and adds filters by fare, tip, distance and duration. All the
+filters have to hold. An empty limit leaves that side open.
+
 ## Heat map and time exploration
 
 The switches under Layers show or hide the trips and the heat map,
@@ -60,6 +67,8 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
   drawn dropoffs as float32 longitude, latitude pairs.
 - Instead of `start` and `end`, every request accepts `ranges`, a list of
   `{start, end}`.
+- Every request accepts `filters`, a list of `{attribute, min?, max?}` with the
+  histogram's attributes. Filtering leaves out trips that end before they start.
 - `POST /api/heatmap` with `{ranges, constraints?, ends, step?}`, where `ends` is
   `"pickup"`, `"dropoff"` or `"either"`. The answer is uint32 trips, uint32 side,
   256 RGBA colours and side × side palette positions, for the area in

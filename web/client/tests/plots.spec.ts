@@ -127,3 +127,43 @@ test('hides the plots, and reports errors', async ({ page }) => {
   await page.getByRole('button', { name: 'Show plots' }).click();
   await expect(plots(page).getByRole('alert')).toHaveText('broken');
 });
+
+test('filters the trips by a range of the histogram', async ({ page }) => {
+  const count = async () => {
+    await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+    return Number((await page.getByTestId('status').innerText()).replace(/\D/g, ''));
+  };
+  await page.getByRole('tab', { name: 'Histogram' }).click();
+  await ready(page);
+  const bars = () => plots(page).locator('.series path').getAttribute('d');
+  const all = await bars();
+  await page.mouse.move(...(await inPlot(page, 0.1)));
+  await page.mouse.down();
+  await page.mouse.move(...(await inPlot(page, 0.3)), { steps: 5 });
+  await page.mouse.up();
+
+  const filter = page.getByRole('group', { name: 'Fare (US$)' });
+  const [low, high] = [Number(await filter.getByLabel('Minimum').inputValue()), Number(await filter.getByLabel('Maximum').inputValue())];
+  expect(low).toBeGreaterThan(5);
+  expect(high).toBeGreaterThan(low * 2);
+  await expect.poll(count).toBeLessThan(9795);
+  const some = await count();
+  expect(some).toBeGreaterThan(500);
+  // Its own histogram keeps every bar and marks the range; the others are filtered.
+  await expect(plots(page).locator('.band')).toHaveCount(1);
+  expect(await bars()).toBe(all);
+  await page.getByLabel('Attribute').selectOption('Distance');
+  await ready(page);
+  await expect(plots(page).locator('.band')).toHaveCount(0);
+
+  await filter.getByLabel('Maximum').fill('');
+  await filter.getByLabel('Maximum').press('Enter');
+  await expect.poll(count).toBeGreaterThan(some);
+  await page.getByLabel('Add a filter').selectOption('Duration');
+  const duration = page.getByRole('group', { name: 'Duration (minutes)' });
+  await duration.getByLabel('Maximum').fill('-1');
+  await duration.getByLabel('Maximum').press('Enter');
+  await expect(page.getByText('No trips match this selection')).toBeVisible();
+  await page.getByRole('button', { name: 'Remove all' }).click();
+  await expect.poll(count).toBe(9795);
+});

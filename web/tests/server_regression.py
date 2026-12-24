@@ -109,6 +109,17 @@ try:
                       ('heatmap', day), ('heatmap', {**day, 'ends': 'x'}), ('heatmap', {**day, 'ends': 'pickup', 'step': 3}),
                       ('aggregate', {**both, 'bins': 2, 'compare': 1})]:
         assert get('/api/' + path, bad)[0] == 400, (path, str(bad)[:200])
+    # Filters by attribute: all of them have to hold.
+    cheap = {'attribute': 'fare', 'max': 10}
+    short = {'attribute': 'duration', 'min': 5, 'max': 10}
+    counts = [trips(**day, filters=f)[0] for f in ([cheap], [short], [cheap, short], [{'attribute': 'fare', 'min': 10.01}])]
+    assert 0 < counts[2] < min(counts[:2]) and 9700 < counts[0] + counts[3] <= 9795, counts
+    bars = aggregate(plot='histogram', attribute='fare', bins=4, filters=[cheap, short])
+    assert bars['high'] <= 10 and sum(bars['groups'][0]['values']) == counts[2]
+    status, body = get('/api/heatmap', {**day, 'ends': 'pickup', 'step': 4, 'filters': [cheap, short]})
+    assert struct.unpack_from('<I', body)[0] == counts[2]
+    for bad in [3, [{}], [{'attribute': 'speed'}], [{'attribute': 'fare', 'min': 'x'}]]:
+        assert get('/api/trips', {**day, 'filters': bad})[0] == 400, bad
     assert get('/api/unknown')[0] == 404
     assert process.poll() is None
     print('Server API passed')
