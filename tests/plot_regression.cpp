@@ -139,6 +139,16 @@ static void checkPlots(KdTrip::TripSet &trips, SelectionGraph &graph,
         temporal.setPlotAttribute(TemporalSeriesPlotWidget::FARE_AMOUNT);
         temporal.updatePlots();
         equal(sum(timePlot->graph(0)), 50, "Fare aggregation after attribute change");
+        // Dollars and miles, as the axes say: tolls of $2.50 and $5 per mile.
+        auto attribute = temporal.findChild<QComboBox*>("attributeComboBox");
+        require(attribute != nullptr, "Time series attribute combo");
+        attribute->setCurrentText("Tolls Amount");
+        equal(sum(timePlot->graph(0)), 10, "Tolls in dollars");
+        attribute->setCurrentText("Fare per Mile");
+        for (const auto &point : *timePlot->graph(0)->data()) equal(point.value, 5, "Dollars per mile");
+        attribute->setCurrentText("Tips per Mile");
+        equal(timePlot->graph(0)->data()->at(1)->value, 0.5, "Tips per mile");
+        attribute->setCurrentText("Fare Amount");
         temporal.setNumberOfBins(2);
         settle();
         require(timePlot->graph(0)->data()->size() == 2, "Temporal bins after edit");
@@ -154,6 +164,9 @@ static void checkPlots(KdTrip::TripSet &trips, SelectionGraph &graph,
         require(scatterPlot->yAxis->label().contains("Distance"), "Scatter attribute signal");
         scatter.findChild<QComboBox*>("comboBox")->setCurrentText("Tip Amount");
         settle();
+        double miles = 0;
+        for (const auto &point : *scatterPlot->graph(0)->data()) miles += point.value;
+        equal(miles, 10, "Scatter distance in miles");
         require(scatterPlot->graph(0)->data()->size() == 4, "Duplicate scatter x keys retained");
         for (const auto &point : *scatterPlot->graph(0)->data()) equal(point.key, 1, "Scatter attribute values");
     }
@@ -230,6 +243,7 @@ int main(int argc, char **argv) {
             trip.pickup_long = trip.dropoff_long = -74.f;
             trip.fare_amount = 500*(i+1);
             trip.tip_amount = 100;
+            trip.tolls_amount = 250;
             trip.distance = 100*(i+1);
             synthetic.insert(&trip);
         }

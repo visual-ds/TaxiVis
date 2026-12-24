@@ -425,7 +425,7 @@ QPointF ScatterPlotWidget::getCoords(const KdTrip::Trip *trip, ScatterPlotAttrib
         coord1 = (trip->dropoff_time - trip->pickup_time)/60.0;
         break;
     case(DISTANCE):
-        coord1 = trip->distance;//100.0;
+        coord1 = trip->distance/100.0;
         break;
     case(TOLL_AMOUNT):
         coord1 = trip->tolls_amount/100.0;
@@ -470,7 +470,7 @@ QPointF ScatterPlotWidget::getCoords(const KdTrip::Trip *trip, ScatterPlotAttrib
         coord2 = (trip->dropoff_time - trip->pickup_time)/60.0;
         break;
     case(DISTANCE):
-        coord2 = trip->distance;///100.0;
+        coord2 = trip->distance/100.0;
         break;
     case(TOLL_AMOUNT):
         coord2 = trip->tolls_amount/100.0;

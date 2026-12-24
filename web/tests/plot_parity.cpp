@@ -23,18 +23,16 @@ static void close(double actual, double expected, const std::string &message) {
         throw std::runtime_error(message + ": " + std::to_string(actual) + " instead of " + std::to_string(expected));
 }
 
-// `factor` corrects attributes that the desktop application draws in other
-// units than its axis says: hundredths of a dollar or of a mile.
-struct Attribute { const char *name, *label; double factor; };
+struct Attribute { const char *name, *label; };
 static const Attribute kSeries[] = {
-    {"trips", "Num Trips", 1}, {"fare", "Fare Amount", 1}, {"tip", "Tip", 1}, {"revenue", "Total Revenue", 1},
-    {"fare_per_trip", "Fare per Trip", 1}, {"fare_per_mile", "Fare per Mile", 100}, {"tip_per_trip", "Tips per Trip", 1},
-    {"tip_per_mile", "Tips per Mile", 100}, {"tolls", "Tolls Amount", 100}, {"tolls_per_trip", "Tolls Per Trip", 100},
-    {"cabs", "Active Cabs", 1}, {"distance", "Distance", 1}, {"duration", "Duration", 1}, {"speed", "Average Speed", 1}};
-static const Attribute kHistogram[] = {{"fare", "Fare Amount", 1}, {"tip", "Tip", 1}, {"distance", "Distance", 1}, {"duration", "Duration", 1}};
+    {"trips", "Num Trips"}, {"fare", "Fare Amount"}, {"tip", "Tip"}, {"revenue", "Total Revenue"},
+    {"fare_per_trip", "Fare per Trip"}, {"fare_per_mile", "Fare per Mile"}, {"tip_per_trip", "Tips per Trip"},
+    {"tip_per_mile", "Tips per Mile"}, {"tolls", "Tolls Amount"}, {"tolls_per_trip", "Tolls Per Trip"},
+    {"cabs", "Active Cabs"}, {"distance", "Distance"}, {"duration", "Duration"}, {"speed", "Average Speed"}};
+static const Attribute kHistogram[] = {{"fare", "Fare Amount"}, {"tip", "Tip"}, {"distance", "Distance"}, {"duration", "Duration"}};
 static const Attribute kScatter[] = {
-    {"fare", "Fare Amount", 1}, {"tip", "Tip Amount", 1}, {"distance", "Distance", 0.01}, {"duration", "Duration", 1},
-    {"tolls", "Tolls Amount", 1}, {"speed", "Average Speed", 1}, {"hour", "Hour of Day", 1}};
+    {"fare", "Fare Amount"}, {"tip", "Tip Amount"}, {"distance", "Distance"}, {"duration", "Duration"},
+    {"tolls", "Tolls Amount"}, {"speed", "Average Speed"}, {"hour", "Hour of Day"}};
 
 static const QColor kColors[] = {QColor(31, 119, 180), QColor(255, 127, 14), QColor(44, 160, 44)};
 static int groupOf(QColor color) {
@@ -134,9 +132,7 @@ int main(int argc, char **argv) {
                     require(points->size() == bins, "Series bins");
                     for (int i = 0; i < bins; ++i, ++compared) {
                         close(t0 + i * slotWidth(t0, t1, bins), points->at(i)->key, "Slot start");
-                        // Without miles, the widget draws dollars as dollars per mile.
-                        if (QString(attribute.name).endsWith("per_mile") && cells[i].miles == 0) continue;
-                        close(seriesAttributes().at(attribute.name)(cells[i]), points->at(i)->value * attribute.factor, attribute.label);
+                        close(seriesAttributes().at(attribute.name)(cells[i]), points->at(i)->value, attribute.label);
                     }
                 }
             }
@@ -172,7 +168,7 @@ int main(int argc, char **argv) {
                     mine.push_back({comparable(x.name, scatterAttributes().at(x.name)(*trip), false),
                                     comparable(y.name, scatterAttributes().at(y.name)(*trip), false)});
                 for (const auto &point : *pointPlot->graph(g)->data())
-                    theirs.push_back({comparable(x.name, point.key * x.factor, true), comparable(y.name, point.value * y.factor, true)});
+                    theirs.push_back({comparable(x.name, point.key, true), comparable(y.name, point.value, true)});
                 require(mine.size() == theirs.size(), "Scatter points");
                 // Rounded before sorting, so that both sort alike.
                 for (auto *points : {&mine, &theirs}) {

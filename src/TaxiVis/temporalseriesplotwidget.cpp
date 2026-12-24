@@ -391,7 +391,8 @@ void TemporalSeriesPlotWidget::updatePlots(){
             HourSlot hSlot = plot.at(j);
 
             float normalizationFactorTrips = (hSlot.num_trips == 0)?1:hSlot.num_trips;
-            float normalizationFactorMiles = (hSlot.sum_distance == 0)?1:hSlot.sum_distance;
+            // Cents over hundredths of a mile are dollars per mile.
+            const auto perMile = [&](float cents) { return hSlot.sum_distance > 0 ? cents/hSlot.sum_distance : 0.f; };
 
             switch(_plotAttribute){
             case(TemporalSeriesPlotWidget::NUMBER_OF_TRIPS):
@@ -410,13 +411,13 @@ void TemporalSeriesPlotWidget::updatePlots(){
                 y[j] = (hSlot.sum_fare_amount/(100.0*normalizationFactorTrips));
                 break;
             case(TemporalSeriesPlotWidget::FARE_PER_MILE):
-                y[j] = (hSlot.sum_fare_amount/(100.0*normalizationFactorMiles));
+                y[j] = perMile(hSlot.sum_fare_amount);
                 break;
             case(TemporalSeriesPlotWidget::TIP_PER_TRIP):
                 y[j] = (hSlot.sum_tips/(100.0*normalizationFactorTrips));
                 break;
             case(TemporalSeriesPlotWidget::TIP_PER_MILE):
-                y[j] = (hSlot.sum_tips/(100.0*normalizationFactorMiles));
+                y[j] = perMile(hSlot.sum_tips);
                 break;
             case(TemporalSeriesPlotWidget::NUM_TAXIS):
                 y[j] = hSlot.num_taxis;

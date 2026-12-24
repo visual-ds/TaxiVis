@@ -72,7 +72,7 @@ struct HourSlot {
         this->sum_distance     += trip->distance;
         this->sum_fare_amount  += trip->fare_amount;
         this->sum_tips         += trip->tip_amount;
-        this->sum_tools_amount += trip->tolls_amount/100.f;
+        this->sum_tools_amount += trip->tolls_amount;
         //
         this->sum_field1       += trip->field1;
         this->sum_field2       += trip->field2;

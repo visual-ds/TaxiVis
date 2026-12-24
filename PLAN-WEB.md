@@ -80,11 +80,6 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
 - Una flecha se selecciona solo cerca de su trazo; en Qt, también en su prolongación.
 - Los vértices se ajustan al seleccionar la región (en Qt, con Option-clic), si
   tiene 40 o menos.
-- **Unidades.** La app Qt dibuja en centésimas algunos atributos que rotula en
-  dólares o millas: en la serie, Fare y Tips per Mile, Tolls Amount y Tolls per
-  Trip salen 100 veces menores; en el scatter, Distance sale 100 veces mayor. La
-  web usa las unidades correctas. Falta decidir si se corrige en Qt.
-- Un intervalo con viajes pero sin millas da 0 por milla; Qt dibuja el total.
 - En el scatter, la velocidad no se trunca a un número entero y se dibujan hasta
   20 000 puntos, repartidos; los ejes cubren todos los viajes.
 - La serie dibuja cada valor en el centro de su intervalo; Qt, al inicio.
@@ -92,6 +87,12 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: unidades en la app Qt
+
+- La comparación con la web mostró atributos dibujados en centésimas de lo que
+  dice su eje: Fare y Tips per Mile, los dos de peajes y Distance en el scatter.
+  Corregidos en Qt. Un intervalo sin millas da ahora 0 por milla en las dos.
 
 ### 2026-12-24: fase 3
 
