@@ -21,6 +21,7 @@ interface Props {
   name?: (group: number) => string; // for the tooltip, instead of the vertical axis
   title: (index: number) => string; // of a position of the lines or bars
   ticks?: (from: number, to: number, count: number) => Tick[]; // of the horizontal axis
+  emphasis?: number; // a group to bring out from the others
   band?: [from: number | undefined, to: number | undefined]; // a horizontal range to mark, open without a number
   /** With it, dragging picks a horizontal range; without it, dragging pans. The wheel zooms. */
   onSelect?: (from: number, to: number) => void;
@@ -41,7 +42,7 @@ function roundTicks([low, high]: Range, count: number): Tick[] {
 }
 
 export function Chart(props: Props) {
-  const { x, y, xLabel, yLabel, marks, color, name, title, ticks, band, onSelect } = props;
+  const { x, y, xLabel, yLabel, marks, color, name, title, ticks, band, emphasis, onSelect } = props;
   const clip = useId();
   const box = useRef<SVGSVGElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -99,14 +100,15 @@ export function Chart(props: Props) {
     for (const mark of marks) {
       if (mark.kind !== 'points') continue;
       context.fillStyle = color(mark.group);
-      context.globalAlpha = mark.group < 0 ? 0.15 : 0.3; // overlaps show the density
+      const faded = emphasis !== undefined && mark.group !== emphasis;
+      context.globalAlpha = faded ? 0.03 : mark.group < 0 ? 0.15 : 0.3; // overlaps show the density
       mark.x.forEach((value, i) => {
         context.beginPath();
         context.arc(toX(value), toY(mark.y[i]), RADIUS, 0, 7);
         context.fill();
       });
     }
-  }, [marks, size, xRange[0], xRange[1], yRange[0], yRange[1]]);
+  }, [marks, size, emphasis, xRange[0], xRange[1], yRange[0], yRange[1]]);
 
   const place = (event: PointerEvent): [number, number] => {
     const bounds = box.current!.getBoundingClientRect();
@@ -229,8 +231,8 @@ export function Chart(props: Props) {
               ? `M${mark.x.map((value, i) => `${toX(value)} ${toY(mark.y[i])}`).join('L')}`
               : mark.x.map((left, i) => (mark.y[i] ? `M${toX(left)} ${toY(0)}V${toY(mark.y[i])}H${toX(left + right)}V${toY(0)}` : '')).join('');
             return (
-              <g key={mark.group} className="series" data-group={mark.group}>
-                <path d={d} fill={mark.kind === 'bars' ? ink : 'none'} fillOpacity={0.18} stroke={ink} strokeWidth={mark.kind === 'bars' ? 1.2 : 2} strokeLinejoin="round" />
+              <g key={mark.group} className="series" data-group={mark.group} opacity={emphasis !== undefined && mark.group !== emphasis ? 0.15 : 1}>
+                <path d={d} fill={mark.kind === 'bars' ? ink : 'none'} fillOpacity={0.18} stroke={ink} strokeWidth={mark.kind === 'bars' ? 1.2 : mark.group === emphasis ? 3 : 2} strokeLinejoin="round" />
                 {mark.kind === 'line' && mark.x.length === 1 && <circle cx={toX(mark.x[0])} cy={toY(mark.y[0])} r={4} fill={ink} />}
               </g>
             );

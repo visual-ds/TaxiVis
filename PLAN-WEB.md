@@ -6,7 +6,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 
     web/run.sh      # y abrir http://127.0.0.1:8080
 
-**Ahora:** fase 5, filtros hechos. **Sigue:** rediseñar Explore y exportar CSV.
+**Ahora:** fase 5, filtros hechos y Explore rediseñado. **Sigue:** exportar CSV.
 
 ## Decisiones
 
@@ -101,6 +101,13 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: rediseño de Explore
+
+- Vista completa en lugar de ventana. Cada intervalo es una tarjeta con su color,
+  su total de viajes y una barra que lo compara con el mayor.
+- Al pasar sobre una tarjeta se destaca su curva en las gráficas. "Open" lleva ese
+  intervalo al mapa principal.
 
 ### 2026-12-24: filtros por atributo
 

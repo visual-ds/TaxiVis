@@ -135,7 +135,7 @@ export function App() {
       {exploration && map && (
         <Explore
           exploration={exploration} graph={graph} filters={filters} ends={type} view={{ center: map.getCenter(), zoom: map.getZoom() }}
-          onClose={() => setExploration(null)}
+          onOpen={(range) => setRanges([range])} onClose={() => setExploration(null)}
         />
       )}
     </div>

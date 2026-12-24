@@ -1,5 +1,5 @@
 import { Map as MapLibre, type GeoJSONSource, type LngLatLike } from 'maplibre-gl';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { fetchHeatMap, type Filter, type HeatMap, type TimeRange } from './api';
 import { HeatLegend } from './HeatLegend';
 import { showHeatMap } from './heat';
@@ -18,11 +18,12 @@ interface Props {
   filters: Filter[];
   ends: RegionType; // of the trips, in the heat maps
   view: { center: LngLatLike; zoom: number };
+  onOpen: (range: TimeRange) => void; // to query one of the ranges on the main map
   onClose: () => void;
 }
 
 /** The same query in several time ranges: a heat map of each, all with one scale and camera, and their plots together. */
-export function Explore({ exploration, graph, filters, ends, view, onClose }: Props) {
+export function Explore({ exploration, graph, filters, ends, view, onOpen, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const stepped = 'range' in exploration ? exploration : null;
   const [steps, setSteps] = useState(stepped ? DEFAULT_STEPS[stepped.step] : 0);
@@ -49,13 +50,27 @@ export function Explore({ exploration, graph, filters, ends, view, onClose }: Pr
     return () => { maps.current.delete(map); };
   }, []);
 
+  // Hovering a map brings out its curve; the bars under the names compare the totals.
+  const [hovered, setHovered] = useState<number | null>(null);
+  const [totals, setTotals] = useState<Record<string, number>>({});
+  const report = useCallback((range: TimeRange, trips: number) => setTotals((old) => ({ ...old, [range.start + range.end]: trips })), []);
+  const most = Math.max(1, ...ranges.map((r) => totals[r.start + r.end] ?? 0));
+  const rows = ranges.length > 7 ? 2 : 1;
+  const count = (n: number, noun: string) => (n ? [`${n} ${noun}${n > 1 ? 's' : ''}`] : []);
+  const scope = [...count(graph.regions.length, 'region'), ...count(filters.length, 'filter')].join(', ') || 'All trips';
+
   return (
     <dialog ref={dialog} className="explore" aria-label="Time exploration" onClose={onClose}>
-      <header>
+      <header className="top">
+        <button type="button" onClick={() => dialog.current!.close()}>← Back to the map</button>
         <h2>Time exploration</h2>
+        <p>
+          {stepped ? `${ranges.length} × ${STEPS.find((s) => s.minutes === stepped.step)!.label}` : `${ranges.length} periods`}
+          <small>{scope}</small>
+        </p>
         {stepped && (
           <label>
-            Steps of {STEPS.find((s) => s.minutes === stepped.step)!.label}
+            Steps
             <select aria-label="Steps" value={steps} onChange={(e) => setSteps(Number(e.target.value))}>
               {Array.from({ length: MOST - 1 }, (_, i) => <option key={i} value={i + 2}>{i + 2}</option>)}
             </select>
@@ -63,15 +78,18 @@ export function Explore({ exploration, graph, filters, ends, view, onClose }: Pr
         )}
         {all.length > MOST && <span role="status">Showing the first {MOST} of {all.length.toLocaleString('en-US')} periods</span>}
         <HeatLegend ends={ends} />
-        <small>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</small>
-        <button type="button" onClick={() => dialog.current!.close()}>Close</button>
       </header>
-      <div className="slices" data-rows={ranges.length > 7 ? 2 : 1}>
+      <div className="slices" style={{ '--columns': Math.ceil(ranges.length / rows) } as CSSProperties}>
         {ranges.map((range, i) => (
-          <Slice key={i} range={range} color={plotColor(i + 1)} graph={graph} filters={filters} ends={ends} camera={camera.current} register={register} />
+          <Slice
+            key={i} range={range} color={plotColor(i + 1)} graph={graph} filters={filters} ends={ends} camera={camera.current}
+            register={register} share={(totals[range.start + range.end] ?? 0) / most} active={hovered === i}
+            onTrips={report} onHover={(over) => setHovered(over ? i : null)} onOpen={() => { onOpen(range); dialog.current!.close(); }}
+          />
         ))}
       </div>
-      <Plots ranges={ranges} graph={graph} filters={filters} compare />
+      <Plots ranges={ranges} graph={graph} filters={filters} compare emphasis={hovered === null ? undefined : hovered + 1} />
+      <small className="credit">Maps © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</small>
     </dialog>
   );
 }
@@ -84,9 +102,14 @@ interface SliceProps {
   ends: RegionType;
   camera: Props['view'];
   register: (map: MapLibre) => () => void;
+  share: number; // of the trips of the busiest range
+  active: boolean;
+  onTrips: (range: TimeRange, trips: number) => void;
+  onHover: (over: boolean) => void;
+  onOpen: () => void;
 }
 
-function Slice({ range, color, graph, filters, ends, camera, register }: SliceProps) {
+function Slice({ range, color, graph, filters, ends, camera, register, share, active, onTrips, onHover, onOpen }: SliceProps) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapLibre | null>(null);
   const [heat, setHeat] = useState<HeatMap | null>(null);
@@ -112,11 +135,14 @@ function Slice({ range, color, graph, filters, ends, camera, register }: SlicePr
     const controller = new AbortController();
     setHeat(null);
     setError(null);
-    fetchHeatMap([{ start, end }], constraints(graph), filters, ends, 2, controller.signal).then(setHeat, (reason: Error) => {
+    fetchHeatMap([{ start, end }], constraints(graph), filters, ends, 2, controller.signal).then((loaded) => {
+      setHeat(loaded);
+      onTrips({ start, end }, loaded.trips);
+    }, (reason: Error) => {
       if (!controller.signal.aborted) setError(reason.message);
     });
     return () => controller.abort();
-  }, [start, end, graph, filters, ends]);
+  }, [start, end, graph, filters, ends, onTrips]);
 
   useEffect(() => (map ? showHeatMap(map, heat?.canvas ?? null) : undefined), [map, heat]);
   useEffect(() => {
@@ -133,9 +159,14 @@ function Slice({ range, color, graph, filters, ends, camera, register }: SlicePr
   }, [map, graph]);
 
   return (
-    <figure className="slice" aria-label={nameRange(range)} aria-busy={!heat && !error}>
+    <figure
+      className="slice" aria-label={nameRange(range)} aria-busy={!heat && !error} data-active={active}
+      style={{ '--color': color } as CSSProperties} onPointerEnter={() => onHover(true)} onPointerLeave={() => onHover(false)}
+    >
       <figcaption>
-        <i style={{ background: color }} />{nameRange(range)}
+        <strong>{nameRange(range)}</strong>
+        <button type="button" className="quiet" title="Query this time on the main map" onClick={onOpen}>Open</button>
+        <span className="total"><i style={{ width: `${share * 100}%` }} /></span>
         <span>{error ?? (heat ? `${heat.trips.toLocaleString('en-US')} trips` : '…')}</span>
       </figcaption>
       <div ref={container} />

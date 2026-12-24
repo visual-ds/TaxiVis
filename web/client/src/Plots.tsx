@@ -57,12 +57,13 @@ interface Props {
   graph: Graph;
   /** One series for each range, from a common start, instead of for each region group. */
   compare?: boolean;
+  emphasis?: number; // a group to bring out
   filters: Filter[];
   onRange?: (range: TimeRange) => void;
   onFilter?: (filter: Filter) => void;
 }
 
-export function Plots({ ranges, graph, filters, compare = false, onRange, onFilter }: Props) {
+export function Plots({ ranges, graph, filters, compare = false, emphasis, onRange, onFilter }: Props) {
   const [open, setOpen] = useState(true);
   const [tab, setTab] = useState<Tab>('series');
   const [series, setSeries] = useState({ attribute: 'trips', bins: 24 });
@@ -132,7 +133,7 @@ export function Plots({ ranges, graph, filters, compare = false, onRange, onFilt
       </nav>
       {open && (
         <div className="chart" data-stale={!!shown && shown.query !== query}>
-          {shown && <Plot request={shown.request} data={shown.data} compared={shown.compared} band={own} onRange={onRange} onFilter={onFilter} />}
+          {shown && <Plot request={shown.request} data={shown.data} compared={shown.compared} band={own} emphasis={emphasis} onRange={onRange} onFilter={onFilter} />}
           {error && <div className="message error" role="alert">{error}</div>}
         </div>
       )}
@@ -140,8 +141,8 @@ export function Plots({ ranges, graph, filters, compare = false, onRange, onFilt
   );
 }
 
-function Plot({ request, data, compared, band, onRange, onFilter }: {
-  request: PlotRequest; data: PlotData; compared: TimeRange[] | null; band: Filter | undefined;
+function Plot({ request, data, compared, band, emphasis, onRange, onFilter }: {
+  request: PlotRequest; data: PlotData; compared: TimeRange[] | null; band: Filter | undefined; emphasis: number | undefined;
   onRange: Props['onRange']; onFilter: Props['onFilter'];
 }) {
   // A new object for new data only, so that the chart keeps its zoom otherwise.
@@ -213,6 +214,7 @@ function Plot({ request, data, compared, band, onRange, onFilter }: {
           ? (from, to, count) => elapsedTicks(from - data.start, to - data.start, count, compared).map((t) => ({ ...t, at: t.at + data.start }))
           : timeTicks}
         band={band && [band.min, band.max]}
+        emphasis={emphasis}
         onSelect={time && onRange ? (from, to) => {
           const picked = { start: textAt(from), end: textAt(to) };
           if (picked.start < picked.end) onRange(picked);

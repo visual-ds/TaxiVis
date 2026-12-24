@@ -76,8 +76,17 @@ test('compares consecutive ranges', async ({ page }) => {
   await page.mouse.wheel(0, 300);
   await expect.poll(async () => (await slices.nth(2).screenshot()).equals(before)).toBe(false);
 
-  await page.keyboard.press('Escape');
+  // Pointing at a map brings out its curve.
+  await slices.nth(1).hover();
+  await expect(slices.nth(1)).toHaveAttribute('data-active', 'true');
+  await expect(dialog.locator('.series[opacity="1"]')).toHaveCount(1);
+  await expect(dialog.locator('.series[data-group="2"]')).toHaveAttribute('opacity', '1');
+
+  // One of the ranges can be taken to the main map.
+  await slices.nth(3).getByRole('button', { name: 'Open' }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel('Start')).toHaveValue('2013-01-13T11:00');
+  await expect(page.getByTestId('status')).not.toHaveText('9,795 trips');
 });
 
 test('compares the periods of a recurrent selection, up to ten', async ({ page }) => {
@@ -89,6 +98,6 @@ test('compares the periods of a recurrent selection, up to ten', async ({ page }
   await expect(dialog.getByRole('figure')).toHaveCount(10);
   await expect(dialog.locator('.maplibregl-canvas')).toHaveCount(10);
   await expect(dialog.locator('.series')).toHaveCount(10);
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  await dialog.getByRole('button', { name: 'Back to the map' }).click();
   await expect(page.getByRole('region', { name: 'Plots' })).toHaveCount(1);
 });

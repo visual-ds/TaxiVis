@@ -40,7 +40,9 @@ The switches under Layers show or hide the trips and the heat map,
 which counts pickups, dropoffs or both, as chosen in the region type.
 
 Explore compares the current time range with the next ones, one step apart: a
-heat map of each, all with the same scale, and their plots together. Recurrent
+heat map of each, all with the same scale, and their plots together. Pointing at
+a map brings out its curve, the bar under each name compares the totals, and Open
+queries that range on the main map. Recurrent
 picks years, months, weekdays and hours, such as the Mondays of May; Query joins
 those periods and Explore compares them. For Hurricane Sandy, as in the paper's
 Figure 12, explore October 28, 2012 with steps of one day.
