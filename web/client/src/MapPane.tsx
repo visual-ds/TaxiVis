@@ -14,7 +14,7 @@ import { Plots, type PlotState } from './Plots';
 import { RegionEditor } from './RegionEditor';
 import { TOOL_HINT } from './RegionTools';
 import { variants, type Checked } from './robust';
-import { addRegion, constraints, remove, type LatLon } from './regions';
+import { addLink, addRegion, constraints, remove, type LatLon } from './regions';
 import { describePeriods, referenceRanges, textAt, type Recurrence, type ReferenceKind } from './time';
 import type { ViewState } from './view';
 
@@ -191,30 +191,48 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
 
   // What stands out: the neighborhood under the pointer in the list is brought out on the map, and a row
   // becomes the query of that neighborhood in its hours, compared as the list compared it.
-  const [spot, setSpot] = useState<number | null>(null);
-  const listed = useRef<number | null>(null); // the region the list made before, which the next one replaces
+  // A flow has two: where it starts and where it ends.
+  const [spot, setSpot] = useState<{ place: number; to?: number } | null>(null);
+  const point = useCallback((place: number | null, to?: number) => setSpot(place === null ? null : { place, to }), []);
+  // The regions a list made, which the next row replaces; the lists themselves look at the selection without them.
+  const [made, setMade] = useState<number[]>([]);
+  const own = useMemo(() => (made.some((each) => graph.regions.some((region) => region.id === each)) ? remove(graph, new Set(made)) : graph), [graph, made]);
+  const mine = useRef(own);
+  mine.current = own;
+  // Into view, when it is somewhere else.
+  const reveal = (outline: LatLon[]) => {
+    const lat = outline.reduce((sum, each) => sum + each[0], 0) / outline.length, lon = outline.reduce((sum, each) => sum + each[1], 0) / outline.length;
+    if (shown.current && !shown.current.getBounds().contains([lon, lat])) shown.current.easeTo({ center: [lon, lat] });
+  };
   const openStretch = useCallback((found: UnusualStretch, kind: ReferenceKind) => {
     if (!outlines) return;
-    const { graph: before } = latest.current;
-    const made = listed.current;
-    const cleared = made !== null && before.regions.some((region) => region.id === made) ? remove(before, new Set([made])) : before;
-    listed.current = cleared.nextId;
+    const cleared = mine.current;
     const outline = outlineOf(outlines.features[found.place]);
+    setMade([cleared.nextId]);
     change({
       ranges: [{ start: textAt(found.start), end: textAt(found.end) }], recurrence: null, reference: kind,
       graph: addRegion(cleared, found.ends, outline), selection: new Set([cleared.nextId]),
     });
     setSpot(null);
-    // Into view, when it is somewhere else.
-    const lat = outline.reduce((sum, point) => sum + point[0], 0) / outline.length, lon = outline.reduce((sum, point) => sum + point[1], 0) / outline.length;
-    if (shown.current && !shown.current.getBounds().contains([lon, lat])) shown.current.easeTo({ center: [lon, lat] });
+    reveal(outline);
+  }, [outlines, change]);
+  // A flow becomes two regions and the link between them: the trips from the one to the other.
+  const openFlow = useCallback((from: number, to: number) => {
+    if (!outlines) return;
+    const cleared = mine.current;
+    const [origin, destination] = [cleared.nextId, cleared.nextId + 1];
+    const start = outlineOf(outlines.features[from]);
+    const regions = addRegion(addRegion(cleared, 'pickup', start), 'dropoff', outlineOf(outlines.features[to]));
+    setMade([origin, destination]);
+    change({ graph: addLink(regions, origin, destination), selection: new Set() });
+    reveal(start);
   }, [outlines, change]);
   const listing = useMemo(
     () => ({
-      type, reference: view.reference, ready: !!outlines, onOpen: openStretch, onPoint: setSpot,
+      type, reference: view.reference, ready: !!outlines, own, onOpen: openStretch, onPoint: point, onFlow: openFlow,
       onDay: (range: TimeRange) => onQuery(id, [range]), onExplore: (periods: TimeRange[]) => onExplore({ periods }),
     }),
-    [type, view.reference, outlines, openStretch, onQuery, id, onExplore],
+    [type, view.reference, outlines, own, openStretch, point, openFlow, onQuery, id, onExplore],
   );
 
   const wrong = error ?? (active ? alert : null);
@@ -245,7 +263,8 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
                   map={ready} outlines={outlines} counts={hoodCounts} ends={type}
                   destinations={hoodFlows ? destinations : undefined} onRegion={fromNeighborhood}
                 />}
-              {spot !== null && outlines?.features[spot] && <PlaceOutline map={ready} feature={outlines.features[spot]} />}
+              {spot && outlines?.features[spot.place] && <PlaceOutline map={ready} feature={outlines.features[spot.place]} tone={spot.to === undefined ? 'ink' : 'pickup'} />}
+              {spot?.to !== undefined && outlines?.features[spot.to] && <PlaceOutline map={ready} feature={outlines.features[spot.to]} tone="dropoff" />}
               <RegionEditor
                 map={ready} active={active} graph={graph} selection={view.selection} tool={view.tool} type={type}
                 onGraph={(next) => change({ graph: next })} onSelection={(selection) => change({ selection })} onTool={(tool) => change({ tool })}

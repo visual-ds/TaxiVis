@@ -169,6 +169,23 @@ try:
     relative = get('/api/heatmap', {**day, 'ends': 'pickup', 'step': 4, 'relative': True})[1]
     assert len(relative) == len(plain) and relative != plain and min(relative[1056:]) < 128
     assert struct.unpack_from('<d', relative, 24) == struct.unpack_from('<d', plain, 24)
+    # From where to where: the trips of the selection between the neighborhoods with most of them, and everywhere else.
+    flows = json.loads(get('/api/flows', day)[1])
+    size = len(flows['places'])
+    assert flows['trips'] == 9795 and size == 10 and len(flows['counts']) == 11 and all(len(row) == 11 for row in flows['counts'])
+    assert sum(map(sum, flows['counts'])) == 9795 and flows['estimates'] == flows['counts'] and not any(map(any, flows['margins']))
+    ends = [sum(flows['counts'][i]) + sum(row[i] for row in flows['counts']) for i in range(size)]
+    assert ends == sorted(ends, reverse=True)                              # the busiest first
+    for i, place in enumerate(flows['places']):                            # a row is its pickups, a column its dropoffs
+        assert sum(flows['counts'][i]) == by_end['pickup'][place['place']] and sum(row[i] for row in flows['counts']) == by_end['dropoff'][place['place']]
+        assert flows['counts'][i][i] == by_end['either'][place['place']] and place['name']
+    few = json.loads(get('/api/flows', {**day, 'limit': 2})[1])
+    assert [p['place'] for p in few['places']] == [p['place'] for p in flows['places'][:2]] and few['counts'][0][:2] == flows['counts'][0][:2]
+    assert sum(map(sum, few['counts'])) == 9795 and few['counts'][2][2] > flows['counts'][10][10]
+    inside = json.loads(get('/api/flows', {**day, 'constraints': [{'pickup': midtown}]})[1])
+    assert inside['trips'] == trips(**day, constraints=[{'pickup': midtown}])[0] == sum(map(sum, inside['counts']))
+    for bad in [{'limit': 0}, {'limit': 41}, {'constraints': 3}]:
+        assert get('/api/flows', {**day, **bad})[0] == 400, bad
     # Trips by neighborhood and hour, from the table counted at the start: pickups by the hour they start in.
     both = {'start': '2013-01-13T00:00', 'end': '2013-01-15T00:00'}     # the two days of the table
     table = {ends: json.loads(get('/api/hours', {**both, 'ends': ends})[1]) for ends in ('pickup', 'dropoff')}

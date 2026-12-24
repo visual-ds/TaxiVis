@@ -5,6 +5,7 @@ import { Chart, type Mark } from './Chart';
 import { Dataset } from './estimate';
 import { describeGroup, GROUP_COLORS, groupedConstraints, type Graph, type RegionType } from './regions';
 import { describeElapsed, describeInstant, elapsedTicks, nameRange, textAt, timeTicks, type ReferenceKind } from './time';
+import { FlowMatrix } from './Flows';
 import { SimilarList } from './Similar';
 import { UnusualList } from './Unusual';
 
@@ -44,7 +45,7 @@ const SCATTER: Attribute[] = [
 ];
 const axisOf = (list: Attribute[], name: string) => list.find((a) => a.name === name)!.axis;
 
-type Tab = PlotData['plot'] | 'unusual' | 'similar'; // the plots, and the lists of what stands out and of the days alike
+type Tab = PlotData['plot'] | 'unusual' | 'similar' | 'flows'; // the plots, and what is listed instead of one
 
 /** What the panel shows, to keep it in links. */
 export interface PlotState {
@@ -63,7 +64,11 @@ const TABS: { tab: Tab; label: string }[] = [
 const LISTS: { tab: Tab; label: string; title: string }[] = [
   { tab: 'unusual', label: 'Unusual', title: 'The neighborhoods and hours far from what is usual: where to look' },
   { tab: 'similar', label: 'Similar days', title: 'The days of the data most like this one' },
+  { tab: 'flows', label: 'Flows', title: 'The trips from each neighborhood to each other' },
 ];
+const NOTES: Record<string, string> = {
+  unusual: 'A row queries that neighborhood in those hours', similar: 'A row queries that day', flows: 'A cell queries the trips from the one to the other',
+};
 
 /** What the lists, of unusual places and hours and of similar days, need of the view they belong to. */
 export interface Listing {
@@ -71,7 +76,9 @@ export interface Listing {
   reference: ReferenceKind; // what the view is compared with
   ready: boolean; // a row of the unusual can be opened
   onOpen: (stretch: UnusualStretch, reference: ReferenceKind) => void;
-  onPoint: (place: number | null) => void;
+  onPoint: (place: number | null, to?: number) => void; // a neighborhood to bring out on the map, or a flow from it to another
+  own: Graph; // the regions of the selection, without those the lists made
+  onFlow: (from: number, to: number) => void; // a flow between two neighborhoods, to query
   onDay: (range: TimeRange) => void; // a similar day, to query
   onExplore: (periods: TimeRange[]) => void; // the day and those like it, side by side
 }
@@ -112,8 +119,8 @@ export function Plots({ ranges, graph, filters, compare = false, reference, emph
   const [mine, setMine] = useState(initial ?? AT_FIRST);
   const current = state ?? mine;
   const { open, series, bars, axes } = current;
-  const listed = unusual && (current.tab === 'unusual' || current.tab === 'similar') ? current.tab : null; // a list instead of a plot
-  const tab = current.tab === 'unusual' || current.tab === 'similar' ? 'series' : current.tab; // the plot, when there is one
+  const listed = unusual && (current.tab === 'unusual' || current.tab === 'similar' || current.tab === 'flows') ? current.tab : null; // a list instead of a plot
+  const tab = current.tab === 'unusual' || current.tab === 'similar' || current.tab === 'flows' ? 'series' : current.tab; // the plot, when there is one
   const [listing, setListing] = useState(false); // the list is on its way
   const update = (patch: Partial<PlotState>) => {
     const next = { ...current, ...patch };
@@ -171,7 +178,11 @@ export function Plots({ ranges, graph, filters, compare = false, reference, emph
             </button>
           ))}
         </div>
-        {open && listed && <span className="note">{listed === 'unusual' ? 'A row queries that neighborhood in those hours' : 'A row queries that day'}</span>}
+        {open && listed && (
+          <span className="note">
+            {listed === 'flows' && unusual?.own.regions.length ? 'Of the trips of the regions drawn: clear them to query a flow' : NOTES[listed]}
+          </span>
+        )}
         {open && !listed && tab !== 'scatter' && (
           <>
             <Choice label="Attribute" list={tab === 'series' ? SERIES : HISTOGRAM} value={settings.attribute}
@@ -220,6 +231,11 @@ export function Plots({ ranges, graph, filters, compare = false, reference, emph
           {open ? 'Hide plots' : 'Show plots'}
         </button>}
       </nav>
+      {open && listed === 'flows' && unusual && (
+        <FlowMatrix
+          ranges={ranges} graph={unusual.own} filters={filters} ready={unusual.ready} onOpen={unusual.onFlow} onPoint={unusual.onPoint} onBusy={setListing}
+        />
+      )}
       {open && listed === 'similar' && unusual && (
         <SimilarList ranges={ranges} type={unusual.type} onOpen={unusual.onDay} onExplore={unusual.onExplore} onBusy={setListing} />
       )}

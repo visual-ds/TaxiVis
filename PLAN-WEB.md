@@ -7,7 +7,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
     web/run.sh      # y abrir http://127.0.0.1:8080
 
 **Ahora:** la versión web cubre la app Qt (fases 1 a 8) y empezó TaxiVis++: pasos 1
-a 7 hechos (el 7 sin eventos). **Sigue:** paso 8, la matriz origen-destino.
+a 8 hechos (el 7 sin eventos). **Sigue:** paso 9, el historial del análisis.
 
 ## Decisiones
 
@@ -121,7 +121,7 @@ Etapa 2. La herramienta dice dónde mirar
 Etapa 3. Explicar y contar lo encontrado
 - [x] 7. Clima y feriados como selección de tiempo. Faltan los eventos, que no
   tienen una fuente única, y el clima por hora
-- [ ] 8. Matriz origen-destino junto al mapa
+- [x] 8. Matriz origen-destino junto al mapa
 - [ ] 9. Historial del análisis, con notas y exportable
 - [ ] 10. "¿Por qué bajó?": respuestas como consultas editables
 
@@ -198,10 +198,29 @@ Cuentas de usuario, subida de datos y publicación en Internet.
 - Propinas por viaje y por milla: la web usa solo viajes con tarjeta, salvo que se
   pida lo contrario; Qt promedia sobre todos. Pago y pasajeros solo se filtran en la web.
 - "Versus" (comparar con lo usual), "Does it hold nearby?" y las pestañas "Unusual"
-  y "Similar days" solo existen en la web.
+  y "Similar days" solo existen en la web, y la pestaña "Flows" también.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: TaxiVis++, paso 8: de dónde a dónde
+
+- Pestaña "Flows": una matriz con los viajes de la selección desde cada barrio
+  (filas) hacia cada otro (columnas), para los diez con más viajes y "Elsewhere"
+  para el resto. Cada viaje cae en una celda; cada celda lleva su número y un tono
+  más oscuro cuantos más viajes. Al lado, los ocho flujos más grandes con su margen.
+- Señalar una celda resalta en el mapa el barrio de origen en el azul de las
+  recogidas y el de destino en el rojo de los destinos. Un clic consulta esos
+  viajes: dos regiones y el enlace entre ellas. La matriz sigue entera y la
+  siguiente celda reemplaza esas regiones. La diagonal son los viajes que no salen
+  del barrio.
+- Es de la selección: tiempo, filtros y regiones dibujadas. Como las regiones se
+  suman, con regiones propias las celdas solo muestran y no se abren.
+- Coincide con los conteos por barrio (cada fila suma las recogidas del barrio y
+  cada columna sus destinos). Tarda 15 ms para un día y 38 ms para un mes; los diez
+  barrios con más viajes concentran el 68 % de las recogidas de un día corriente.
+- Límites: solo conteos; todavía no se compara con lo usual. La matriz muestra
+  diez barrios.
 
 ### 2026-12-24: TaxiVis++, paso 7: días por cómo fueron
 

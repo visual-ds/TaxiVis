@@ -132,6 +132,25 @@ NEIGHBORHOODS.txt]` plants storm days among ordinary ones and checks that they f
 each other and that the mark is right; with the large dataset, the day most like a
 day is of its kind, weekday or weekend, for 98.8% of the days.
 
+## From where to where
+
+The Flows tab is a matrix of the trips of the selection from each neighborhood, in
+rows, to each other, in columns, for the ten with most trips, and for everywhere
+else in a last row and column: every trip is in one cell. The darker a cell, the
+more trips, and each has its number; beside the matrix are the eight largest
+flows, with their margins. Pointing at a cell brings out on the map where the
+flow starts, in the blue of pickups, and where it ends, in the red of dropoffs.
+Clicking it queries those trips, as two regions and the link between them; the
+matrix stays whole, and the next cell replaces those regions. A cell of the
+diagonal is of the trips that stay in a neighborhood.
+
+The matrix is of the time and the filters, and of the regions drawn: with a pickup
+region at an airport it says where those trips go. Regions add up, though, so
+beside regions of the selection's own a flow would bring trips that are not
+theirs: then the cells only show. It takes 15 ms for a day and 38 ms for a month
+with the large dataset, where the ten busiest neighborhoods have 68% of the pickups
+of an ordinary day.
+
 ## Days by what they were like
 
 Recurrent has a row, "Only", that keeps the days of some kinds: Dry, Rain, Snow or
@@ -302,6 +321,10 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
   its `kind` (`"dry"`, `"rain"`, `"snow"` or `"holiday"`) when known, the `holiday` it
   is, and `rain` and `snow` in millimeters and `high` and `low` in degrees Celsius
   when the server has the `weather`.
+- `POST /api/flows` with `{ranges, constraints?, filters?, limit?}` answers the trips
+  from each neighborhood to each other for the `limit` (10) with most of them:
+  `places`, the busiest first, and `counts`, `estimates` and `margins` by rows from
+  each origin, with one more row and one more in each row for everywhere else.
 - `POST /api/hours` with `{start, end, ends}`, a range of whole hours of up to 366
   days and `"pickup"` or `"dropoff"`, answers from the table below: `hours`, the
   trips in the data of each neighborhood in each of them as `counts`, in the order

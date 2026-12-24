@@ -288,3 +288,18 @@ export async function fetchSimilar(range: TimeRange, ends: RegionType, signal: A
   const body = JSON.stringify({ ...range, ends });
   return (await checked(await fetch('/api/similar', { method: 'POST', body, signal }))).json();
 }
+
+/** The trips of a selection from each neighborhood to each other, for those with most of them. */
+export interface Flows {
+  trips: number; // of the selection, in the data
+  places: { place: number; name: string }[]; // the busiest first
+  // By rows from each origin, in the order of `places`; one more row, and one more in each row, for everywhere else.
+  counts: number[][]; // in the data
+  estimates: number[][]; // the real trips, and half their 95% intervals
+  margins: number[][];
+}
+
+export async function fetchFlows(ranges: TimeRange[], constraints: Constraint[], filters: Filter[], signal: AbortSignal): Promise<Flows> {
+  const body = JSON.stringify({ ranges, constraints, filters });
+  return (await checked(await fetch('/api/flows', { method: 'POST', body, signal }))).json();
+}

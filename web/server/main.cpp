@@ -630,6 +630,60 @@ int main(int argc, char **argv)
             }, "application/json");
         }
 
+        if (neighborhoods) {
+            // The trips of the selection from each neighborhood to each other, for those with most of them: `places`
+            // in that order, and `counts`, `estimates` and `margins` by rows from each origin, with one more row and
+            // one more in each row for everywhere else.
+            post("/api/flows", [&](const KdTrip &trips, const json::object &request) {
+                const std::vector<Period> periods = parsePeriods(request);
+                const std::vector<Constraint> constraints = parseConstraints(request);
+                const std::vector<Filter> filters = parseFilters(request);
+                const json::value *most = request.if_contains("limit");
+                const int64_t limit = most ? most->to_number<int64_t>() : 10;
+                if (limit < 1 || limit > 40) throw BadRequest("limit must be between 1 and 40");
+                const Trips selected = selectedTrips(trips, periods, constraints, filters);
+                const std::vector<uint32_t> all = neighborhoods->flows(selected);
+                const size_t side = neighborhoods->size() + 1;
+                // The neighborhoods with most trips starting or ending in them, the busiest first.
+                std::vector<std::pair<uint64_t, size_t>> busy;
+                for (size_t place = 0; place + 1 < side; ++place) {
+                    uint64_t ends = 0;
+                    for (size_t other = 0; other < side; ++other) ends += all[place * side + other] + all[other * side + place];
+                    if (ends) busy.push_back({ends, place});
+                }
+                std::sort(busy.begin(), busy.end(), [](const auto &a, const auto &b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
+                if (busy.size() > size_t(limit)) busy.resize(size_t(limit));
+                // Each neighborhood kept has its row and column; the others go with everywhere else, the last.
+                std::vector<size_t> position(side, busy.size());
+                json::array places;
+                for (size_t i = 0; i < busy.size(); ++i) {
+                    position[busy[i].second] = i;
+                    places.push_back(json::object{{"place", busy[i].second}, {"name", neighborhoods->name(busy[i].second)}});
+                }
+                const size_t kept = busy.size() + 1;
+                std::vector<uint32_t> counts(kept * kept, 0);
+                for (size_t from = 0; from < side; ++from)
+                    for (size_t to = 0; to < side; ++to) counts[position[from] * kept + position[to]] += all[from * side + to];
+                Sampling sampling = samplingOf(trips, periods, selected, constraints.empty() && filters.empty());
+                sampling.whole = false; // a flow is never all the trips
+                json::array rows, estimates, margins;
+                for (size_t from = 0; from < kept; ++from) {
+                    json::array row, real, margin;
+                    for (size_t to = 0; to < kept; ++to) {
+                        const Estimate each = sampling.count(counts[from * kept + to]);
+                        row.push_back(counts[from * kept + to]);
+                        real.push_back(each.value);
+                        margin.push_back(each.margin);
+                    }
+                    rows.push_back(std::move(row));
+                    estimates.push_back(std::move(real));
+                    margins.push_back(std::move(margin));
+                }
+                return json::serialize(json::object{{"trips", selected.size()}, {"places", std::move(places)}, {"counts", std::move(rows)},
+                                                    {"estimates", std::move(estimates)}, {"margins", std::move(margins)}});
+            }, "application/json");
+        }
+
         if (placeHours) {
             // Trips in the data of each neighborhood in each hour of a range of whole hours, from the table:
             // pickups by the hour they start in, or dropoffs by the hour they end in, whatever else the trip does.

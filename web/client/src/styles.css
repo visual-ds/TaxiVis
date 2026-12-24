@@ -280,6 +280,37 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
   .unusual td { white-space: normal; }
 }
 
+/* ---- From where to where: a matrix of neighborhoods, and the largest flows beside it */
+.flows { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 28px; padding-top: 2px; }
+.unusual .matrix { width: auto; border-collapse: separate; border-spacing: 1px; table-layout: fixed; }
+.unusual .matrix thead th { position: static; height: 54px; padding: 0; border: 0; vertical-align: bottom; background: none; }
+.matrix thead th span { display: block; width: 46px; transform: translate(18px, -2px) rotate(-32deg); transform-origin: left bottom; white-space: nowrap; font-size: 11px; }
+.unusual .matrix thead .corner { width: 118px; padding: 0 8px 3px 0; font-size: 11px; text-align: right; }
+.unusual .matrix tbody th { height: 12px; padding: 0 8px 0 0; border: 0; text-align: right; font-size: 11px; line-height: 12px; font-weight: 400; color: var(--text); }
+.unusual .matrix td { width: 46px; height: 12px; padding: 0 4px 0 0; border: 0; border-radius: 2px; text-align: right; font-size: 10.5px; line-height: 12px; cursor: pointer; }
+.unusual .matrix td:hover { outline: 1.5px solid var(--ink); }
+.unusual .matrix td[data-few='true'] { color: #9aa3ab; }
+.unusual .matrix td[data-else='true'] { background: var(--track); color: var(--muted); cursor: default; }
+.unusual .matrix td[data-else='true']:hover { outline: 0; }
+.flows[data-free='false'] .matrix td { cursor: default; }
+.unusual .matrix [data-else='true'] th, .unusual .matrix thead th[data-else='true'] { color: var(--muted); font-style: italic; }
+.unusual .matrix tbody tr:hover { background: none; }
+.largest { min-width: 0; overflow: hidden; }
+.largest b { display: block; padding: 2px 0 6px; font-weight: 600; color: var(--ink); }
+.largest ol { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.largest li { display: grid; grid-template-columns: minmax(0, 1fr) 72px 130px; align-items: center; gap: 10px; height: 20px; }
+.largest li:hover { background: var(--track); }
+.largest button { height: 20px; padding: 0 4px; border: 0; background: none; overflow: hidden; text-align: left; white-space: nowrap; text-overflow: ellipsis; color: var(--ink); }
+.largest .bar { margin: 0; }
+.largest .bar i { background: #6a51a3; }
+.largest .number { text-align: right; white-space: nowrap; }
+.spot[data-tone='pickup'] path { fill: rgb(26 77 128 / 16%); stroke: var(--pickup); }
+.spot[data-tone='dropoff'] path { fill: rgb(255 51 26 / 14%); stroke: var(--dropoff); }
+@container (max-width: 1000px) {
+  .flows { grid-template-columns: minmax(0, 1fr); overflow-x: auto; }
+  .largest { display: none; }
+}
+
 /* ---- Every attribute at once */
 .multiples { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; padding: 12px 16px; align-content: start; }
 .multiples[data-plot='histogram'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }

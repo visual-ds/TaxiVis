@@ -101,6 +101,18 @@ public:
         return out;
     }
 
+    // From where to where: trips by the neighborhood of their pickup and that of their dropoff, in rows of
+    // size() + 1 from each origin. The last row and the last of each row are for everywhere else.
+    std::vector<uint32_t> flows(const Trips &trips) const {
+        const size_t side = cells_.size() + 1;
+        std::vector<uint32_t> out(side * side, 0);
+        for (const KdTrip::Trip *trip : trips) {
+            const int from = find(trip->pickup_lat, trip->pickup_long), to = find(trip->dropoff_lat, trip->dropoff_long);
+            ++out[size_t(from < 0 ? int(cells_.size()) : from) * side + size_t(to < 0 ? int(cells_.size()) : to)];
+        }
+        return out;
+    }
+
     // GeoJSON, with the position of each neighborhood as its id.
     std::string geoJson() const {
         boost::json::array features;

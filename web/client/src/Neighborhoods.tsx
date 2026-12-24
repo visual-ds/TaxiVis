@@ -192,7 +192,7 @@ export function NeighborhoodLayer({ map, outlines, counts, ends, destinations, o
 }
 
 /** The outline of one neighborhood, brought out over the map and its trips while something points at it. */
-export function PlaceOutline({ map, feature }: { map: MapLibre; feature: GeoJSON.Feature }) {
+export function PlaceOutline({ map, feature, tone = 'ink' }: { map: MapLibre; feature: GeoJSON.Feature; tone?: 'ink' | 'pickup' | 'dropoff' }) {
   const [, redraw] = useState(0);
   useEffect(() => {
     const again = () => redraw((n) => n + 1);
@@ -204,5 +204,5 @@ export function PlaceOutline({ map, feature }: { map: MapLibre; feature: GeoJSON
     const point = map.project([lon, lat]);
     return `${point.x} ${point.y}`;
   }).join('L')}Z`).join('');
-  return createPortal(<svg className="spot" aria-hidden="true"><path d={path} /></svg>, map.getContainer());
+  return createPortal(<svg className="spot" data-tone={tone} aria-hidden="true"><path d={path} /></svg>, map.getContainer());
 }
