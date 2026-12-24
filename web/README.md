@@ -38,8 +38,9 @@ filters have to hold. An empty limit leaves that side open.
 
 Add map opens another map beside the current one, as a copy of it, up to three.
 Each has its own time, regions, filters, layers and plots; the side bar controls
-the active one, chosen with a click on a map. While Linked is on, the maps move
-together and the step buttons move the time of all of them.
+the active one, chosen with a click on a map. With Link position, on at first, the
+maps move and zoom together. With Link time, the step buttons move the time of all
+of them; otherwise, only of the active map.
 
 ## Sharing
 

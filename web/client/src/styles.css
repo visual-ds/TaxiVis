@@ -45,7 +45,8 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .pane > header .x:hover { color: var(--danger); }
 .target { display: flex; align-items: center; gap: 6px; margin: 0; padding: 10px 16px; border-bottom: 1px solid var(--line); font-weight: 600; color: var(--ink); }
 .target small { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); }
-.top > button[aria-pressed='true'] { border-color: var(--ink); background: var(--ink); color: #fff; }
+.top .seg button { height: 24px; font-size: 12px; }
+.top .seg button[aria-pressed='true'] { background: var(--ink); color: #fff; box-shadow: none; }
 .stage { flex: 1; position: relative; min-height: 0; }
 .map { position: absolute; inset: 0; }
 .map > .tip { z-index: 4; }

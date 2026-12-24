@@ -20,7 +20,8 @@ export function App() {
   const [meta, setMeta] = useState<Meta | null>(null);
   const [views, setViews] = useState<ViewState[] | null>(null);
   const [activeId, setActiveId] = useState(1);
-  const [linked, setLinked] = useState(true); // the maps move together, and so do steps in time
+  const [linked, setLinked] = useState(true); // the maps move and zoom together
+  const [timeLinked, setTimeLinked] = useState(false); // a step in time moves every map
   const [summaries, setSummaries] = useState<Record<number, Summary>>({});
   const [outlines, setOutlines] = useState<GeoJSON.FeatureCollection | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,6 +39,7 @@ export function App() {
         setViews(saved ? saved.views.map((view, i) => restoreView(view, i + 1, day)) : [newView(1, day)]);
         setActiveId((saved?.active ?? 0) + 1);
         setLinked(saved?.linked ?? true);
+        setTimeLinked(saved?.timeLinked ?? false);
       },
       (reason: Error) => setError(`Cannot load the dataset: ${reason.message}`),
     );
@@ -77,10 +79,10 @@ export function App() {
   // The address always leads back to what is on screen.
   useEffect(() => {
     if (!views) return;
-    const link = { views: views.map(saveView), active: Math.max(0, views.findIndex((view) => view.id === activeId)), linked };
+    const link = { views: views.map(saveView), active: Math.max(0, views.findIndex((view) => view.id === activeId)), linked, timeLinked };
     history.replaceState(null, '', `#${writeLink(link)}`);
     setCopied(false);
-  }, [views, activeId, linked]);
+  }, [views, activeId, linked, timeLinked]);
 
   if (!views || !meta) return <div className="app">{error && <div className="notice error" role="alert">{error}</div>}</div>;
 
@@ -107,9 +109,9 @@ export function App() {
     if (!linked && leader) follow(leader);
     setLinked(!linked);
   };
-  // With linked views, a step in time moves all of them.
+  // With the time linked, a step moves all the maps.
   const step = (minutes: number) => {
-    if (!linked) return;
+    if (!timeLinked) return;
     // On top of the change of the active one, which is on its way.
     setViews((all) => all && all.map((v) => (v.id === view.id || v.recurrence ? v : { ...v, ranges: [shiftRange(v.ranges[0], minutes)] })));
   };
@@ -143,9 +145,12 @@ export function App() {
         <p data-testid="period">{describePeriods(ranges)}<small>New York time</small></p>
         <span className="dataset">{count.format(meta.trips)} trips · {meta.years.join(', ')}</span>
         {views.length > 1 && (
-          <button type="button" aria-pressed={linked} title="Linked maps move together, and so do steps in time" onClick={link}>
-            {linked ? 'Linked' : 'Not linked'}
-          </button>
+          <div className="seg" role="group" aria-label="Link the maps">
+            <button type="button" aria-pressed={linked} title="The maps move and zoom together" onClick={link}>Link position</button>
+            <button type="button" aria-pressed={timeLinked} title="The step buttons ◄ ► move the time of every map" onClick={() => setTimeLinked(!timeLinked)}>
+              Link time
+            </button>
+          </div>
         )}
         <button type="button" disabled={views.length >= MOST_VIEWS} title="Open another map beside this one, to compare" onClick={add}>Add map</button>
         <button

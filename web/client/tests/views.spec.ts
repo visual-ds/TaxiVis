@@ -15,7 +15,7 @@ const changes = async (pane: Locator, action: () => Promise<void>) => {
   return !(await pane.getByTestId('map').screenshot()).equals(before);
 };
 
-test('compares two maps that step in time together', async ({ page }) => {
+test('compares two maps, which step in time together when asked', async ({ page }) => {
   await expect(panes(page).locator('header')).toHaveCount(0); // alone, a map needs no title
   await page.getByRole('button', { name: 'Add map' }).click();
   await expect(panes(page)).toHaveCount(2);
@@ -31,15 +31,24 @@ test('compares two maps that step in time together', async ({ page }) => {
   await expect(panes(page).nth(1).locator('header')).toContainText('8:00 AM – Sun, Jan 13, 2013, 9:00 AM');
   await expect(panes(page).nth(1).locator('.series path')).toHaveCount(1);
 
-  // A step moves both; the first one becomes the active map with a click.
+  // A step moves the active map only, unless the time is linked.
   await page.getByLabel('Step size').selectOption('1 hour');
   await page.getByRole('button', { name: 'Step forward' }).click();
-  await expect(panes(page).nth(0).locator('header')).toContainText('Sun, Jan 13, 2013, 1:00 AM – Mon, Jan 14, 2013, 1:00 AM');
   await expect(panes(page).nth(1).locator('header')).toContainText('9:00 AM – Sun, Jan 13, 2013, 10:00 AM');
+  await expect(panes(page).nth(0).locator('header')).toContainText('Sun, Jan 13, 2013, 12:00 AM – Mon, Jan 14');
+  await page.getByRole('button', { name: 'Link time' }).click();
+  await page.getByRole('button', { name: 'Step back' }).click();
+  await expect(panes(page).nth(1).locator('header')).toContainText('8:00 AM – Sun, Jan 13, 2013, 9:00 AM');
+  await expect(panes(page).nth(0).locator('header')).toContainText('Sat, Jan 12, 2013, 11:00 PM – Sun, Jan 13, 2013, 11:00 PM');
+  await page.getByRole('button', { name: 'Step forward' }).click();
+  await page.getByRole('button', { name: 'Step forward' }).click();
+  await expect(panes(page).nth(1).locator('header')).toContainText('10:00 AM – Sun, Jan 13, 2013, 11:00 AM');
+  // The first one becomes the active map with a click.
   await panes(page).nth(0).locator('header').click();
   await expect(page.getByText('Controls of map 1')).toBeVisible();
   await expect(page.getByLabel('Start')).toHaveValue('2013-01-13T01:00');
   await expect(page.getByTestId('status')).not.toHaveText('263 trips');
+  await expect(page.getByRole('button', { name: 'Link time' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('linked maps move together, until they are not linked', async ({ page }) => {
@@ -53,13 +62,15 @@ test('linked maps move together, until they are not linked', async ({ page }) =>
     await page.mouse.wheel(0, -300);
   };
   expect(await changes(second, zoom)).toBe(true);
-  await page.getByRole('button', { name: 'Linked', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Not linked' })).toHaveAttribute('aria-pressed', 'false');
+  const link = page.getByRole('button', { name: 'Link position' });
+  await expect(link).toHaveAttribute('aria-pressed', 'true');
+  await link.click();
+  await expect(link).toHaveAttribute('aria-pressed', 'false');
   expect(await changes(second, zoom)).toBe(false);
   expect(await changes(second, async () => {})).toBe(false); // and it stays still
   // Linking again brings the others to the active map.
   await second.locator('header').click();
-  expect(await changes(first, () => page.getByRole('button', { name: 'Not linked' }).click())).toBe(true);
+  expect(await changes(first, () => link.click())).toBe(true);
 });
 
 test('each map has its own regions, and a link keeps all the maps', async ({ page, context }) => {

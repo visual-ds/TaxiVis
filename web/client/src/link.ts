@@ -22,7 +22,8 @@ export interface View {
 export interface Link {
   views: View[];
   active: number;
-  linked: boolean;
+  linked: boolean; // position and zoom
+  timeLinked?: boolean; // steps in time
 }
 
 const VERSION = 2;
@@ -65,7 +66,8 @@ export function readLink(hash: string): Link | null {
     const link = JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0))));
     if (link.v === 1) return isView(link) ? { views: [link], active: 0, linked: true } : null; // from before there were several maps
     const valid = link.v === VERSION && link.views.length >= 1 && link.views.length <= 3 && link.views.every(isView)
-      && Number.isInteger(link.active) && link.active >= 0 && link.active < link.views.length && typeof link.linked === 'boolean';
+      && Number.isInteger(link.active) && link.active >= 0 && link.active < link.views.length && typeof link.linked === 'boolean'
+      && (link.timeLinked === undefined || typeof link.timeLinked === 'boolean');
     return valid ? link : null;
   } catch {
     return null; // not a link of ours

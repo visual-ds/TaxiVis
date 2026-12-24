@@ -105,7 +105,7 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
   clic en Qt). Los barrios sin viajes no se rellenan. Explore no la muestra.
 - Varios mapas: van lado a lado en la misma página, hasta tres, y una sola barra
   lateral controla el mapa activo (en Qt, cada mapa es una ventana con sus
-  controles). Enlazados, comparten posición, zoom y pasos de tiempo; no el
+  controles). Se enlazan por separado la posición y los pasos de tiempo; no el
   atributo ni la escala vertical de las gráficas, como hace Qt.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
@@ -115,7 +115,8 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
 
 - "Add map" abre otro mapa, copia del activo, con su propia consulta, regiones,
   filtros, capas y gráficas. Un clic en un mapa lo vuelve el activo.
-- Enlazados (botón "Linked") se mueven juntos y los pasos ◄ ► avanzan todos.
+- "Link position" (activo al abrir) mueve los mapas juntos. "Link time" hace que
+  los pasos ◄ ► avancen todos; sin él, solo el mapa activo.
 - Los enlaces guardan todos los mapas; los enlaces anteriores siguen abriendo.
 
 ### 2026-12-24: capa de barrios
