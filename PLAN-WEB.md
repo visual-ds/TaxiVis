@@ -6,7 +6,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 
     web/run.sh      # y abrir http://127.0.0.1:8080
 
-**Ahora:** fase 5, filtros hechos y Explore rediseñado. **Sigue:** exportar CSV.
+**Ahora:** fase 5: filtros, CSV y enlaces hechos. **Sigue:** capa de barrios y varios mapas.
 
 ## Decisiones
 
@@ -62,8 +62,8 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 - [ ] Varios mapas enlazados
 - [ ] Capa de barrios
 - [x] Filtros por atributo: arrastrar en el histograma o escribir los límites
-- [ ] Exportar CSV
-- [ ] Enlaces que guardan la vista
+- [x] Exportar CSV
+- [x] Enlaces que guardan la vista
 
 ## Fase 6. Uso en el equipo
 
@@ -98,9 +98,19 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
 - Filtros: un intervalo por atributo (en Qt, varios) y valen para el mapa y todas
   las gráficas (en Qt, solo dentro de la ventana de histogramas). El histograma
   del atributo filtrado sigue mostrando todos sus valores, con el intervalo marcado.
+- El CSV tiene las mismas filas que el de Qt, ordenadas por hora de recogida (en
+  Qt, sin orden).
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: CSV y enlaces
+
+- "Export CSV" descarga los viajes seleccionados; 18 837 filas iguales a las del
+  archivo de Qt para el mismo día (`web_query_parity`).
+- La dirección del navegador guarda siempre la vista: tiempo o selección
+  recurrente, regiones, filtros, capas, posición del mapa y gráfica. "Copy link"
+  la copia. Un enlace roto o incompleto abre la vista inicial.
 
 ### 2026-12-24: rediseño de Explore
 

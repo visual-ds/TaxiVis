@@ -44,26 +44,35 @@ function pointLayer(id: string, positions: Float32Array, color: typeof PICKUP, z
   });
 }
 
+/** MapLibre's zoom, one below OpenStreetMap's. */
+export interface Camera {
+  center: [lon: number, lat: number];
+  zoom: number;
+}
+
 interface Props {
   trips: Trips | null;
   heat: HTMLCanvasElement | null; // below the trips
   zoom: number;
   onZoom: (zoom: number) => void; // whole OpenStreetMap level
   onMap: (map: MapLibre | null) => void;
+  view?: Camera; // where to start
+  onView: (view: Camera) => void;
   children?: (map: MapLibre) => ReactNode; // drawn once the map exists
 }
 
-export function MapView({ trips, heat, zoom, onZoom, onMap, children }: Props) {
+export function MapView({ trips, heat, zoom, onZoom, onMap, view, onView, children }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const overlay = useRef<MapboxOverlay>(null);
   const [ready, setReady] = useState<MapLibre | null>(null);
+  const start = useRef(view);
 
   useEffect(() => {
     const map = new MapLibre({
       container: container.current!,
       style: STYLE,
-      center: [-73.978, 40.757], // most of Manhattan, as in the desktop application
-      zoom: 12 - ZOOM_OFFSET,
+      center: start.current?.center ?? [-73.978, 40.757], // most of Manhattan, as in the desktop application
+      zoom: start.current?.zoom ?? 12 - ZOOM_OFFSET,
       dragRotate: false,
       pitchWithRotate: false,
       boxZoom: false, // Shift selects several regions
@@ -79,13 +88,17 @@ export function MapView({ trips, heat, zoom, onZoom, onMap, children }: Props) {
     setReady(map);
     onMap(map);
     map.on('zoomend', () => onZoom(Math.floor(map.getZoom() + ZOOM_OFFSET + 1e-6)));
+    map.on('moveend', () => {
+      const { lng, lat } = map.getCenter();
+      onView({ center: [Number(lng.toFixed(5)), Number(lat.toFixed(5))], zoom: Number(map.getZoom().toFixed(2)) });
+    });
     return () => {
       overlay.current = null;
       setReady(null);
       onMap(null);
       map.remove();
     };
-  }, [onZoom, onMap]);
+  }, [onZoom, onMap, onView]);
 
   useEffect(() => (ready ? showHeatMap(ready, heat) : undefined), [ready, heat]);
 

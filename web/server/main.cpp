@@ -5,6 +5,7 @@
 // For internal use: there is no authentication, so it only listens on this
 // computer unless --host says otherwise. The API is described in web/README.md.
 #include "Aggregate.hpp"
+#include "Export.hpp"
 #include "HeatMap.hpp"
 #include "PopulatedDays.hpp"
 #include "third_party/httplib.h"
@@ -293,6 +294,11 @@ static std::string heatMapResponse(const KdTrip &data, const json::object &reque
     return body;
 }
 
+static std::string exportResponse(const KdTrip &data, const json::object &request)
+{
+    return csvExport(selectedTrips(data, parsePeriods(request), parseConstraints(request), parseFilters(request)));
+}
+
 int main(int argc, char **argv)
 {
     setenv("TZ", "America/New_York", 1); // before any thread starts
@@ -345,6 +351,7 @@ int main(int argc, char **argv)
         post("/api/trips", tripsResponse, "application/octet-stream");
         post("/api/aggregate", aggregateResponse, "application/json");
         post("/api/heatmap", heatMapResponse, "application/octet-stream");
+        post("/api/export", exportResponse, "text/csv");
 
         // Port 0 picks a free one.
         const bool bound = port == 0 ? (port = server.bind_to_any_port(host)) > 0 : server.bind_to_port(host, port);

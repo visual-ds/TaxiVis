@@ -1,7 +1,11 @@
 // The web server's Qt-free queries must return the desktop application's trips.
 // Run with TAXIVIS_DATA set to another index to check that one.
 #include "geographicalviewwidget.h" // GLEW must precede Qt OpenGL headers.
-#include "../server/TripQuery.hpp"
+#include "../server/Export.hpp"
+#include "viewwidget.h"
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
 #include "DatasetTime.hpp"
 #include "global.h"
 #include "layers/TripLocationLOD.hpp"
@@ -77,6 +81,24 @@ int main(int argc, char **argv) {
         require(nonEmpty > 30, "Too few regions matched any trip to be a useful check");
         for (double zoom = 5; zoom < 24; ++zoom)
             require(tripLimit(zoom) == size_t(TripLocationLOD::tripLimit(zoom)), "Trip limits differ");
+        // The exported file has the same rows; the desktop's are in no order.
+        ViewWidget view;
+        view.updateTimes(day, day.addDays(1));
+        auto geo = qobject_cast<GeographicalViewWidget*>(view.mapWidget());
+        require(QTest::qWaitFor([&] { return !geo->queryBusy(); }, 30000), "Query timed out");
+        QTemporaryDir folder;
+        QSignalSpy exported(&view, &ViewWidget::exportFinished);
+        require(view.exportToFile(folder.filePath("trips.csv")) && exported.wait(30000), "Desktop export");
+        QFile file(folder.filePath("trips.csv"));
+        require(file.open(QIODevice::ReadOnly), "Exported file");
+        QList<QByteArray> theirs = file.readAll().split('\n');
+        const std::string csv = csvExport(queryTrips(*data, day.toSecsSinceEpoch(), day.addDays(1).toSecsSinceEpoch(), {}));
+        QList<QByteArray> mine = QByteArray::fromStdString(csv).split('\n');
+        require(mine.size() > 1000 && mine.first() == theirs.first(), "CSV headers differ");
+        std::sort(mine.begin(), mine.end());
+        std::sort(theirs.begin(), theirs.end());
+        require(mine == theirs, "CSV rows differ");
+        std::cout << mine.size() - 2 << " exported rows agree with the desktop application\n";
         std::cout << "120 queries agree with the desktop application, " << nonEmpty << " with regions, " << matched << " trips\n";
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';

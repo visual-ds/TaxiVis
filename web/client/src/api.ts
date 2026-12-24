@@ -98,3 +98,9 @@ export async function fetchHeatMap(
   canvas.getContext('2d')!.putImageData(image, 0, 0);
   return { trips, canvas };
 }
+
+/** The selected trips as a CSV file, like the desktop application's. */
+export async function fetchExport(ranges: TimeRange[], constraints: Constraint[], filters: Filter[]): Promise<Blob> {
+  const body = JSON.stringify({ ranges, constraints, filters });
+  return (await checked(await fetch('/api/export', { method: 'POST', body }))).blob();
+}

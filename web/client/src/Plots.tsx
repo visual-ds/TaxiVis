@@ -41,6 +41,15 @@ const SCATTER: Attribute[] = [
 const axisOf = (list: Attribute[], name: string) => list.find((a) => a.name === name)!.axis;
 
 type Tab = PlotData['plot'];
+
+/** What the panel shows, to keep it in links. */
+export interface PlotState {
+  open: boolean;
+  tab: Tab;
+  series: { attribute: string; bins: number };
+  bars: { attribute: string; bins: number };
+  axes: { x: string; y: string };
+}
 const TABS: { tab: Tab; label: string }[] = [
   { tab: 'series', label: 'Time Series' },
   { tab: 'histogram', label: 'Histogram' },
@@ -61,14 +70,17 @@ interface Props {
   filters: Filter[];
   onRange?: (range: TimeRange) => void;
   onFilter?: (filter: Filter) => void;
+  initial?: PlotState;
+  onState?: (state: PlotState) => void;
 }
 
-export function Plots({ ranges, graph, filters, compare = false, emphasis, onRange, onFilter }: Props) {
-  const [open, setOpen] = useState(true);
-  const [tab, setTab] = useState<Tab>('series');
-  const [series, setSeries] = useState({ attribute: 'trips', bins: 24 });
-  const [bars, setBars] = useState({ attribute: 'fare', bins: 50 });
-  const [axes, setAxes] = useState({ x: 'distance', y: 'fare' });
+export function Plots({ ranges, graph, filters, compare = false, emphasis, onRange, onFilter, initial, onState }: Props) {
+  const [open, setOpen] = useState(initial?.open ?? true);
+  const [tab, setTab] = useState<Tab>(initial?.tab ?? 'series');
+  const [series, setSeries] = useState(initial?.series ?? { attribute: 'trips', bins: 24 });
+  const [bars, setBars] = useState(initial?.bars ?? { attribute: 'fare', bins: 50 });
+  const [axes, setAxes] = useState(initial?.axes ?? { x: 'distance', y: 'fare' });
+  useEffect(() => onState?.({ open, tab, series, bars, axes }), [onState, open, tab, series, bars, axes]);
   const [result, setResult] = useState<{ query: string; request: PlotRequest; compared: TimeRange[] | null; data: PlotData } | null>(null);
   const [failure, setFailure] = useState<{ query: string; message: string } | null>(null);
 

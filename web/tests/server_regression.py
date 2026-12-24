@@ -120,6 +120,14 @@ try:
     assert struct.unpack_from('<I', body)[0] == counts[2]
     for bad in [3, [{}], [{'attribute': 'speed'}], [{'attribute': 'fare', 'min': 'x'}]]:
         assert get('/api/trips', {**day, 'filters': bad})[0] == 400, bad
+    # The export has a row for each selected trip, in order of pickup.
+    status, body = get('/api/export', {**day, 'filters': [cheap, short]})
+    lines = body.decode().splitlines()
+    assert status == 200 and len(lines) == counts[2] + 1 and lines[0].startswith('id_taxi, payment_type, pickup_time,')
+    rows = [line.split(',') for line in lines[1:]]
+    assert all(len(row) == 15 and row[2].startswith('01/13/13 ') and int(row[9]) <= 1000 for row in rows)
+    assert [row[2] for row in rows] == sorted(row[2] for row in rows)
+    assert get('/api/export', {})[0] == 400
     assert get('/api/unknown')[0] == 404
     assert process.poll() is None
     print('Server API passed')

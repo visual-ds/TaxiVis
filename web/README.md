@@ -34,6 +34,13 @@ attribute, on the map and in every plot. The Filters panel shows the limits, whi
 can be typed, and adds filters by fare, tip, distance and duration. All the
 filters have to hold. An empty limit leaves that side open.
 
+## Sharing
+
+Export CSV downloads the selected trips in the desktop application's format. The
+address in the browser always leads back to the view on screen: time, regions,
+filters, layers, map and plot. Copy link copies it; anyone who can reach the
+server opens the same view.
+
 ## Heat map and time exploration
 
 The switches under Layers show or hide the trips and the heat map,
@@ -71,6 +78,8 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
   `{start, end}`.
 - Every request accepts `filters`, a list of `{attribute, min?, max?}` with the
   histogram's attributes. Filtering leaves out trips that end before they start.
+- `POST /api/export` with `{ranges, constraints?, filters?}` answers the trips as
+  CSV, in order of pickup.
 - `POST /api/heatmap` with `{ranges, constraints?, ends, step?}`, where `ends` is
   `"pickup"`, `"dropoff"` or `"either"`. The answer is uint32 trips, uint32 side,
   256 RGBA colours and side × side palette positions, for the area in

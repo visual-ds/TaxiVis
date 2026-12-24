@@ -1,34 +1,44 @@
 import type { Map as MapLibre } from 'maplibre-gl';
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { fetchHeatMap, fetchMeta, fetchTrips, type Filter, type HeatMap, type Meta, type TimeRange, type Trips } from './api';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { fetchExport, fetchHeatMap, fetchMeta, fetchTrips, type Filter, type HeatMap, type Meta, type TimeRange, type Trips } from './api';
 import { Explore } from './Explore';
 import { Filters } from './Filters';
 import { HeatLegend } from './HeatLegend';
-import { MapView } from './MapView';
-import { Plots } from './Plots';
+import { readLink, writeLink } from './link';
+import { MapView, ZOOM_OFFSET, type Camera } from './MapView';
+import { Plots, type PlotState } from './Plots';
 import { RegionEditor, type Selection, type Tool } from './RegionEditor';
 import { RegionTools } from './RegionTools';
 import { constraints, EMPTY, type Graph, type RegionType } from './regions';
-import { dayRange, describePeriods } from './time';
+import { dayRange, describePeriods, recurrentRanges, type Recurrence } from './time';
 import { TimeControls, type Exploration } from './TimeControls';
 
 const count = new Intl.NumberFormat('en-US');
 
 export function App() {
   const [meta, setMeta] = useState<Meta | null>(null);
-  const [ranges, setRanges] = useState<TimeRange[] | null>(null); // several for a recurrent selection
-  const [graph, setGraph] = useState<Graph>(EMPTY);
+  // A link brings back the view it was copied from.
+  const [saved] = useState(() => readLink(location.hash));
+  const [ranges, setRanges] = useState<TimeRange[] | null>( // several for a recurrent selection
+    () => (saved?.recurrence ? recurrentRanges(saved.recurrence) : saved?.range ? [saved.range] : null),
+  );
+  const [recurrence, setRecurrence] = useState<Recurrence | null>(saved?.recurrence ?? null);
+  const [graph, setGraph] = useState<Graph>(saved?.graph ?? EMPTY);
   const [selection, setSelection] = useState<Selection>(new Set());
   const [tool, setTool] = useState<Tool>('select');
-  const [type, setType] = useState<RegionType>('pickup');
-  const [filters, setFilters] = useState<Filter[]>([]);
-  const [zoom, setZoom] = useState(12);
-  const [showAll, setShowAll] = useState(false);
+  const [type, setType] = useState<RegionType>(saved?.type ?? 'pickup');
+  const [filters, setFilters] = useState<Filter[]>(saved?.filters ?? []);
+  const [zoom, setZoom] = useState(saved?.map ? Math.floor(saved.map.zoom + ZOOM_OFFSET + 1e-6) : 12);
+  const [showAll, setShowAll] = useState(saved?.all ?? false);
   const [trips, setTrips] = useState<Trips | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showTrips, setShowTrips] = useState(true);
-  const [showHeat, setShowHeat] = useState(false);
+  const [showTrips, setShowTrips] = useState(saved?.trips ?? true);
+  const [showHeat, setShowHeat] = useState(saved?.heat ?? false);
+  const [camera, setCamera] = useState<Camera | undefined>(saved?.map);
+  const [plots, setPlots] = useState<PlotState | undefined>(saved?.plots);
+  const [copied, setCopied] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [heat, setHeat] = useState<HeatMap | null>(null);
   const [map, setMap] = useState<MapLibre | null>(null);
   const [exploration, setExploration] = useState<Exploration | null>(null);
@@ -37,7 +47,7 @@ export function App() {
     fetchMeta().then(
       (loaded) => {
         setMeta(loaded);
-        setRanges([dayRange(loaded.initialDay)]);
+        setRanges((current) => current ?? [dayRange(loaded.initialDay)]);
       },
       (reason: Error) => setError(`Cannot load the dataset: ${reason.message}`),
     );
@@ -80,6 +90,38 @@ export function App() {
     return () => controller.abort();
   }, [ranges, what, type, showHeat]);
 
+  const query = useCallback((next: TimeRange[], from?: Recurrence) => {
+    setRanges(next);
+    setRecurrence(from ?? null);
+  }, []);
+
+  // The address always leads back to what is on screen.
+  useEffect(() => {
+    if (!ranges) return;
+    const view = {
+      ...(recurrence ? { recurrence } : { range: ranges[0] }),
+      graph, filters, type, trips: showTrips, heat: showHeat, all: showAll, map: camera, plots,
+    };
+    history.replaceState(null, '', `#${writeLink(view)}`);
+    setCopied(false);
+  }, [ranges, recurrence, graph, filters, type, showTrips, showHeat, showAll, camera, plots]);
+
+  const download = async () => {
+    if (!ranges) return;
+    setExporting(true);
+    try {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(await fetchExport(ranges, constraints(graph), filters));
+      link.download = `taxivis-${ranges[0].start.slice(0, 10)}.csv`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+    } catch (reason) {
+      setError(`Cannot export: ${(reason as Error).message}`);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const hidden = trips !== null && trips.drawn < trips.total;
   const editing = { graph, selection, tool, type, onGraph: setGraph, onSelection: setSelection, onTool: setTool };
   return (
@@ -88,10 +130,22 @@ export function App() {
         <h1>TaxiVis</h1>
         {ranges && <p data-testid="period">{describePeriods(ranges)}<small>New York time</small></p>}
         {meta && <span className="dataset">{count.format(meta.trips)} trips · {meta.years.join(', ')}</span>}
+        <button
+          type="button" title="Copy a link that opens this view: time, regions, filters, map and plots"
+          onClick={() => navigator.clipboard.writeText(location.href).then(() => setCopied(true), () => setError('Cannot copy: copy the address instead'))}
+        >
+          {copied ? 'Link copied' : 'Copy link'}
+        </button>
+        <button type="button" disabled={exporting || !trips?.total} title="Download the selected trips as a CSV file" onClick={download}>
+          {exporting ? 'Exporting…' : 'Export CSV'}
+        </button>
       </header>
       <aside className="side">
         {ranges && meta && (
-          <TimeControls ranges={ranges} years={meta.years} initialDay={meta.initialDay} onChange={setRanges} onExplore={setExploration} />
+          <TimeControls
+            ranges={ranges} recurrence={recurrence} years={meta.years} initialDay={meta.initialDay}
+            onChange={query} onExplore={setExploration}
+          />
         )}
         <RegionTools {...editing} onType={setType} />
         <Filters filters={filters} onChange={setFilters} />
@@ -118,7 +172,7 @@ export function App() {
         </section>
       </aside>
       <main aria-busy={busy}>
-        <MapView trips={showTrips ? trips : null} heat={showHeat ? heat?.canvas ?? null : null} zoom={zoom} onZoom={setZoom} onMap={setMap}>
+        <MapView trips={showTrips ? trips : null} heat={showHeat ? heat?.canvas ?? null : null} zoom={zoom} onZoom={setZoom} onMap={setMap} view={saved?.map} onView={setCamera}>
           {(ready) => <RegionEditor map={ready} {...editing} />}
         </MapView>
         {error && <div className="notice error" role="alert">{error}</div>}
@@ -128,14 +182,14 @@ export function App() {
       </main>
       {ranges && (
         <Plots
-          ranges={ranges} graph={graph} filters={filters} onRange={(range) => setRanges([range])}
+          ranges={ranges} graph={graph} filters={filters} onRange={(range) => query([range])} initial={saved?.plots} onState={setPlots}
           onFilter={(filter) => setFilters([...filters.filter((f) => f.attribute !== filter.attribute), filter])}
         />
       )}
       {exploration && map && (
         <Explore
           exploration={exploration} graph={graph} filters={filters} ends={type} view={{ center: map.getCenter(), zoom: map.getZoom() }}
-          onOpen={(range) => setRanges([range])} onClose={() => setExploration(null)}
+          onOpen={(range) => query([range])} onClose={() => setExploration(null)}
         />
       )}
     </div>

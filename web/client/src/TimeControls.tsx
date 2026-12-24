@@ -9,7 +9,8 @@ interface Props {
   ranges: TimeRange[]; // more than one for a recurrent selection
   years: number[]; // with data
   initialDay: string;
-  onChange: (ranges: TimeRange[]) => void;
+  recurrence: Recurrence | null; // of the ranges, when they come from one
+  onChange: (ranges: TimeRange[], recurrence?: Recurrence) => void;
   onExplore: (exploration: Exploration) => void;
 }
 
@@ -18,8 +19,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export function TimeControls(props: Props) {
-  const [recurrent, setRecurrent] = useState(false);
-  const [recurrence, setRecurrence] = useState(() => recurrenceOf(props.initialDay));
+  const [recurrent, setRecurrent] = useState(props.recurrence !== null);
+  const [recurrence, setRecurrence] = useState(() => props.recurrence ?? recurrenceOf(props.initialDay));
   // The last single range, to come back to it.
   const [single, setSingle] = useState(props.ranges[0]);
   useEffect(() => {
@@ -114,7 +115,7 @@ function Recurrent({ years, onChange, onExplore, value, onValue }: Props & { val
       className="recurrent"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!problem) onChange(periods);
+        if (!problem) onChange(periods, value);
       }}
     >
       {cells('years', 'Years', 6, '', years.map((y) => ({ value: y, label: String(y) })))}
