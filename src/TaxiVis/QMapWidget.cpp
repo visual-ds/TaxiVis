@@ -13,7 +13,7 @@
 QMapWidget::QMapWidget(QWidget *parent)
     : QGraphicsView(parent)
 {
-  this->initWidget(QPointF(40.7566, -73.9863), 15);
+  this->initWidget(QPointF(40.7570, -73.9780), 12); // most of Manhattan
 }
 
 QMapWidget::QMapWidget(QPointF coords, int level, QWidget *parent)

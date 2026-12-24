@@ -140,8 +140,11 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 9 && !lod; ++i) lod = dynamic_cast<TripLocationLOD*>(geo->mapView()->getRenderingLayer(i));
         const QDateTime first = times->getStartTime();
         const int zoom = geo->mapView()->zoomLevel();
-        const QPointF centre = geo->mapView()->center();
-        bool ok = lod && lod->drawnTripCount() == lod->tripCount();
+        // Opens on Manhattan, from the Battery to the top of Central Park.
+        const QRectF seen(vp->rect());
+        bool ok = lod && zoom == 12 && lod->drawnTripCount() == std::min(lod->tripCount(), 10000)
+            && seen.contains(geo->mapView()->mapFromGeoLocation(QPointF(40.7010, -74.0150)))
+            && seen.contains(geo->mapView()->mapFromGeoLocation(QPointF(40.7985, -73.9550)));
         times->setTimes(first.addDays(-6), first.addDays(1)); // a week, zoomed out
         child<QPushButton>(times, "queryButton")->click();
         geo->mapView()->setView(QPointF(40.7500, -73.9800), 12);
@@ -156,8 +159,9 @@ int main(int argc, char **argv) {
         ok = ok && lod->drawnTripCount() == all;
         QTest::keyClick(geo, Qt::Key_L);
         ok = ok && lod->drawnTripCount() == limited;
-        report(ok, QString("Level of detail: a day complete; a week draws %1 of %2, L toggles").arg(limited).arg(all));
-        geo->mapView()->setView(centre, zoom);
+        report(ok, QString("Opens on Manhattan; a week draws %1 of %2, L toggles").arg(limited).arg(all));
+        geo->mapView()->setView(QPointF(40.7566, -73.9863), 15); // Midtown, for the drawing checks
+        settle(geo, view);
     }
 
     // --- Empty result

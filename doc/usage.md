@@ -16,7 +16,7 @@ build one from the raw TLC files):
 TAXIVIS_DATA=/path/to/2013_01.kdtrip ./build/src/TaxiVis/TaxiVis
 ```
 
-The main window opens on Midtown Manhattan showing one day of trips
+The main window opens on Manhattan showing one day of trips
 (see the notes for which one). Blue dots are pickups, orange dots are dropoffs.
 
 ![Main window](figs/usage/01_overview.png)
