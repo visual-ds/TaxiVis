@@ -101,3 +101,38 @@ test('compares the periods of a recurrent selection, up to ten', async ({ page }
   await dialog.getByRole('button', { name: 'Back to the map' }).click();
   await expect(page.getByRole('region', { name: 'Plots' })).toHaveCount(1);
 });
+
+test('colours the neighborhoods by their trips and names them', async ({ page }) => {
+  const purple = async () => {
+    const image = (await page.getByTestId('map').screenshot()).toString('base64');
+    return page.evaluate(async (data) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+      canvas.drawImage(bitmap, 0, 0);
+      const { data: rgba } = canvas.getImageData(0, 0, bitmap.width, bitmap.height);
+      let count = 0;
+      for (let i = 0; i < rgba.length; i += 4) if (rgba[i + 2] - rgba[i + 1] > 25 && rgba[i] - rgba[i + 1] > 5) ++count;
+      return count;
+    }, image);
+  };
+  await page.getByRole('checkbox', { name: 'Trips' }).uncheck();
+  expect(await purple()).toBeLessThan(200);
+  await page.getByLabel('Neighborhoods').check();
+  await expect(page.getByTestId('most')).toHaveText(/^[\d,]{3,}$/);
+  const most = Number((await page.getByTestId('most').innerText()).replace(',', ''));
+  expect(most).toBeGreaterThan(300);
+  expect(most).toBeLessThan(9795);
+  await expect.poll(purple).toBeGreaterThan(10000);
+
+  const box = (await page.getByTestId('map').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width / 2 + 3, box.y + box.height / 2 + 3);
+  await expect(page.getByRole('tooltip')).toHaveText(/^[A-Z][A-Za-z .'-]+[\d,]+pickups$/);
+  await page.getByRole('button', { name: 'Dropoff', exact: true }).click();
+  await expect(page.getByRole('tooltip')).toHaveCount(0); // the pointer left the map
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width / 2 + 3, box.y + box.height / 2 + 3);
+  await expect(page.getByRole('tooltip')).toContainText('dropoffs');
+  await page.getByLabel('Neighborhoods').uncheck();
+  await expect.poll(purple).toBeLessThan(200);
+});

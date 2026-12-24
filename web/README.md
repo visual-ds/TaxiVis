@@ -43,8 +43,11 @@ server opens the same view.
 
 ## Heat map and time exploration
 
-The switches under Layers show or hide the trips and the heat map,
-which counts pickups, dropoffs or both, as chosen in the region type.
+The switches under Layers show or hide the trips, the heat map and the
+neighborhoods. The heat map counts pickups, dropoffs or both, as chosen in the
+region type. Neighborhoods are coloured by their pickups or dropoffs, or by the
+trips that start and end inside with Either; pointing at one shows its name and
+number. They need `--neighborhoods data/neighborhoods.txt`, which `web/run.sh` passes.
 
 Explore compares the current time range with the next ones, one step apart: a
 heat map of each, all with the same scale, and their plots together. Pointing at
@@ -80,6 +83,9 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
   histogram's attributes. Filtering leaves out trips that end before they start.
 - `POST /api/export` with `{ranges, constraints?, filters?}` answers the trips as
   CSV, in order of pickup.
+- `GET /api/neighborhoods` answers their outlines as GeoJSON, and `POST` with
+  `{ranges, constraints?, filters?, ends}` the trips of each as `counts`, in the
+  same order.
 - `POST /api/heatmap` with `{ranges, constraints?, ends, step?}`, where `ends` is
   `"pickup"`, `"dropoff"` or `"either"`. The answer is uint32 trips, uint32 side,
   256 RGBA colours and side × side palette positions, for the area in

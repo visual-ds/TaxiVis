@@ -6,6 +6,7 @@ export interface Meta {
   firstDay: string;
   lastDay: string;
   years: number[];
+  neighborhoods: boolean; // whether the server has their outlines
 }
 
 /** New York wall-clock times, "yyyy-mm-ddThh:mm". */
@@ -103,4 +104,16 @@ export async function fetchHeatMap(
 export async function fetchExport(ranges: TimeRange[], constraints: Constraint[], filters: Filter[]): Promise<Blob> {
   const body = JSON.stringify({ ranges, constraints, filters });
   return (await checked(await fetch('/api/export', { method: 'POST', body }))).blob();
+}
+
+export async function fetchNeighborhoods(): Promise<GeoJSON.FeatureCollection> {
+  return (await checked(await fetch('/api/neighborhoods'))).json();
+}
+
+/** Trips of each neighborhood, in the order of the outlines; with `either`, those that start and end in it. */
+export async function fetchNeighborhoodCounts(
+  ranges: TimeRange[], constraints: Constraint[], filters: Filter[], ends: RegionType, signal: AbortSignal,
+): Promise<number[]> {
+  const body = JSON.stringify({ ranges, constraints, filters, ends });
+  return (await (await checked(await fetch('/api/neighborhoods', { method: 'POST', body, signal }))).json()).counts;
 }

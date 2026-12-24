@@ -20,6 +20,8 @@ if(BUILD_TESTING)
         target_link_libraries(web_${check}_parity PRIVATE taxivis_widgets Qt6::Test)
         add_test(NAME web_${check}_parity COMMAND web_${check}_parity)
     endforeach()
+    target_compile_definitions(web_heat_parity PRIVATE
+        TAXIVIS_NEIGHBORHOODS="${CMAKE_CURRENT_SOURCE_DIR}/../../data/neighborhoods.txt")
     set_tests_properties(web_server_regression web_query_parity web_plot_parity web_heat_parity PROPERTIES TIMEOUT 60 ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen;TAXIVIS_DATA=${SAMPLE};TZ=America/Lima")
 endif()

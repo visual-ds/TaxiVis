@@ -12,6 +12,7 @@ export interface View {
   type: RegionType;
   trips: boolean;
   heat: boolean;
+  hoods?: boolean; // the neighborhoods layer
   all: boolean; // draw every trip
   map?: { center: [lon: number, lat: number]; zoom: number };
   plots?: PlotState;
@@ -48,6 +49,7 @@ export function readLink(hash: string): View | null {
       && number(graph.nextId) && [...ids, ...graph.links.map((l: { id: number }) => l.id)].every((id) => id < graph.nextId)
       && filters.every((f: Filter) => text(f.attribute) && (f.min === undefined || number(f.min)) && (f.max === undefined || number(f.max)))
       && TYPES.includes(view.type) && [view.trips, view.heat, view.all].every((flag) => typeof flag === 'boolean')
+      && (view.hoods === undefined || typeof view.hoods === 'boolean')
       && (map === undefined || (numbers(map.center, 2) && number(map.zoom)))
       && (plots === undefined || (typeof plots.open === 'boolean' && ['series', 'histogram', 'scatter'].includes(plots.tab)
         && [plots.series, plots.bars].every((p) => text(p.attribute) && number(p.bins)) && text(plots.axes.x) && text(plots.axes.y)));

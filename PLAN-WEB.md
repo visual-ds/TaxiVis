@@ -6,7 +6,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 
     web/run.sh      # y abrir http://127.0.0.1:8080
 
-**Ahora:** fase 5: filtros, CSV y enlaces hechos. **Sigue:** capa de barrios y varios mapas.
+**Ahora:** fase 5: solo faltan los varios mapas enlazados.
 
 ## Decisiones
 
@@ -60,7 +60,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 ## Fase 5. Resto de la herramienta
 
 - [ ] Varios mapas enlazados
-- [ ] Capa de barrios
+- [x] Capa de barrios: viajes en cada uno
 - [x] Filtros por atributo: arrastrar en el histograma o escribir los límites
 - [x] Exportar CSV
 - [x] Enlaces que guardan la vista
@@ -100,9 +100,20 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
   del atributo filtrado sigue mostrando todos sus valores, con el intervalo marcado.
 - El CSV tiene las mismas filas que el de Qt, ordenadas por hora de recogida (en
   Qt, sin orden).
+- Barrios: falta la segunda capa de Qt (tecla 4), que al señalar un barrio colorea
+  los demás según a dónde van sus viajes, y la serie temporal por barrio (doble
+  clic en Qt). Los barrios sin viajes no se rellenan. Explore no la muestra.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: capa de barrios
+
+- Colorea los 132 barrios de `data/neighborhoods.txt` por sus recogidas, destinos
+  o viajes que empiezan y terminan dentro, según el tipo elegido. Al señalar uno
+  muestra su nombre y su número.
+- Los conteos coinciden con la capa de Qt (39 096 viajes comparados,
+  `web_heat_parity`). Con el dataset grande, 21 ms un día y 85 ms un mes.
 
 ### 2026-12-24: CSV y enlaces
 

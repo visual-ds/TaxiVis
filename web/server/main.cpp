@@ -1,12 +1,14 @@
 // TaxiVis web server: answers trip queries over HTTP and serves the web client.
 //
-//   taxivis_server DATA.kdtrip [--port 8080] [--host 127.0.0.1] [--client DIR]
+//   taxivis_server DATA.kdtrip [--port 8080] [--host 127.0.0.1] [--client DIR] [--neighborhoods FILE]
 //
 // For internal use: there is no authentication, so it only listens on this
 // computer unless --host says otherwise. The API is described in web/README.md.
 #include "Aggregate.hpp"
 #include "Export.hpp"
 #include "HeatMap.hpp"
+#include "Neighborhoods.hpp"
+#include <memory>
 #include "PopulatedDays.hpp"
 #include "third_party/httplib.h"
 #include <boost/json.hpp>
@@ -134,7 +136,7 @@ static std::string dayText(int day)
     return text;
 }
 
-static std::string metaResponse(const KdTrip &data)
+static std::string metaResponse(const KdTrip &data, bool neighborhoods)
 {
     const std::set<int> days = populatedDayNumbers(data.pickupsPerHour());
     const int initial = initialDay(days, 20130101);
@@ -146,7 +148,8 @@ static std::string metaResponse(const KdTrip &data)
         {"initialDay", dayText(initial)},
         {"firstDay", dayText(days.empty() ? initial : *days.begin())},
         {"lastDay", dayText(days.empty() ? initial : *days.rbegin())},
-        {"years", json::value_from(years)}});
+        {"years", json::value_from(years)},
+        {"neighborhoods", neighborhoods}});
 }
 
 // Little-endian: uint32 total, uint32 drawn, then `drawn` pickup positions and
@@ -269,13 +272,20 @@ static std::string aggregateResponse(const KdTrip &data, const json::object &req
     return json::serialize(response);
 }
 
+// Which ends of the trips a map layer counts.
+static std::string endsOf(const json::object &request)
+{
+    const std::string ends(request.at("ends").as_string().c_str());
+    if (ends != "pickup" && ends != "dropoff" && ends != "either") throw BadRequest("unknown ends: " + ends);
+    return ends;
+}
+
 // Little-endian: uint32 trips, uint32 side, 256 palette entries as RGBA bytes,
 // then side * side palette positions by rows from the northwest corner.
 static std::string heatMapResponse(const KdTrip &data, const json::object &request)
 {
     const std::vector<Period> periods = parsePeriods(request);
-    const std::string ends(request.at("ends").as_string().c_str());
-    if (ends != "pickup" && ends != "dropoff" && ends != "either") throw BadRequest("unknown ends: " + ends);
+    const std::string ends = endsOf(request);
     // Every step-th pixel, for small maps.
     const json::value *value = request.if_contains("step");
     const int step = value ? value->to_number<int>() : 1;
@@ -304,24 +314,28 @@ int main(int argc, char **argv)
     setenv("TZ", "America/New_York", 1); // before any thread starts
     tzset();
 
-    std::string file, host = "127.0.0.1", client;
+    std::string file, host = "127.0.0.1", client, neighborhoodFile;
     int port = 8080;
     for (int i = 1; i < argc; ++i) {
         const std::string option = argv[i];
         if (option == "--port" && i + 1 < argc) port = std::atoi(argv[++i]);
         else if (option == "--host" && i + 1 < argc) host = argv[++i];
         else if (option == "--client" && i + 1 < argc) client = argv[++i];
+        else if (option == "--neighborhoods" && i + 1 < argc) neighborhoodFile = argv[++i];
         else if (file.empty() && option[0] != '-') file = option;
         else { file.clear(); break; }
     }
     if (file.empty()) {
-        std::cerr << "Usage: taxivis_server DATA.kdtrip [--port 8080] [--host 127.0.0.1] [--client DIR]\n";
+        std::cerr << "Usage: taxivis_server DATA.kdtrip [--port 8080] [--host 127.0.0.1] [--client DIR] [--neighborhoods FILE]\n";
         return 2;
     }
 
     try {
         const KdTrip data(file);
-        const std::string meta = metaResponse(data);
+        std::unique_ptr<const Neighborhoods> neighborhoods;
+        if (!neighborhoodFile.empty()) neighborhoods.reset(new Neighborhoods(neighborhoodFile));
+        const std::string outlines = neighborhoods ? neighborhoods->geoJson() : std::string();
+        const std::string meta = metaResponse(data, bool(neighborhoods));
         httplib::Server server;
         server.set_payload_max_length(1 << 20);
         if (!client.empty() && !server.set_mount_point("/", client)) throw std::runtime_error("no such directory: " + client);
@@ -329,7 +343,8 @@ int main(int argc, char **argv)
         server.Get("/api/meta", [&](const httplib::Request &, httplib::Response &response) {
             response.set_content(meta, "application/json");
         });
-        const auto post = [&](const char *path, std::string (*answer)(const KdTrip &, const json::object &), const char *type) {
+        typedef std::function<std::string(const KdTrip &, const json::object &)> Answer;
+        const auto post = [&](const char *path, Answer answer, const char *type) {
             server.Post(path, [&data, answer, type](const httplib::Request &request, httplib::Response &response) {
                 const auto fail = [&](const std::string &message) {
                     response.status = 400;
@@ -352,6 +367,17 @@ int main(int argc, char **argv)
         post("/api/aggregate", aggregateResponse, "application/json");
         post("/api/heatmap", heatMapResponse, "application/octet-stream");
         post("/api/export", exportResponse, "text/csv");
+        if (neighborhoods) {
+            server.Get("/api/neighborhoods", [&](const httplib::Request &, httplib::Response &response) {
+                response.set_content(outlines, "application/geo+json");
+            });
+            // Trips of each neighborhood, in the order of the outlines.
+            post("/api/neighborhoods", [&](const KdTrip &trips, const json::object &request) {
+                const std::string ends = endsOf(request);
+                const Trips selected = selectedTrips(trips, parsePeriods(request), parseConstraints(request), parseFilters(request));
+                return json::serialize(json::object{{"counts", json::value_from(neighborhoods->counts(selected, ends != "dropoff", ends != "pickup"))}});
+            }, "application/json");
+        }
 
         // Port 0 picks a free one.
         const bool bound = port == 0 ? (port = server.bind_to_any_port(host)) > 0 : server.bind_to_port(host, port);

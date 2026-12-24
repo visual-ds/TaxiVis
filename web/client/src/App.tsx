@@ -1,10 +1,11 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { fetchExport, fetchHeatMap, fetchMeta, fetchTrips, type Filter, type HeatMap, type Meta, type TimeRange, type Trips } from './api';
+import { fetchExport, fetchHeatMap, fetchMeta, fetchNeighborhoodCounts, fetchNeighborhoods, fetchTrips, type Filter, type HeatMap, type Meta, type TimeRange, type Trips } from './api';
 import { Explore } from './Explore';
 import { Filters } from './Filters';
 import { HeatLegend } from './HeatLegend';
 import { readLink, writeLink } from './link';
+import { NEIGHBORHOOD_RAMP, NeighborhoodLayer } from './Neighborhoods';
 import { MapView, ZOOM_OFFSET, type Camera } from './MapView';
 import { Plots, type PlotState } from './Plots';
 import { RegionEditor, type Selection, type Tool } from './RegionEditor';
@@ -35,6 +36,9 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [showTrips, setShowTrips] = useState(saved?.trips ?? true);
   const [showHeat, setShowHeat] = useState(saved?.heat ?? false);
+  const [showHoods, setShowHoods] = useState(saved?.hoods ?? false);
+  const [outlines, setOutlines] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [hoodCounts, setHoodCounts] = useState<number[] | null>(null);
   const [camera, setCamera] = useState<Camera | undefined>(saved?.map);
   const [plots, setPlots] = useState<PlotState | undefined>(saved?.plots);
   const [copied, setCopied] = useState(false);
@@ -90,6 +94,20 @@ export function App() {
     return () => controller.abort();
   }, [ranges, what, type, showHeat]);
 
+  useEffect(() => {
+    if (!showHoods || outlines) return;
+    fetchNeighborhoods().then(setOutlines, (reason: Error) => setError(`Cannot load the neighborhoods: ${reason.message}`));
+  }, [showHoods, outlines]);
+  useEffect(() => {
+    if (!ranges || !showHoods) return;
+    const controller = new AbortController();
+    const [where, limits] = JSON.parse(what);
+    fetchNeighborhoodCounts(ranges, where, limits, type, controller.signal).then(setHoodCounts, () => {
+      if (!controller.signal.aborted) setHoodCounts(null); // the trips report the error
+    });
+    return () => controller.abort();
+  }, [ranges, what, type, showHoods]);
+
   const query = useCallback((next: TimeRange[], from?: Recurrence) => {
     setRanges(next);
     setRecurrence(from ?? null);
@@ -100,11 +118,11 @@ export function App() {
     if (!ranges) return;
     const view = {
       ...(recurrence ? { recurrence } : { range: ranges[0] }),
-      graph, filters, type, trips: showTrips, heat: showHeat, all: showAll, map: camera, plots,
+      graph, filters, type, trips: showTrips, heat: showHeat, hoods: showHoods, all: showAll, map: camera, plots,
     };
     history.replaceState(null, '', `#${writeLink(view)}`);
     setCopied(false);
-  }, [ranges, recurrence, graph, filters, type, showTrips, showHeat, showAll, camera, plots]);
+  }, [ranges, recurrence, graph, filters, type, showTrips, showHeat, showHoods, showAll, camera, plots]);
 
   const download = async () => {
     if (!ranges) return;
@@ -169,11 +187,29 @@ export function App() {
             <label className="switch"><input type="checkbox" checked={showHeat} onChange={(e) => setShowHeat(e.target.checked)} />Heat map</label>
             <HeatLegend ends={type} />
           </div>
+          <div className="layer" data-on={showHoods}>
+            <label className="switch" title={meta && !meta.neighborhoods ? 'The server was started without the outlines of the neighborhoods' : undefined}>
+              <input type="checkbox" checked={showHoods} disabled={!meta?.neighborhoods} onChange={(e) => setShowHoods(e.target.checked)} />
+              Neighborhoods
+            </label>
+            <span className="heat-legend">
+              <span>{{ pickup: 'Pickups', dropoff: 'Dropoffs', either: 'Trips inside' }[type]} in each</span>
+              <span>
+                0<i style={{ background: `linear-gradient(90deg, ${NEIGHBORHOOD_RAMP.join(', ')})` }} />
+                <span data-testid="most">{showHoods && hoodCounts ? count.format(Math.max(...hoodCounts)) : 'most'}</span>
+              </span>
+            </span>
+          </div>
         </section>
       </aside>
       <main aria-busy={busy}>
         <MapView trips={showTrips ? trips : null} heat={showHeat ? heat?.canvas ?? null : null} zoom={zoom} onZoom={setZoom} onMap={setMap} view={saved?.map} onView={setCamera}>
-          {(ready) => <RegionEditor map={ready} {...editing} />}
+          {(ready) => (
+            <>
+              {showHoods && outlines && <NeighborhoodLayer map={ready} outlines={outlines} counts={hoodCounts} ends={type} />}
+              <RegionEditor map={ready} {...editing} />
+            </>
+          )}
         </MapView>
         {error && <div className="notice error" role="alert">{error}</div>}
         {!error && !busy && trips?.total === 0 && (

@@ -2,6 +2,8 @@
 // Run with TAXIVIS_DATA set to another index to check that one.
 #include "geographicalviewwidget.h" // GLEW must precede Qt OpenGL headers.
 #include "layers/HeatMap.hpp"
+#include "layers/GridMap.hpp"
+#include "../server/Neighborhoods.hpp"
 #define HeatMap WebHeatMap
 #include "../server/HeatMap.hpp"
 #undef HeatMap
@@ -14,6 +16,11 @@
 
 static void require(bool ok, const std::string &message) { if (!ok) throw std::runtime_error(message); }
 
+struct DesktopNeighborhoods : NumTripsGridMap {
+    using NumTripsGridMap::NumTripsGridMap;
+    const std::vector<int> &trips() const { return counts; }
+};
+
 struct Desktop : HeatMap {
     using HeatMap::HeatMap;
     const QImage &image() const { return textureImage; }
@@ -25,7 +32,7 @@ int main(int argc, char **argv) {
     try {
         const auto data = Global::getInstance()->dataset();
         const QDateTime day(Global::getInstance()->initialDay(), QTime(0, 0));
-        size_t busiest = 0;
+        size_t busiest = 0, inNeighborhoods = 0;
         for (int round = 0; round < 6; ++round) {
             // A day, two hours, and two separate periods.
             const auto type = Selection::TYPE(round % 3);
@@ -57,6 +64,17 @@ int main(int argc, char **argv) {
             desktop.setEnabled(true);
             require(QTest::qWaitFor([&] { return !desktop.computationBusy() && !desktop.image().isNull(); }, 30000), "Timed out");
 
+            // The neighborhoods layer counts the same trips in each outline.
+            const QString outlines = QStringLiteral(TAXIVIS_NEIGHBORHOODS);
+            DesktopNeighborhoods layer(&geo);
+            layer.loadGrid(outlines);
+            layer.setEnabled(true);
+            layer.updateData();
+            require(QTest::qWaitFor([&] { return !layer.computationBusy() && !layer.trips().empty(); }, 30000), "Timed out");
+            const std::vector<uint32_t> counted = Neighborhoods(outlines.toStdString()).counts(trips, type != Selection::END, type != Selection::START);
+            require(counted.size() == 132 && std::vector<uint32_t>(layer.trips().begin(), layer.trips().end()) == counted, "Neighborhood counts differ");
+            for (uint32_t count : counted) inNeighborhoods += count;
+
             const WebHeatMap web(trips, type != Selection::END, type != Selection::START, seconds / 3600);
             const int size = WebHeatMap::kSize;
             require(desktop.image().size() == QSize(size, size), "Sizes differ");
@@ -73,7 +91,9 @@ int main(int argc, char **argv) {
             require(drawn > 1000 && different < drawn / 500, std::to_string(different) + " of " + std::to_string(drawn) + " pixels differ");
             busiest = std::max(busiest, drawn);
         }
-        std::cout << "6 heat maps agree with the desktop application, up to " << busiest << " coloured pixels\n";
+        require(inNeighborhoods > 1000, "Too few trips in neighborhoods to be a useful check");
+        std::cout << "6 heat maps agree with the desktop application, up to " << busiest << " coloured pixels, and "
+                  << inNeighborhoods << " trips by neighborhood\n";
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';
         return 1;

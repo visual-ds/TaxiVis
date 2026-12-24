@@ -10,4 +10,5 @@ case "${1:-}" in ''|-*) ;; *) data=$1; shift ;; esac
 [ -f "$root/build/CMakeCache.txt" ] || cmake -S "$root" -B "$root/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/opt/homebrew/opt/qt
 cmake --build "$root/build" --target taxivis_server -j4
 (cd "$root/web/client" && { [ -d node_modules ] || npm ci; } && npm run build)
-exec "$root/build/web/server/taxivis_server" "$data" --client "$root/web/client/dist" "$@"
+exec "$root/build/web/server/taxivis_server" "$data" --client "$root/web/client/dist" \
+    --neighborhoods "$root/data/neighborhoods.txt" "$@"

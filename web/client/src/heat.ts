@@ -14,7 +14,8 @@ export function showHeatMap(map: MapLibre, canvas: HTMLCanvasElement | null): ((
       type: 'canvas', canvas, animate: false,
       coordinates: [[WEST, north], [east, north], [east, SOUTH], [WEST, SOUTH]],
     });
-    map.addLayer({ id: 'heat', type: 'raster', source: 'heat', paint: { 'raster-fade-duration': 0 } });
+    // Under the neighborhoods, when they are shown.
+    map.addLayer({ id: 'heat', type: 'raster', source: 'heat', paint: { 'raster-fade-duration': 0 } }, map.getLayer('hoods-fill') ? 'hoods-fill' : undefined);
   };
   if (map.style?._loaded) {
     update();

@@ -28,7 +28,9 @@ def trips(**request):
     return total, points[:drawn], points[drawn:]
 
 
-process = subprocess.Popen([server, sample, '--port', '0'], stdout=subprocess.PIPE, text=True)
+import os
+hoods = os.path.join(os.path.dirname(sample), 'neighborhoods.txt')
+process = subprocess.Popen([server, sample, '--port', '0', '--neighborhoods', hoods], stdout=subprocess.PIPE, text=True)
 try:
     assert process.stdout.readline() == '10000 trips\n'
     url = process.stdout.readline().split()[1]
@@ -36,7 +38,7 @@ try:
 
     meta = json.loads(get('/api/meta')[1])
     assert meta == {'trips': 10000, 'initialDay': '2013-01-13', 'firstDay': '2013-01-13',
-                    'lastDay': '2013-01-13', 'years': [2013]}, meta
+                    'lastDay': '2013-01-13', 'years': [2013], 'neighborhoods': True}, meta
 
     day = {'start': '2013-01-13T00:00', 'end': '2013-01-14T00:00'}
     total, pickups, dropoffs = trips(**day)
@@ -128,6 +130,16 @@ try:
     assert all(len(row) == 15 and row[2].startswith('01/13/13 ') and int(row[9]) <= 1000 for row in rows)
     assert [row[2] for row in rows] == sorted(row[2] for row in rows)
     assert get('/api/export', {})[0] == 400
+    # Neighborhoods: their outlines, and the trips of each.
+    outlines = json.loads(get('/api/neighborhoods')[1])['features']
+    assert len(outlines) == 132 and outlines[0]['id'] == 0 and outlines[0]['properties']['name'] == 'Annandale'
+    assert outlines[0]['geometry']['coordinates'][0][0][0] == [-74.18556, 40.54188]
+    by_end = {ends: json.loads(get('/api/neighborhoods', {**day, 'ends': ends})[1])['counts'] for ends in ('pickup', 'dropoff', 'either')}
+    assert all(len(counts) == 132 for counts in by_end.values())
+    assert 9000 < sum(by_end['pickup']) <= 9795 and 0 < sum(by_end['either']) < sum(by_end['dropoff']) <= 9795
+    assert all(within <= picked for within, picked in zip(by_end['either'], by_end['pickup']))
+    assert sum(json.loads(get('/api/neighborhoods', {**day, 'ends': 'pickup', 'filters': [cheap, short]})[1])['counts']) <= counts[2]
+    assert get('/api/neighborhoods', day)[0] == 400
     assert get('/api/unknown')[0] == 404
     assert process.poll() is None
     print('Server API passed')
