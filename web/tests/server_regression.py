@@ -144,19 +144,29 @@ try:
     # Routes along the streets: each trip within its own times.
     morning = {'start': '2013-01-13T08:00', 'end': '2013-01-13T09:00'}
     status, body = get('/api/routes', morning)
-    selected, looked, routed, points = struct.unpack_from('<4I', body)
-    assert status == 200 and selected == looked == 263 and 150 < routed <= 263 and len(body) == 16 + routed * 4 + points * 12
-    sizes = struct.unpack_from(f'<{routed}I', body, 16)
-    positions = struct.unpack_from(f'<{points * 2}f', body, 16 + routed * 4)
-    times = struct.unpack_from(f'<{points}f', body, 16 + routed * 4 + points * 8)
-    assert sum(sizes) == points and min(sizes) >= 2
-    assert all(-74.05 < lon < -73.9 for lon in positions[::2]) and all(40.69 < lat < 40.89 for lat in positions[1::2])
+    selected, looked, routed, along, points = struct.unpack_from('<5I', body)
+    assert status == 200 and selected == looked == 263 and len(body) == 20 + routed * 4 + points * 12
+    assert 150 < along < routed <= 263                         # most along the streets, the others straight
+    sizes = struct.unpack_from(f'<{routed}I', body, 20)
+    positions = struct.unpack_from(f'<{points * 2}f', body, 20 + routed * 4)
+    times = struct.unpack_from(f'<{points}f', body, 20 + routed * 4 + points * 8)
+    assert sum(sizes) == points and min(sizes) >= 2 and set(sizes[along:]) == {2}
+    on_streets = sum(sizes[:along])
+    assert all(-74.05 < lon < -73.9 for lon in positions[:on_streets * 2:2])
+    assert all(40.69 < lat < 40.89 for lat in positions[1:on_streets * 2:2])
+    # Trips from the airport, off the street map, go straight from there.
+    jfk = [[40.652, -73.799], [40.652, -73.767], [40.637, -73.767], [40.637, -73.799]]
+    flown = get('/api/routes', {**day, 'constraints': [{'pickup': jfk}]})[1]
+    selected_jfk, _, routed_jfk, along_jfk, points_jfk = struct.unpack_from('<5I', flown)
+    assert selected_jfk > 20 and routed_jfk > selected_jfk * 0.9 and along_jfk == 0 and points_jfk == routed_jfk * 2
+    first = struct.unpack_from('<2f', flown, 20 + routed_jfk * 4)
+    assert -73.799 <= first[0] <= -73.767 and 40.637 <= first[1] <= 40.652
     at = 0
     for size in sizes:
         route = times[at:at + size]
         assert list(route) == sorted(route) and 0 <= route[0] < route[-1] <= 3600
         at += size
-    assert struct.unpack_from('<4I', get('/api/routes', {**morning, 'limit': 20})[1])[:2] == (263, 20)
+    assert struct.unpack_from('<5I', get('/api/routes', {**morning, 'limit': 20})[1])[:2] == (263, 20)
     for bad in [{}, {**morning, 'limit': 0}, {**morning, 'limit': 50001}, {**morning, 'limit': 'x'}]:
         assert get('/api/routes', bad)[0] == 400, bad
     assert get('/api/unknown')[0] == 404

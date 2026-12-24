@@ -123,7 +123,8 @@ Cuentas de usuario, subida de datos y publicación en Internet.
   ninguno se parezca al azul y al rojo de los puntos. Los intervalos de Explore,
   donde no hay puntos, conservan los diez (Category10 de D3, los mismos de Qt).
 - Animación: en Qt no funciona en macOS; aquí sí. Anima hasta 20 000 viajes de la
-  selección. Los taxis solo se ven mientras viajan: Qt los deja quietos en su
+  selección. Los que tienen un extremo fuera del mapa de calles de Manhattan, como
+  los de los aeropuertos, van en línea recta; Qt no los anima. Los taxis solo se ven mientras viajan: Qt los deja quietos en su
   origen antes de salir y en su destino al llegar. No hay control del tamaño.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 

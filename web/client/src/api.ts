@@ -123,6 +123,7 @@ export async function fetchNeighborhoodCounts(
 export interface Routes {
   selected: number; // trips in the selection
   count: number; // those with a route here
+  straight: number; // of them, those drawn straight, off the street map
   startIndices: Uint32Array; // the first point of each route, and the end of the last
   positions: Float32Array; // longitude, latitude of every point
   times: Float32Array; // seconds since the start of the first range
@@ -137,9 +138,9 @@ const TO = [255, 51, 26];
 export async function fetchRoutes(ranges: TimeRange[], constraints: Constraint[], filters: Filter[], signal: AbortSignal): Promise<Routes> {
   const body = JSON.stringify({ ranges, constraints, filters, limit: 20000 });
   const buffer = await (await checked(await fetch('/api/routes', { method: 'POST', body, signal }))).arrayBuffer();
-  const [selected, , count, points] = new Uint32Array(buffer, 0, 4);
-  const sizes = new Uint32Array(buffer, 16, count);
-  const times = new Float32Array(buffer, 16 + count * 4 + points * 8, points);
+  const [selected, , count, alongStreets, points] = new Uint32Array(buffer, 0, 5);
+  const sizes = new Uint32Array(buffer, 20, count);
+  const times = new Float32Array(buffer, 20 + count * 4 + points * 8, points);
   const startIndices = new Uint32Array(count + 1);
   const colors = new Uint8Array(points * 4);
   let [start, end] = [Infinity, -Infinity];
@@ -155,5 +156,6 @@ export async function fetchRoutes(ranges: TimeRange[], constraints: Constraint[]
     }
   });
   if (!count) [start, end] = [0, 0];
-  return { selected, count, startIndices, positions: new Float32Array(buffer, 16 + count * 4, points * 2), times, colors, start, end };
+  const positions = new Float32Array(buffer, 20 + count * 4, points * 2);
+  return { selected, count, straight: count - alongStreets, startIndices, positions, times, colors, start, end };
 }

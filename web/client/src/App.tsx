@@ -210,12 +210,15 @@ export function App() {
               Animation
             </label>
             <span className="heat-legend">
-              <span>Taxis along Manhattan's streets</span>
+              <span>Taxis on their way</span>
               <span>pickup<i style={{ background: 'linear-gradient(90deg, var(--pickup), var(--dropoff))' }} />dropoff</span>
             </span>
             <div className="status">
               {view.showRoutes && summary?.routed != null && summary.total != null && (
-                <span data-testid="routed">Animating {count.format(summary.routed)} of {count.format(summary.total)} trips</span>
+                <span data-testid="routed">
+                  Animating {count.format(summary.routed)} of {count.format(summary.total)} trips
+                  {!!summary.straight && `, ${count.format(summary.straight)} in a straight line`}
+                </span>
               )}
             </div>
           </div>

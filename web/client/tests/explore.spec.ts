@@ -146,7 +146,7 @@ test('animates the taxis along the streets', async ({ page }) => {
   const map = page.getByTestId('map');
   const empty = await map.screenshot();
   await page.getByRole('checkbox', { name: 'Animation' }).check();
-  await expect(page.getByTestId('routed')).toHaveText(/^Animating \d{3} of 263 trips$/);
+  await expect(page.getByTestId('routed')).toHaveText(/^Animating 2\d\d of 263 trips, \d+ in a straight line$/);
 
   // It plays by itself; paused, the slider chooses the moment.
   const controls = page.getByRole('group', { name: 'Animation' });

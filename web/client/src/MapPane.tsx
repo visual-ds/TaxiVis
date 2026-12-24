@@ -17,6 +17,7 @@ export interface Summary {
   busy: boolean;
   most: number | null; // trips of the busiest neighborhood
   routed: number | null; // trips in the animation
+  straight: number | null; // of them, those off the street map
 }
 
 interface Props {
@@ -111,7 +112,7 @@ export function MapPane({ view, number, active, alone, outlines, alert, onChange
 
   const most = showHoods && hoodCounts ? Math.max(...hoodCounts) : null;
   useEffect(
-    () => onSummary(id, { total: trips?.total ?? null, drawn: trips?.drawn ?? null, busy, most, routed: routes?.count ?? null }),
+    () => onSummary(id, { total: trips?.total ?? null, drawn: trips?.drawn ?? null, busy, most, routed: routes?.count ?? null, straight: routes?.straight ?? null }),
     [onSummary, id, trips, busy, most, routes],
   );
 
@@ -144,6 +145,7 @@ export function MapPane({ view, number, active, alone, outlines, alert, onChange
         {routes && routes.count > 0 && (
           <Playback routes={routes} start={ranges.map((r) => r.start).sort()[0]} map={handle} trail={trail} onTrail={setTrail} />
         )}
+        {!shown && !busy && routes?.count === 0 && !!trips?.total && <div className="notice">None of these trips can be animated</div>}
         {shown && <div className="notice error" role="alert">{shown}</div>}
         {!shown && !busy && trips?.total === 0 && (
           <div className="notice">{graph.regions.length || filters.length ? 'No trips match this selection' : 'No trips in this time range'}</div>

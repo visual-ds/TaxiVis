@@ -52,7 +52,7 @@ test('places the taxis of the animation along their routes', async () => {
   const { taxisAt } = await import('../src/taxis');
   // Two routes: east for 100 s through a corner at 40 s, and north from 200 s to 300 s.
   const routes = {
-    selected: 2, count: 2, startIndices: new Uint32Array([0, 3, 5]), start: 0, end: 300,
+    selected: 2, count: 2, straight: 0, startIndices: new Uint32Array([0, 3, 5]), start: 0, end: 300,
     positions: new Float32Array([0, 0, 4, 0, 4, 6, 10, 10, 10, 20]),
     times: new Float32Array([0, 40, 100, 200, 300]),
     colors: new Uint8Array([0, 0, 0, 255, 100, 0, 0, 255, 250, 0, 0, 255, 0, 0, 0, 255, 0, 200, 0, 255]),

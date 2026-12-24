@@ -386,8 +386,8 @@ int main(int argc, char **argv)
         }
 
         if (streets) {
-            // Little-endian: uint32 trips selected, uint32 trips looked at, uint32 routes, uint32 points; then the
-            // points of each route as uint32, every point as float32 longitude, latitude, and every time as
+            // Little-endian: uint32 trips selected, trips looked at, routes, those of them along the streets (they
+            // come first; the rest are straight) and points; then the points of each route as uint32, every point as float32 longitude, latitude, and every time as
             // float32 seconds since the start of the first range.
             post("/api/routes", [&](const KdTrip &trips, const json::object &request) {
                 const std::vector<Period> periods = parsePeriods(request);
@@ -398,8 +398,10 @@ int main(int argc, char **argv)
                 if (limit < 1 || limit > 50000) throw BadRequest("limit must be between 1 and 50000");
                 const Trips selected = selectedTrips(trips, periods, parseConstraints(request), parseFilters(request));
                 const Trips some = thinned(selected, size_t(limit));
-                const Routes routes = routesOf(*streets, some, epoch);
-                const uint32_t header[4] = {uint32_t(selected.size()), uint32_t(some.size()), uint32_t(routes.size()), uint32_t(routes.times.size())};
+                size_t alongStreets = 0;
+                const Routes routes = routesOf(*streets, some, epoch, true, &alongStreets);
+                const uint32_t header[5] = {uint32_t(selected.size()), uint32_t(some.size()), uint32_t(routes.size()), uint32_t(alongStreets),
+                                            uint32_t(routes.times.size())};
                 std::string body(reinterpret_cast<const char*>(header), sizeof(header));
                 body.append(reinterpret_cast<const char*>(routes.counts.data()), routes.counts.size() * 4);
                 body.append(reinterpret_cast<const char*>(routes.positions.data()), routes.positions.size() * 4);
