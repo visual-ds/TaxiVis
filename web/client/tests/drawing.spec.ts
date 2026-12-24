@@ -55,8 +55,6 @@ test('draws a rectangle, changes its type, moves and deletes it', async ({ page 
   expect(pickups).toBeGreaterThan(500);
   expect(pickups).toBeLessThan(9000);
 
-  await expect(page.locator('.handle')).toHaveCount(0); // corners are dragged with Move
-  await button(page, 'Move').click();
   await expect(page.locator('.handle')).toHaveCount(4);
   await button(page, 'Dropoff').click();
   await expect(regions(page)).toHaveAttribute('data-type', 'dropoff');
@@ -116,7 +114,22 @@ test('a drawing tool stays on until another is chosen', async ({ page }) => {
   await expect(regions(page)).toHaveCount(2);
   await expect(button(page, 'Rectangle')).toHaveAttribute('aria-pressed', 'true');
   await expect(regions(page).nth(1)).toHaveAttribute('data-selected', 'true'); // the last one drawn
-  // A click, which draws nothing, selects the region under it; its row in the side bar does too.
+  // Dragging a region moves it instead of drawing another, and so does dragging a corner.
+  const first = await outline(page);
+  await drag(page, [0, -12], [200, -112]);
+  await expect(regions(page)).toHaveCount(2);
+  expect(await outline(page)).not.toBe(first);
+  const moved = await outline(page);
+  await drag(page, [260, -72], [300, -40]); // its bottom right corner
+  await expect(regions(page)).toHaveCount(2);
+  expect(await outline(page)).not.toBe(moved);
+  await drag(page, [0, -12], [50, 20]); // where it was, the map is empty again: this draws
+  await expect(regions(page)).toHaveCount(3);
+  const extra = (await page.getByTestId('delete-region').boundingBox())!;
+  await page.mouse.click(extra.x + extra.width / 2, extra.y + extra.height / 2);
+  await expect(regions(page)).toHaveCount(2);
+  await drag(page, [200, -112], [0, -12]); // and back
+  // A click selects the region under it; its row in the side bar does too.
   await page.mouse.click(...at(0, -12));
   await expect(regions(page).nth(0)).toHaveAttribute('data-selected', 'true');
   await expect(regions(page).nth(1)).toHaveAttribute('data-selected', 'false');

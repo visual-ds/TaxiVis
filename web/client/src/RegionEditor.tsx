@@ -154,33 +154,36 @@ export function RegionEditor(props: Props) {
         taken = true;
         return;
       }
-      if (current === 'polygon') {
+      const polygon = open?.kind === 'polygon' ? open : null;
+      if (polygon) { // each click is a corner, wherever it falls
         taken = true;
-        if (open?.kind !== 'polygon') return change({ kind: 'polygon', points: [place], pointer: place });
-        const { points } = open;
+        const { points } = polygon;
         const closes = points.length > 2
           && (distance(pixel, toPixel(points[0])) < 10 || distance(pixel, toPixel(points[points.length - 1])) < 4);
         if (closes) finish(points);
-        else if (distance(pixel, toPixel(points[points.length - 1])) >= 4) change({ ...open, points: [...points, place] });
+        else if (distance(pixel, toPixel(points[points.length - 1])) >= 4) change({ ...polygon, points: [...points, place] });
         return;
       }
-      if (current === 'rectangle') change({ kind: 'rectangle', from: place, to: place });
-      else if (current === 'freehand') change({ kind: 'freehand', points: [place] });
-      else if (current === 'link') {
+      if (current === 'link') {
         const from = regionAt(place);
         if (!from) return; // drag the map as usual
         change({ kind: 'link', from: from.id, start: place, pointer: place });
-      } else {
-        const handle = handleAt(pixel);
-        const link = handle ? undefined : linkAt(pixel);
-        const region = handle || link ? undefined : regionAt(place);
-        if (handle) change({ kind: 'reshape', id: handle.region.id, index: handle.index, points: handle.region.points });
-        else if (link) select(link.id, event.shiftKey);
-        else if (region) {
-          select(region.id, event.shiftKey);
-          if (!event.shiftKey) change({ kind: 'move', id: region.id, start: place, points: region.points, pointer: place });
-        } else return;
+        taken = true;
+        return;
       }
+      // What is under the pointer comes first: a region is moved, whatever the tool. The tool is for the empty map.
+      const handle = handleAt(pixel);
+      const link = handle ? undefined : linkAt(pixel);
+      const region = handle || link ? undefined : regionAt(place);
+      if (handle) change({ kind: 'reshape', id: handle.region.id, index: handle.index, points: handle.region.points });
+      else if (link) select(link.id, event.shiftKey);
+      else if (region) {
+        select(region.id, event.shiftKey);
+        if (!event.shiftKey) change({ kind: 'move', id: region.id, start: place, points: region.points, pointer: place });
+      } else if (current === 'rectangle') change({ kind: 'rectangle', from: place, to: place });
+      else if (current === 'freehand') change({ kind: 'freehand', points: [place] });
+      else if (current === 'polygon') change({ kind: 'polygon', points: [place], pointer: place });
+      else return; // drag the map
       taken = true;
     };
 
@@ -190,8 +193,8 @@ export function RegionEditor(props: Props) {
       if (!open) {
         if (event.buttons || !(event.target instanceof Node && surface.contains(event.target))) return;
         const { pixel, place } = locate(event);
-        const over = current === 'select' ? deletes(pixel) || handleAt(pixel) || linkAt(pixel) || regionAt(place) : current === 'link' && regionAt(place);
-        surface.style.cursor = deletes(pixel) ? 'pointer' : current === 'select' ? (over ? 'pointer' : '') : current === 'link' && !over ? '' : 'crosshair';
+        const over = current === 'link' ? regionAt(place) : deletes(pixel) || handleAt(pixel) || linkAt(pixel) || regionAt(place);
+        surface.style.cursor = current === 'link' ? (over ? 'crosshair' : '') : over ? 'pointer' : current === 'select' ? '' : 'crosshair';
         return;
       }
       const { pixel, place } = locate(event);
@@ -273,7 +276,7 @@ export function RegionEditor(props: Props) {
   });
   const endOf = (id: number) => toPixel(centre(regions.find((r) => r.id === id)!.points));
   const single = selection.size === 1 ? regions.find((r) => selection.has(r.id)) : undefined;
-  const only = tool === 'select' ? single : undefined; // with handles to reshape it
+  const only = tool === 'link' ? undefined : single; // with handles to reshape it
   const drawing = { fill: FILL[type], fillOpacity: 0.25, stroke: '#1d2329', strokeWidth: 2, strokeDasharray: '5 4' };
 
   return createPortal(

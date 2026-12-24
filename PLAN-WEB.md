@@ -118,8 +118,10 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
 
 - La herramienta elegida queda activa para dibujar varias regiones, hasta elegir
   otra o pulsar Esc. "Select" pasó a llamarse "Move": arrastra el mapa o una región.
-- La región nueva queda seleccionada. Con cualquier herramienta, un clic selecciona
-  una región y su × la borra.
+- La región nueva queda seleccionada. Con cualquier herramienta, arrastrar una
+  región la mueve, arrastrar un vértice la ajusta, un clic la selecciona y su × la
+  borra: la herramienta solo actúa sobre el mapa vacío.
+- Por eso una región no puede empezar a dibujarse dentro de otra.
 
 ### 2026-12-24: varios mapas enlazados
 
