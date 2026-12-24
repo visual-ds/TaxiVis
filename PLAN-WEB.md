@@ -116,8 +116,9 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
 
 ### 2026-12-24: herramientas de dibujo
 
-- La herramienta elegida queda activa para dibujar varias regiones, hasta elegir
-  otra o pulsar Esc. "Select" pasó a llamarse "Move": arrastra el mapa o una región.
+- La herramienta elegida queda activa para dibujar varias regiones, hasta pulsarla
+  de nuevo, elegir otra o pulsar Esc. No hay botón "Select": sin herramienta,
+  arrastrar mueve el mapa.
 - La región nueva queda seleccionada. Con cualquier herramienta, arrastrar una
   región la mueve, arrastrar un vértice la ajusta, un clic la selecciona y su × la
   borra: la herramienta solo actúa sobre el mapa vacío.

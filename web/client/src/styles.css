@@ -90,7 +90,7 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .summary { margin: 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* ---- Regions */
-.toolbox { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.toolbox { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 .toolbox button { display: grid; justify-items: center; align-content: center; gap: 3px; height: 52px; padding: 0; border: 0; background: var(--track); font-size: 10.5px; color: var(--muted); }
 .toolbox button:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 .toolbox button[aria-pressed='true'] { background: var(--ink); color: #fff; }

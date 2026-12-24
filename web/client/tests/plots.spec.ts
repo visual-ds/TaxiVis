@@ -96,8 +96,8 @@ test('draws the scatter plot', async ({ page }) => {
 
 test('gives each group its own series', async ({ page }) => {
   await findCentre(page);
+  await page.getByRole('button', { name: 'Rectangle' }).click(); // it stays on for both
   for (const [from, to] of [[[-40, -44], [60, 26]], [[-110, 96], [-10, 176]]] as const) {
-    await page.getByRole('button', { name: 'Rectangle' }).click();
     await page.mouse.move(...at(...from));
     await page.mouse.down();
     await page.mouse.move(...at(...to), { steps: 5 });

@@ -14,10 +14,10 @@ comes from OpenStreetMap, so it needs an internet connection.
 
 The controls are in the side bar: time, regions and layers. Choose Pickup, Dropoff
 or Either and draw a rectangle, polygon or freehand shape; the map then shows only
-the trips that match any region. A drawing tool stays on, to draw several, until
-another is chosen or Escape is pressed. It draws on the empty map: dragging a
-region moves it, and dragging a corner reshapes it, whatever the tool. Move drags
-the map too. Link
+the trips that match any region. A drawing tool stays on, to draw several, until it
+is clicked again, another is chosen or Escape is pressed. It draws on the empty
+map: dragging a region moves it, and dragging a corner reshapes it, whatever the
+tool. With no tool, dragging moves the map. Link
 joins an origin to a destination, and those two regions then count only through
 the link. A new region is selected. Click a region, or its row in the side bar, to
 select it; Shift-click selects several. The cross on a row, or beside

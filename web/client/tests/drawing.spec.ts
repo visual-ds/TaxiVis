@@ -37,7 +37,7 @@ async function drag(page: Page, ...points: [number, number][]) {
 
 async function rectangle(page: Page, from: [number, number], to: [number, number]) {
   const before = await regions(page).count();
-  await button(page, 'Rectangle').click();
+  if ((await button(page, 'Rectangle').getAttribute('aria-pressed')) !== 'true') await button(page, 'Rectangle').click();
   await drag(page, from, to);
   await expect(regions(page)).toHaveCount(before + 1);
 }
@@ -103,11 +103,11 @@ test('draws polygons and freehand shapes', async ({ page }) => {
   await page.mouse.click(...at(-200, -162));
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await expect(button(page, 'Move')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.toolbox [aria-pressed="true"]')).toHaveCount(0);
   await expect(regions(page)).toHaveCount(2);
 });
 
-test('a drawing tool stays on until another is chosen', async ({ page }) => {
+test('a drawing tool stays on until it is turned off', async ({ page }) => {
   await button(page, 'Rectangle').click();
   await drag(page, ...MIDTOWN);
   await drag(page, ...DOWNTOWN);
@@ -136,16 +136,19 @@ test('a drawing tool stays on until another is chosen', async ({ page }) => {
   await button(page, 'Region 2 Pickup').click();
   await expect(regions(page).nth(1)).toHaveAttribute('data-selected', 'true');
   await expect(button(page, 'Rectangle')).toHaveAttribute('aria-pressed', 'true');
-  // The cross deletes without leaving the tool, and Escape goes back to moving.
+  // The cross deletes without leaving the tool; Escape, or the tool's button again, turns it off.
   const cross = (await page.getByTestId('delete-region').boundingBox())!;
   await page.mouse.click(cross.x + cross.width / 2, cross.y + cross.height / 2);
   await expect(regions(page)).toHaveCount(1);
   await page.keyboard.press('Escape');
-  await expect(button(page, 'Move')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.toolbox [aria-pressed="true"]')).toHaveCount(0);
+  await button(page, 'Rectangle').click();
+  await button(page, 'Rectangle').click();
+  await expect(page.locator('.toolbox [aria-pressed="true"]')).toHaveCount(0);
   const before = await outline(page);
-  await drag(page, [0, -12], [30, 20]);
+  await drag(page, [-400, -162], [-340, -122]); // the empty map: it moves, and nothing is drawn
   await expect(regions(page)).toHaveCount(1);
-  expect(await outline(page)).not.toBe(before); // moved, not drawn
+  await expect.poll(() => outline(page)).not.toBe(before);
 });
 
 test('links two regions, and removing the link brings them back', async ({ page }) => {
@@ -161,7 +164,7 @@ test('links two regions, and removing the link brings them back', async ({ page 
   expect(linked).toBeLessThan(apart / 3);
 
   await expect(button(page, 'Link')).toHaveAttribute('aria-pressed', 'true');
-  await button(page, 'Move').click();
+  await page.keyboard.press('Escape'); // no tool: dragging moves the map
   await page.mouse.click(...at(-25, 63)); // on the arrow, between the regions
   await expect(page.locator('.link')).toHaveAttribute('data-selected', 'true');
   await button(page, 'Delete link 1 → 2').click();
@@ -204,7 +207,7 @@ test('groups regions without repeating the query', async ({ page }) => {
 test('reshapes a region, and the map still pans and zooms', async ({ page }) => {
   await rectangle(page, ...MIDTOWN);
   const before = await trips(page);
-  await button(page, 'Move').click();
+  await page.keyboard.press('Escape'); // no tool: dragging moves the map
   await drag(page, [60, 28], [160, 98]);
   await expect.poll(() => trips(page)).toBeGreaterThan(before);
 
