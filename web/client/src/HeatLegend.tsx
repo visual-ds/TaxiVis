@@ -5,6 +5,9 @@ const ENDS: Record<RegionType, string> = { pickup: 'Pickups', dropoff: 'Dropoffs
 /** The scale has no numbers: a colour adds up the trips of nearby places. */
 export function HeatLegend({ ends }: { ends: RegionType }) {
   return (
-    <span className="heat-legend">{ENDS[ends]} per hour: fewer <i /> more</span>
+    <span className="heat-legend">
+      <span>{ENDS[ends]} per hour</span>
+      <span>fewer<i />more</span>
+    </span>
   );
 }

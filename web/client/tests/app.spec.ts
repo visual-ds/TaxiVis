@@ -27,12 +27,9 @@ test('opens on the initial day and draws its trips', async ({ page }) => {
   await expect(page.getByLabel('End', { exact: true })).toHaveValue('2013-01-14T00:00');
   await expect(page.getByTestId('status')).toHaveText('9,795 trips');
   await expect.poll(() => redPixels(page)).toBeGreaterThan(3000);
-  // The trips stay below the boxes on the map.
-  const layers = await page.evaluate(() => {
-    const z = (e: Element | null) => Number(getComputedStyle(e!).zIndex) || 0;
-    return [z(document.querySelector('.status')), Math.max(...[...document.querySelectorAll('.map *')].map(z))];
-  });
-  expect(layers[0]).toBeGreaterThan(layers[1]);
+  // The controls are beside the map, not over it.
+  const [side, map] = await Promise.all([page.locator('.side').boundingBox(), page.getByTestId('map').boundingBox()]);
+  expect(side!.x + side!.width).toBeLessThanOrEqual(map!.x);
 });
 
 test('steps by days and hours', async ({ page }) => {
@@ -59,7 +56,7 @@ test('queries typed dates, and says when nothing matches', async ({ page }) => {
   await page.getByLabel('End', { exact: true }).fill('2013-01-21T00:00');
   await page.getByRole('button', { name: 'Query' }).click();
   await expect(page.getByText('No trips in this time range')).toBeVisible();
-  await expect.poll(() => redPixels(page)).toBeLessThan(100); // only the legend's dot
+  await expect.poll(() => redPixels(page)).toBe(0)
 });
 
 test('thins out large selections until asked for all', async ({ page }) => {

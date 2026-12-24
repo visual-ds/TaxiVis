@@ -1,19 +1,36 @@
-import { canGroup, canUngroup, EMPTY, group, remove, setType, ungroup, type Graph, type RegionType } from './regions';
+import type { ReactNode } from 'react';
+import {
+  canGroup, canUngroup, EMPTY, group, GROUP_COLORS, isLinked, remove, setType, ungroup, type Graph, type RegionType,
+} from './regions';
 import type { Selection, Tool } from './RegionEditor';
 
 const TYPES: { type: RegionType; label: string; title: string }[] = [
-  { type: 'pickup', label: 'Pickup', title: 'Trips picked up in the region' },
-  { type: 'dropoff', label: 'Dropoff', title: 'Trips dropped off in the region' },
-  { type: 'either', label: 'Either', title: 'Trips picked up or dropped off in the region' },
+  { type: 'pickup', label: 'Pickup', title: 'Trips that start in the region' },
+  { type: 'dropoff', label: 'Dropoff', title: 'Trips that end in the region' },
+  { type: 'either', label: 'Either', title: 'Trips that start or end in the region' },
+];
+const TYPE_NAME: Record<RegionType, string> = { pickup: 'Pickup', dropoff: 'Dropoff', either: 'Pickup or dropoff' };
+
+const TOOLS: { tool: Tool; label: string; hint: string; icon: ReactNode }[] = [
+  {
+    tool: 'select', label: 'Select', hint: 'Click a region to select it, drag it to move it. Shift-click selects several.',
+    icon: <path d="M5 3l11 6.5-5 1.5-2 5z" />,
+  },
+  { tool: 'rectangle', label: 'Rectangle', hint: 'Drag on the map from corner to corner.', icon: <rect x="3.5" y="5.5" width="13" height="9" rx="1" /> },
+  { tool: 'polygon', label: 'Polygon', hint: 'Click each corner on the map, then the first one to finish.', icon: <path d="M10 3l7 5-2.6 8H5.6L3 8z" /> },
+  { tool: 'freehand', label: 'Freehand', hint: 'Drag on the map around the area.', icon: <path d="M4 11c0-5 5-8 9-6s5 7 1 10-10 2-10-4z" /> },
+  {
+    tool: 'link', label: 'Link', hint: 'Drag from the origin region to the destination: only trips between them count.',
+    icon: <><rect x="2" y="7" width="5" height="6" rx="1" /><rect x="13" y="7" width="5" height="6" rx="1" /><path d="M7.5 10h5M10.5 8l2 2-2 2" /></>,
+  },
 ];
 
-const TOOLS: { tool: Tool; label: string; hint: string }[] = [
-  { tool: 'select', label: 'Select', hint: 'Drag a region to move it. Shift-click selects several.' },
-  { tool: 'rectangle', label: 'Rectangle', hint: 'Drag from corner to corner.' },
-  { tool: 'polygon', label: 'Polygon', hint: 'Click each corner, then the first one to finish.' },
-  { tool: 'freehand', label: 'Freehand', hint: 'Drag around the area.' },
-  { tool: 'link', label: 'Link', hint: 'Drag from the origin region to the destination.' },
-];
+const dots = (type: RegionType) => (
+  <span>
+    {type !== 'dropoff' && <i className="dot pickup" />}
+    {type !== 'pickup' && <i className="dot dropoff" />}
+  </span>
+);
 
 interface Props {
   graph: Graph;
@@ -26,51 +43,97 @@ interface Props {
   onType: (type: RegionType) => void;
 }
 
+/** What a region asks of a trip, how to draw one, and those on the map. */
 export function RegionTools({ graph, selection, tool, type, onGraph, onSelection, onTool, onType }: Props) {
   const clear = (next: Graph) => {
     onGraph(next);
     onSelection(new Set());
   };
+  const toggle = (id: number, extend: boolean) => {
+    const next = new Set(extend ? selection : []);
+    if (selection.has(id) && (extend || selection.size === 1)) next.delete(id);
+    else next.add(id);
+    onSelection(next);
+    onTool('select');
+  };
+  const number = (id: number) => graph.regions.findIndex((r) => r.id === id) + 1;
+  const some = selection.size > 0;
+
   return (
-    <aside className="tools" aria-label="Regions">
-      <div role="group" aria-label="Region type" className="types">
-        {TYPES.map((t) => (
-          <button
-            key={t.type}
-            type="button"
-            title={t.title}
-            aria-pressed={type === t.type}
-            onClick={() => {
-              onType(t.type);
-              if (graph.regions.some((r) => selection.has(r.id) && r.type !== t.type)) onGraph(setType(graph, selection, t.type));
-            }}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <div role="group" aria-label="Tool">
-        {TOOLS.map((t) => (
-          <button
-            key={t.tool}
-            type="button"
-            aria-pressed={tool === t.tool}
-            disabled={t.tool === 'link' && graph.regions.length < 2}
-            onClick={() => onTool(t.tool)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <p>{TOOLS.find((t) => t.tool === tool)!.hint}</p>
-      {graph.regions.length > 0 && (
-        <div role="group" aria-label="Selected regions">
-          <button type="button" disabled={!canGroup(graph, selection)} onClick={() => onGraph(group(graph, selection))}>Group</button>
-          <button type="button" disabled={!canUngroup(graph, selection)} onClick={() => onGraph(ungroup(graph, selection))}>Ungroup</button>
-          <button type="button" disabled={!selection.size} onClick={() => clear(remove(graph, selection))}>Delete</button>
-          <button type="button" onClick={() => clear(EMPTY)}>Clear all</button>
+    <section className="panel" aria-label="Regions">
+      <h2>
+        Regions
+        <button type="button" className="quiet" disabled={!graph.regions.length} onClick={() => clear(EMPTY)}>Clear all</button>
+      </h2>
+
+      <div className="field">
+        <div className="field-head">Trips with<small>{some ? 'changes the selected regions' : 'for new regions'}</small></div>
+        <div role="group" aria-label="Region type" className="seg">
+          {TYPES.map((t) => (
+            <button
+              key={t.type}
+              type="button"
+              title={t.title}
+              aria-pressed={type === t.type}
+              onClick={() => {
+                onType(t.type);
+                if (graph.regions.some((r) => selection.has(r.id) && r.type !== t.type)) onGraph(setType(graph, selection, t.type));
+              }}
+            >
+              {dots(t.type)}{t.label}
+            </button>
+          ))}
         </div>
-      )}
-    </aside>
+      </div>
+
+      <div className="field">
+        <div className="field-head">Draw on the map</div>
+        <div role="group" aria-label="Tool" className="toolbox">
+          {TOOLS.map((t) => (
+            <button
+              key={t.tool}
+              type="button"
+              aria-pressed={tool === t.tool}
+              disabled={t.tool === 'link' && graph.regions.length < 2}
+              onClick={() => onTool(t.tool)}
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true">{t.icon}</svg>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <p className="hint">{TOOLS.find((t) => t.tool === tool)!.hint}</p>
+      </div>
+
+      <div className="field">
+        <div className="field-head">On the map<small>{some ? `${selection.size} selected` : ''}</small></div>
+        {graph.regions.length === 0 && <p className="empty">No regions: every trip in the time range counts.</p>}
+        <ul className="items">
+          {graph.regions.map((region) => (
+            <li key={region.id}>
+              <button type="button" aria-pressed={selection.has(region.id)} onClick={(e) => toggle(region.id, e.shiftKey)}>
+                <i style={{ borderColor: isLinked(graph, region.id) ? '#000' : GROUP_COLORS[region.group] }} />
+                Region {number(region.id)}
+                <small>{isLinked(graph, region.id) ? 'linked' : TYPE_NAME[region.type]}</small>
+              </button>
+            </li>
+          ))}
+          {graph.links.map((link) => (
+            <li key={link.id}>
+              <button type="button" aria-pressed={selection.has(link.id)} onClick={(e) => toggle(link.id, e.shiftKey)}>
+                <i className="arrow" style={{ borderColor: GROUP_COLORS[link.group] }} />
+                Region {number(link.from)} → {number(link.to)}
+                <small>pickup → dropoff</small>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="actions">
+          <button type="button" disabled={!canGroup(graph, selection)} title="Plot the selected regions as one series" onClick={() => onGraph(group(graph, selection))}>Group</button>
+          <button type="button" disabled={!canUngroup(graph, selection)} title="Plot each selected region as its own series" onClick={() => onGraph(ungroup(graph, selection))}>Ungroup</button>
+          <button type="button" disabled={!some} onClick={() => clear(remove(graph, selection))}>Delete</button>
+        </div>
+      </div>
+    </section>
   );
 }

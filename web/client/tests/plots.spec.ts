@@ -7,6 +7,14 @@ test.beforeEach(async ({ page }) => {
   await ready(page);
 });
 
+/** A point on the page, from one relative to the centre of the map. */
+let centre: [number, number] = [0, 0];
+const at = (x: number, y: number): [number, number] => [centre[0] + x, centre[1] + y];
+const findCentre = async (page: Page) => {
+  const box = (await page.getByTestId('map').boundingBox())!;
+  centre = [box.x + box.width / 2, box.y + box.height / 2];
+};
+
 const plots = (page: Page) => page.getByRole('region', { name: 'Plots' });
 const chart = (page: Page) => plots(page).getByRole('img');
 const ready = async (page: Page) => {
@@ -87,20 +95,21 @@ test('draws the scatter plot', async ({ page }) => {
 });
 
 test('gives each group its own series', async ({ page }) => {
-  for (const [from, to] of [[[660, 290], [760, 360]], [[590, 430], [690, 510]]] as const) {
+  await findCentre(page);
+  for (const [from, to] of [[[-40, -44], [60, 26]], [[-110, 96], [-10, 176]]] as const) {
     await page.getByRole('button', { name: 'Rectangle' }).click();
-    await page.mouse.move(...from);
+    await page.mouse.move(...at(...from));
     await page.mouse.down();
-    await page.mouse.move(...to, { steps: 5 });
+    await page.mouse.move(...at(...to), { steps: 5 });
     await page.mouse.up();
   }
   const series = plots(page).locator('.series');
   await expect(series).toHaveCount(2);
   await expect(series.nth(0).locator('path')).toHaveAttribute('stroke', '#1f77b4');
   await expect(plots(page).getByRole('listitem')).toHaveText(['1 · 1 region', '2 · 1 region']);
-  await page.mouse.click(710, 330);
+  await page.mouse.click(...at(10, -4));
   await page.keyboard.down('Shift');
-  await page.mouse.click(640, 470);
+  await page.mouse.click(...at(-60, 136));
   await page.keyboard.up('Shift');
   await page.getByRole('button', { name: 'Group', exact: true }).click();
   await expect(series).toHaveCount(1);

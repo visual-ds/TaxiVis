@@ -10,11 +10,14 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 
 ## Decisiones
 
+- Interfaz: controles en una barra lateral (tiempo, regiones, capas), mapa libre y
+  gráficas debajo. Los controles son neutros; el color es solo para los datos. Nada
+  aparece ni se mueve al activar una opción.
 - Mismo repositorio, rama `webapp`. Nada va a VIDA-NYU.
 - Servidor en C++ sin Qt, que reutiliza `KdTrip.hpp`; cliente en TypeScript con
   React, MapLibre y deck.gl. El servidor filtra y agrega; el cliente dibuja.
 - La app Qt es la referencia: los mismos filtros deben dar los mismos viajes.
-- Misma distribución que la app Qt, con aspecto más moderno. Interfaz en inglés.
+- Interfaz en inglés.
 - Hora de Nueva York siempre, sin depender del equipo ni del navegador.
 
 ## Fase 1. Consulta básica ✅
@@ -95,6 +98,15 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: rediseño de la interfaz
+
+- Barra lateral con tres paneles en lugar de cajas flotantes sobre el mapa.
+- Selección recurrente en rejillas alineadas (6 meses por fila, 12 horas por fila)
+  con el significado de "ninguno" a la vista: "every day", "all day".
+- Regiones: tipo con sus colores, herramientas con iconos y una pista de uso, y la
+  lista de regiones y enlaces numerados como en el mapa.
+- Capas con interruptores y leyendas fijas; el conteo de viajes vive ahí.
 
 ### 2026-12-24: fase 4
 

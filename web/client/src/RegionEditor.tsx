@@ -270,6 +270,11 @@ export function RegionEditor(props: Props) {
           />
         );
       })}
+      {regions.map((region, i) => {
+        // Its number in the side bar, at the top left corner.
+        const pixels = region.points.map(toPixel);
+        return <text key={region.id} x={Math.min(...pixels.map((p) => p[0])) + 6} y={Math.min(...pixels.map((p) => p[1])) + 16}>{i + 1}</text>;
+      })}
       {graph.links.map((link) => (
         <Arrow
           key={link.id}

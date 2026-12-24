@@ -80,10 +80,38 @@ export function App() {
   const editing = { graph, selection, tool, type, onGraph: setGraph, onSelection: setSelection, onTool: setTool };
   return (
     <div className="app">
-      <header>
+      <header className="top">
         <h1>TaxiVis</h1>
-        {ranges && meta && <TimeControls ranges={ranges} years={meta.years} initialDay={meta.initialDay} onChange={setRanges} onExplore={setExploration} />}
+        {ranges && <p data-testid="period">{describePeriods(ranges)}<small>New York time</small></p>}
+        {meta && <span className="dataset">{count.format(meta.trips)} trips · {meta.years.join(', ')}</span>}
       </header>
+      <aside className="side">
+        {ranges && meta && (
+          <TimeControls ranges={ranges} years={meta.years} initialDay={meta.initialDay} onChange={setRanges} onExplore={setExploration} />
+        )}
+        <RegionTools {...editing} onType={setType} />
+        <section className="panel" aria-label="Layers">
+          <h2>Layers</h2>
+          <div className="layer" data-on={showTrips}>
+            <label className="switch"><input type="checkbox" checked={showTrips} onChange={(e) => setShowTrips(e.target.checked)} />Trips</label>
+            <span className="key"><i className="dot pickup" />Pickup<i className="dot dropoff" />Dropoff</span>
+            <div className="status">
+              {trips && (
+                <span data-testid="status">
+                  {hidden ? `Showing ${count.format(trips.drawn)} of ${count.format(trips.total)} trips` : `${count.format(trips.total)} trips`}
+                </span>
+              )}
+              {(hidden || showAll) && (
+                <button type="button" className="quiet" onClick={() => setShowAll(!showAll)}>{showAll ? 'Thin out' : 'Show all'}</button>
+              )}
+            </div>
+          </div>
+          <div className="layer" data-on={showHeat}>
+            <label className="switch"><input type="checkbox" checked={showHeat} onChange={(e) => setShowHeat(e.target.checked)} />Heat map</label>
+            <HeatLegend ends={type} />
+          </div>
+        </section>
+      </aside>
       <main aria-busy={busy}>
         <MapView trips={showTrips ? trips : null} heat={showHeat ? heat?.canvas ?? null : null} zoom={zoom} onZoom={setZoom} onMap={setMap}>
           {(ready) => <RegionEditor map={ready} {...editing} />}
@@ -92,29 +120,8 @@ export function App() {
         {!error && !busy && trips?.total === 0 && (
           <div className="notice">{graph.regions.length ? 'No trips match these regions and times' : 'No trips in this time range'}</div>
         )}
-        <RegionTools {...editing} onType={setType} />
-        <div className="legend">
-          <label><input type="checkbox" checked={showTrips} onChange={(e) => setShowTrips(e.target.checked)} />Trips</label>
-          {showTrips && <><i className="pickup" /> Pickup <i className="dropoff" /> Dropoff</>}
-          <label><input type="checkbox" checked={showHeat} onChange={(e) => setShowHeat(e.target.checked)} />Heat map</label>
-          {showHeat && <HeatLegend ends={type} />}
-        </div>
-        {trips && (
-          <div className="status" data-testid="status">
-            {hidden ? `Showing ${count.format(trips.drawn)} of ${count.format(trips.total)} trips` : `${count.format(trips.total)} trips`}
-            {(hidden || showAll) && (
-              <button type="button" onClick={() => setShowAll(!showAll)}>{showAll ? 'Thin out' : 'Show all'}</button>
-            )}
-          </div>
-        )}
       </main>
       {ranges && <Plots ranges={ranges} graph={graph} onRange={(range) => setRanges([range])} />}
-      {ranges && (
-        <footer>
-          {describePeriods(ranges)} · New York time
-          {meta && <span className="dataset">{count.format(meta.trips)} trips · {meta.years.join(', ')}</span>}
-        </footer>
-      )}
       {exploration && map && (
         <Explore
           exploration={exploration} graph={graph} ends={type} view={{ center: map.getCenter(), zoom: map.getZoom() }}

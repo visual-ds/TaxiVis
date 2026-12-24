@@ -93,7 +93,7 @@ export function Plots({ ranges, graph, compare = false, onRange }: Props) {
   return (
     <section className="plots" aria-label="Plots" aria-busy={open && !error && result?.query !== query}>
       <nav>
-        <div className="tabs" role="tablist">
+        <div className="seg" role="tablist">
           {TABS.map((t) => (
             <button key={t.tab} type="button" role="tab" aria-selected={open && tab === t.tab} onClick={() => { setTab(t.tab); setOpen(true); }}>
               {t.label}

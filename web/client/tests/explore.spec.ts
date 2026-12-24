@@ -37,12 +37,14 @@ test('shows the heat map instead of the trips', async ({ page }) => {
 test('queries a recurrent selection', async ({ page }) => {
   await page.getByRole('tab', { name: 'Recurrent' }).click();
   await expect(page.getByText('4 periods')).toBeVisible(); // Sundays of January 2013
+  await expect(page.getByText('all day')).toBeVisible();
   const hours = page.getByRole('group', { name: 'Hours' });
   await hours.getByRole('button', { name: '8', exact: true }).click();
   await hours.getByRole('button', { name: '10', exact: true }).click();
   await expect(page.getByText('8 periods')).toBeVisible();
+  await expect(page.getByText('all day')).toHaveCount(0);
   await page.getByRole('button', { name: 'Query' }).click();
-  await expect(page.locator('footer')).toContainText('8 periods');
+  await expect(page.getByTestId('period')).toContainText('8 periods');
   await expect(page.getByTestId('status')).not.toHaveText('9,795 trips');
   await page.getByRole('group', { name: 'Months' }).getByRole('button', { name: 'Jan' }).click();
   await expect(page.getByRole('alert')).toHaveText('Choose a month');

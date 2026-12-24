@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import type { TimeRange } from './api';
 import { rangeError, recurrenceOf, recurrentRanges, shiftRange, STEPS, type Recurrence } from './time';
 
@@ -28,15 +28,16 @@ export function TimeControls(props: Props) {
   }, [props.ranges]);
 
   return (
-    <div className="when">
-      <div className="tabs" role="tablist" aria-label="Time selection">
-        <button type="button" role="tab" aria-selected={!recurrent} onClick={() => setRecurrent(false)}>Regular</button>
-        <button type="button" role="tab" aria-selected={recurrent} onClick={() => setRecurrent(true)}>Recurrent</button>
+    <section className="panel" aria-label="Time">
+      <h2>Time</h2>
+      <div className="seg" role="tablist" aria-label="Time selection">
+        <button type="button" role="tab" aria-selected={!recurrent} title="One range of time" onClick={() => setRecurrent(false)}>Regular</button>
+        <button type="button" role="tab" aria-selected={recurrent} title="Times that repeat, like every Monday morning" onClick={() => setRecurrent(true)}>Recurrent</button>
       </div>
       {recurrent
         ? <Recurrent {...props} value={recurrence} onValue={setRecurrence} />
         : <Regular {...props} range={single} />}
-    </div>
+    </section>
   );
 }
 
@@ -58,25 +59,29 @@ function Regular({ range, onChange, onExplore }: Props & { range: TimeRange }) {
         if (!error) onChange([{ ...draft }]);
       }}
     >
-      <button type="button" aria-label="Step back" onClick={() => move(-1)}>◄</button>
-      <label>
+      <label className="row">
         Start
         <input type="datetime-local" value={draft.start} onChange={(e) => setDraft({ ...draft, start: e.target.value })} />
       </label>
-      <label>
-        Step
-        <select aria-label="Step size" value={step} onChange={(e) => setStep(Number(e.target.value))}>
-          {STEPS.map(({ label, minutes }) => <option key={minutes} value={minutes}>{label}</option>)}
-        </select>
-      </label>
-      <label>
+      <label className="row">
         End
         <input type="datetime-local" value={draft.end} onChange={(e) => setDraft({ ...draft, end: e.target.value })} />
       </label>
-      <button type="button" aria-label="Step forward" onClick={() => move(1)}>►</button>
-      <button type="submit" className={edited ? 'primary' : ''} disabled={!!error}>Query</button>
-      <button type="button" disabled={!!error} title="Compare this range with the next ones" onClick={() => onExplore({ range: current, step })}>Explore</button>
-      {error && <span role="alert">{error}</span>}
+      <div className="row">
+        Step
+        <div className="stepper">
+          <button type="button" aria-label="Step back" title="Move the range back one step" onClick={() => move(-1)}>◄</button>
+          <select aria-label="Step size" value={step} onChange={(e) => setStep(Number(e.target.value))}>
+            {STEPS.map(({ label, minutes }) => <option key={minutes} value={minutes}>{label}</option>)}
+          </select>
+          <button type="button" aria-label="Step forward" title="Move the range forward one step" onClick={() => move(1)}>►</button>
+        </div>
+      </div>
+      {(error || edited) && <p className="summary">{error ? <span role="alert">{error}</span> : 'Not queried yet'}</p>}
+      <div className="actions">
+        <button type="submit" className="primary" disabled={!!error}>Query</button>
+        <button type="button" disabled={!!error} title="Compare this range with the next ones, a step apart" onClick={() => onExplore({ range: current, step })}>Explore</button>
+      </div>
     </form>
   );
 }
@@ -85,19 +90,23 @@ function Recurrent({ years, onChange, onExplore, value, onValue }: Props & { val
   const periods = recurrentRanges(value);
   const problem = !value.years.length ? 'Choose a year' : !value.months.length ? 'Choose a month' : !periods.length ? 'No such days'
     : periods.length > MOST_PERIODS ? 'Too many periods' : null;
-  const chips = (name: keyof Recurrence, label: string, options: { value: number; label: string }[]) => (
-    <div role="group" aria-label={label} className="chips">
-      {options.map((option) => {
-        const on = value[name].includes(option.value);
-        return (
-          <button
-            key={option.value} type="button" aria-pressed={on}
-            onClick={() => onValue({ ...value, [name]: on ? value[name].filter((v) => v !== option.value) : [...value[name], option.value] })}
-          >
-            {option.label}
-          </button>
-        );
-      })}
+  // Rows of 6 and 12 cells line up: a month is two hours wide.
+  const cells = (name: keyof Recurrence, label: string, columns: number, note: string, options: { value: number; label: string }[]) => (
+    <div className="field">
+      <div className="field-head">{label}<small>{note}</small></div>
+      <div role="group" aria-label={label} className="cells" style={{ '--columns': columns } as CSSProperties}>
+        {options.map((option) => {
+          const on = value[name].includes(option.value);
+          return (
+            <button
+              key={option.value} type="button" aria-pressed={on}
+              onClick={() => onValue({ ...value, [name]: on ? value[name].filter((v) => v !== option.value) : [...value[name], option.value] })}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
   return (
@@ -108,17 +117,17 @@ function Recurrent({ years, onChange, onExplore, value, onValue }: Props & { val
         if (!problem) onChange(periods);
       }}
     >
-      <div>
-        {chips('years', 'Years', years.map((y) => ({ value: y, label: String(y) })))}
-        {chips('months', 'Months', MONTHS.map((label, i) => ({ value: i + 1, label })))}
-        {chips('weekdays', 'Weekdays', WEEKDAYS.map((label, i) => ({ value: i, label })))}
-        {chips('hours', 'Hours', Array.from({ length: 24 }, (_, hour) => ({ value: hour, label: String(hour) })))}
+      {cells('years', 'Years', 6, '', years.map((y) => ({ value: y, label: String(y) })))}
+      {cells('months', 'Months', 6, '', MONTHS.map((label, i) => ({ value: i + 1, label })))}
+      {cells('weekdays', 'Days', 7, value.weekdays.length ? '' : 'every day', WEEKDAYS.map((label, i) => ({ value: i, label })))}
+      {cells('hours', 'Hours', 12, value.hours.length ? '' : 'all day', Array.from({ length: 24 }, (_, hour) => ({ value: hour, label: String(hour) })))}
+      <p className="summary">
+        {problem ? <span role="alert">{problem}</span> : `${periods.length} ${periods.length === 1 ? 'period' : 'periods'}`}
+      </p>
+      <div className="actions">
+        <button type="submit" className="primary" disabled={!!problem}>Query</button>
+        <button type="button" disabled={!!problem} title="Compare the periods with each other" onClick={() => onExplore({ periods })}>Explore</button>
       </div>
-      <button type="submit" className="primary" disabled={!!problem}>Query</button>
-      <button type="button" disabled={!!problem} title="Compare the periods with each other" onClick={() => onExplore({ periods })}>Explore</button>
-      {problem ? <span role="alert">{problem}</span> : (
-        <span className="count">{periods.length} {periods.length === 1 ? 'period' : 'periods'}</span>
-      )}
     </form>
   );
 }

@@ -12,11 +12,12 @@ comes from OpenStreetMap, so it needs an internet connection.
 
 ## Regions
 
-Choose Pickup, Dropoff or Either and draw a rectangle, polygon or freehand shape;
-the map then shows only the trips that match any region. Link joins an origin to a
-destination, and those two regions then count only through the link. Click selects,
-Shift-click selects several, Delete removes and Escape cancels. Choosing a type
-also changes the selected regions.
+The controls are in the side bar: time, regions and layers. Choose Pickup, Dropoff
+or Either and draw a rectangle, polygon or freehand shape; the map then shows only
+the trips that match any region. Link joins an origin to a destination, and those
+two regions then count only through the link. Click a region, or its row in the
+side bar, to select it; Shift-click selects several, Delete removes and Escape
+cancels. Choosing a type also changes the selected regions.
 
 ## Plots
 
@@ -27,7 +28,7 @@ zooms, dragging pans and a double click goes back.
 
 ## Heat map and time exploration
 
-The boxes at the top right of the map show or hide the trips and the heat map,
+The switches under Layers show or hide the trips and the heat map,
 which counts pickups, dropoffs or both, as chosen in the region type.
 
 Explore compares the current time range with the next ones, one step apart: a
