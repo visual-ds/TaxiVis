@@ -63,7 +63,7 @@ function isView(view: View): boolean {
     && (view.reference === undefined || ['none', 'around', 'before', 'years'].includes(view.reference))
     && [view.hoods, view.routes, view.straight, view.relative, view.flows, view.base].every((flag) => flag === undefined || typeof flag === 'boolean')
     && (map === undefined || (numbers(map.center, 2) && number(map.zoom)))
-    && (plots === undefined || (typeof plots.open === 'boolean' && ['series', 'histogram', 'scatter'].includes(plots.tab)
+    && (plots === undefined || (typeof plots.open === 'boolean' && ['series', 'histogram', 'scatter', 'unusual'].includes(plots.tab)
       && [plots.series, plots.bars].every((p) => text(p.attribute) && number(p.bins)) && text(plots.axes.x) && text(plots.axes.y)));
 }
 

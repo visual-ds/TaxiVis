@@ -78,7 +78,8 @@ export function App() {
     }
   }, []);
 
-  const hoods = views?.some((view) => view.showHoods) ?? false;
+  // The outlines of the neighborhoods, for their layer and for the list of what stands out.
+  const hoods = views?.some((view) => view.showHoods || (meta?.neighborhoods && view.plots?.tab === 'unusual')) ?? false;
   useEffect(() => {
     if (!hoods || outlines) return;
     fetchNeighborhoods().then(setOutlines, (reason: Error) => setError(`Cannot load the neighborhoods: ${reason.message}`));

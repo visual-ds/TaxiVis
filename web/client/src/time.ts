@@ -39,6 +39,15 @@ export function describeLength(range: TimeRange): string {
   return parts.filter(([n]) => n > 0).map(([n, unit]) => `${n} ${unit}${n === 1 ? '' : 's'}`).join(' ') || 'No time';
 }
 
+/** The whole days a range touches, and how many they are. */
+export function wholeDays(range: TimeRange): { days: TimeRange; count: number } {
+  const start = `${range.start.slice(0, 10)}T00:00`;
+  const midnight = `${range.end.slice(0, 10)}T00:00`;
+  // A range that ends at midnight does not touch the day that starts then.
+  const end = toMs(range.end) === toMs(midnight) && midnight > start ? midnight : shift(midnight, 24 * 60);
+  return { days: { start, end }, count: Math.round((toMs(end) - toMs(start)) / 86_400_000) };
+}
+
 /** Consecutive ranges, each a step after the one before. */
 export function steppedRanges(range: TimeRange, minutes: number, steps: number): TimeRange[] {
   return Array.from({ length: steps }, (_, i) => shiftRange(range, i * minutes));

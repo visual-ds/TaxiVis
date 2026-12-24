@@ -63,6 +63,32 @@ often an hour or a day of the data falls inside its own usual range: about 9 in 
 with the large dataset, holidays and storms included. A recurrent selection is
 not compared, and neither are the heat map and the histogram yet.
 
+## What stands out
+
+The Unusual tab, beside the plots, says where to look: the neighborhoods and hours
+of the day in view whose trips are far from what is usual, the largest differences
+first. Each row has the neighborhood, the hours, its trips hour by hour over the
+band of what is usual, the trips and what they usually are. Pointing at a row brings
+out the neighborhood on the map; clicking it queries that neighborhood in those
+hours, as a region compared with the same times as the list. The list is of the
+whole days the query touches, so it stays while one of its rows is looked into, and
+the next row replaces the region of the one before. It compares with the times
+chosen under Versus, or with the weeks around when that is Nothing, and counts
+pickups, dropoffs or both, as chosen in the region type.
+
+It reads the table of trips by neighborhood and hour, so it is of every trip,
+whatever the regions and filters, and takes 4 to 13 ms for a day. Every
+neighborhood is looked at over every stretch of 1 to 24 hours; one stands out when
+its trips are more than six ordinary deviations from their usual median, and
+neighboring stretches on the same side are joined (`server/Unusual.hpp`). That limit
+is high because so many stretches are looked at. `web_unusual_check [DATA.kdtrip
+NEIGHBORHOODS.txt RATE]` measures what it means: of 400 made-up ordinary days none
+gives a stretch; and of the 930 days of the large dataset, 56% give none and nine in
+ten give three or fewer. It also says what a sample of one trip in 24 can show: a
+neighborhood with 2,000 trips an hour that loses half of them from 4 to 8 PM is
+found nine times in ten, one with 1,000 trips four times in ten, and one with 500
+almost never. Days when the clock changes are not compared, nor more than 31 days.
+
 ## Regions
 
 Choose Pickup, Dropoff
@@ -208,6 +234,13 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
   days and `"pickup"` or `"dropoff"`, answers from the table below: `hours`, the
   trips in the data of each neighborhood in each of them as `counts`, in the order
   of the outlines, and those of everywhere else as `elsewhere`.
+- `POST /api/unusual` with `{start, end, ends, reference, limit?}`, a range of whole
+  hours of up to 31 days and comparable times as in `/api/aggregate`, answers the
+  `stretches` that stand out, the largest differences first and at most `limit` (20)
+  of the `found`: for each its `place` and `name`, `ends`, `start` and `end` in seconds
+  since the epoch, `trips` and `margin`, `usual`, how far `beyond` it and its `series`
+  hour by hour over the range. `clock` says that the clock changes in the range, and
+  then nothing is compared.
 - `POST /api/routes` with `{ranges, constraints?, filters?, limit?}` answers the
   routes of the animation, with `straight: true` also of the trips off the street map: uint32 trips selected, trips looked at, routes, those of
   them along the streets (first; the others are straight) and points; the points of each route as uint32; every point as float32 longitude,

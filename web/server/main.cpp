@@ -11,6 +11,7 @@
 #include "Neighborhoods.hpp"
 #include "PlaceHours.hpp"
 #include "Routes.hpp"
+#include "Unusual.hpp"
 #include <memory>
 #include "PopulatedDays.hpp"
 #include "third_party/httplib.h"
@@ -611,6 +612,81 @@ int main(int argc, char **argv)
                 for (size_t place = 0; place + 1 < placeHours->places(); ++place) counts.push_back(of(place));
                 return json::serialize(json::object{{"start", period.start}, {"hours", hours}, {"counts", std::move(counts)},
                                                     {"elsewhere", of(placeHours->places() - 1)}});
+            }, "application/json");
+        }
+
+        if (placeHours) {
+            // The neighborhoods and stretches of a range of whole hours whose trips are far from what is usual in the
+            // comparable times of "reference", the largest differences first; of every trip, whatever else it does.
+            post("/api/unusual", [&](const KdTrip &, const json::object &request) {
+                const Period period = parsePeriod(request);
+                const std::string ends = endsOf(request);
+                if (period.start % 3600 || period.end % 3600) throw BadRequest("unusual stretches need a range of whole hours");
+                const int64_t first = period.start / 3600;
+                const uint32_t hours = uint32_t(period.end / 3600 - first);
+                if (hours < 1 || hours > 24 * 31) throw BadRequest("unusual stretches need a range of 1 hour to 31 days");
+                const std::vector<std::vector<Period>> asked = parseReference(request, 1);
+                if (asked.empty()) throw BadRequest("unusual stretches need a reference");
+                const json::value *most = request.if_contains("limit");
+                const int64_t limit = most ? most->to_number<int64_t>() : 20;
+                if (limit < 1 || limit > 200) throw BadRequest("limit must be between 1 and 200");
+                // Where the clock changes, an hour is not the same hour a week later: such times are not compared.
+                const auto clock = [](uint32_t seconds) {
+                    const time_t at = seconds;
+                    struct tm local;
+                    localtime_r(&at, &local);
+                    return local.tm_gmtoff;
+                };
+                const bool changed = clock(period.start) != clock(period.end - 1);
+                std::vector<int64_t> shifts;
+                for (const std::vector<Period> &each : asked) {
+                    const Period &other = each.front();
+                    if (other.start % 3600 == 0 && other.end - other.start == period.end - period.start && clock(other.start) == clock(other.end - 1))
+                        shifts.push_back(int64_t(other.start / 3600) - first);
+                }
+                const HourCounts counts = [&](size_t place, bool dropoffs, int64_t from, int64_t to) -> uint32_t {
+                    if (to <= 0 || from >= int64_t(UINT32_MAX)) return 0;
+                    const uint32_t low = uint32_t(std::max<int64_t>(0, from)), high = uint32_t(std::min<int64_t>(UINT32_MAX, to));
+                    return dropoffs ? placeHours->dropoffs(place, low, high) : placeHours->pickups(place, low, high);
+                };
+                const size_t places = neighborhoods->size();
+                std::vector<Stretch> stretches;
+                size_t used = 0;
+                for (bool dropoffs : {false, true}) {
+                    if (changed || ends == (dropoffs ? "pickup" : "dropoff")) continue;
+                    const UnusualAnswer answer = unusualStretches(counts, places, dataset.rate, first, hours, shifts, dropoffs);
+                    stretches.insert(stretches.end(), answer.stretches.begin(), answer.stretches.end());
+                    used = answer.used;
+                }
+                std::stable_sort(stretches.begin(), stretches.end(), [](const Stretch &a, const Stretch &b) { return std::abs(a.away()) > std::abs(b.away()); });
+                json::array list;
+                for (size_t i = 0; i < stretches.size() && i < size_t(limit); ++i) {
+                    const Stretch &stretch = stretches[i];
+                    // Its hours over the whole range, with what is usual in each, to draw beside it.
+                    json::array values, median, low, high;
+                    std::vector<double> seen;
+                    for (uint32_t hour = 0; hour < hours; ++hour) {
+                        values.push_back(dataset.rate * counts(stretch.place, stretch.dropoffs, first + hour, first + hour + 1));
+                        seen.clear();
+                        for (int64_t shift : shifts) {
+                            bool any = false; // a time without trips anywhere says nothing
+                            for (size_t place = 0; place <= places && !any; ++place) any = counts(place, stretch.dropoffs, first + shift, first + shift + hours) > 0;
+                            if (any) seen.push_back(dataset.rate * counts(stretch.place, stretch.dropoffs, first + hour + shift, first + hour + shift + 1));
+                        }
+                        const Usual usual(seen);
+                        median.push_back(usual.known ? json::value(usual.median) : json::value(nullptr));
+                        low.push_back(usual.known ? json::value(usual.low) : json::value(nullptr));
+                        high.push_back(usual.known ? json::value(usual.high) : json::value(nullptr));
+                    }
+                    list.push_back(json::object{
+                        {"place", stretch.place}, {"name", neighborhoods->name(stretch.place)}, {"ends", stretch.dropoffs ? "dropoff" : "pickup"},
+                        {"start", stretch.from * 3600}, {"end", stretch.to * 3600}, {"trips", stretch.trips.value}, {"margin", marginValue(stretch.trips.margin)},
+                        {"usual", json::object{{"median", stretch.median}, {"low", stretch.low}, {"high", stretch.high}}}, {"beyond", stretch.beyond},
+                        {"series", json::object{{"values", std::move(values)}, {"median", std::move(median)}, {"low", std::move(low)}, {"high", std::move(high)}}}});
+                }
+                return json::serialize(json::object{
+                    {"start", period.start}, {"hours", hours}, {"clock", changed}, {"found", stretches.size()}, {"stretches", std::move(list)},
+                    {"references", json::object{{"asked", asked.size()}, {"used", used}, {"needed", kFewPeriods}}}});
             }, "application/json");
         }
 

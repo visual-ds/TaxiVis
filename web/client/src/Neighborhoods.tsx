@@ -30,7 +30,7 @@ interface Props {
 }
 
 /** The largest outline of a neighborhood, as the points of a region. */
-function outlineOf(feature: GeoJSON.Feature): LatLon[] {
+export function outlineOf(feature: GeoJSON.Feature): LatLon[] {
   const rings = (feature.geometry as GeoJSON.MultiPolygon).coordinates.map((polygon) => polygon[0]);
   const ring = rings.reduce((longest, each) => (each.length > longest.length ? each : longest));
   const [first, last] = [ring[0], ring[ring.length - 1]];
@@ -189,4 +189,20 @@ export function NeighborhoodLayer({ map, outlines, counts, ends, destinations, o
     </div>,
     map.getContainer(),
   );
+}
+
+/** The outline of one neighborhood, brought out over the map and its trips while something points at it. */
+export function PlaceOutline({ map, feature }: { map: MapLibre; feature: GeoJSON.Feature }) {
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    const again = () => redraw((n) => n + 1);
+    map.on('move', again);
+    return () => { map.off('move', again); };
+  }, [map]);
+  const rings = (feature.geometry as GeoJSON.MultiPolygon).coordinates.map((polygon) => polygon[0]);
+  const path = rings.map((ring) => `M${ring.map(([lon, lat]) => {
+    const point = map.project([lon, lat]);
+    return `${point.x} ${point.y}`;
+  }).join('L')}Z`).join('');
+  return createPortal(<svg className="spot" aria-hidden="true"><path d={path} /></svg>, map.getContainer());
 }

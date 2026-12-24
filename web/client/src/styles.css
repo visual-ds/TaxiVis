@@ -67,6 +67,8 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .regions .x { stroke: var(--ink); stroke-width: 1.5; }
 .regions text { font: 600 12px Inter, system-ui, sans-serif; fill: var(--ink); stroke: #fff; stroke-width: 3px; paint-order: stroke; }
 .regions { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
+.spot { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
+.spot path { fill: rgb(22 25 29 / 12%); stroke: var(--ink); stroke-width: 2.5; stroke-linejoin: round; }
 /* What a map has to say goes at its foot: the legend has the top. */
 .notice { position: absolute; z-index: 5; bottom: 14px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 6px 12px; border-radius: 7px; background: rgb(255 255 255 / 94%); box-shadow: 0 1px 4px rgb(0 0 0 / 20%); font-weight: 600; text-align: center; }
 .stage[data-playback='true'] .notice { bottom: 64px; }
@@ -172,6 +174,7 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .legend .result > div:first-child { padding-right: 22px; }
 .legend .result { display: grid; gap: 2px; }
 .legend .result > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.legend .result button { flex: none; white-space: nowrap; }
 .legend .result p { margin: 2px 0 0; color: var(--text); }
 .legend strong { font-size: 14px; color: var(--ink); }
 .legend .entry { display: grid; gap: 5px; padding-top: 8px; border-top: 1px solid var(--line); }
@@ -220,6 +223,39 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .tip strong { margin-right: 6px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .plots .message { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
 .sample { position: absolute; right: 30px; top: 6px; padding: 2px 8px; border-radius: 6px; background: rgb(255 255 255 / 90%); font-size: 12px; color: var(--muted); pointer-events: none; }
+
+/* ---- What stands out: a list in the place of the plot, as tall as it */
+.plots { container-type: inline-size; }
+.unusual { position: relative; height: 210px; padding: 0 16px 8px; overflow-y: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+.unusual[data-stale='true'] { opacity: 0.55; }
+.unusual .message { margin: 0; padding: 0 12%; text-align: center; font-size: 13px; }
+.unusual table { width: 100%; border-collapse: collapse; }
+.unusual caption { padding: 2px 0 6px; text-align: left; color: var(--muted); }
+.unusual caption b { font-weight: 600; color: var(--ink); }
+.unusual caption span { float: right; }
+.unusual thead th { position: sticky; top: 0; z-index: 1; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--line); background: #fff; font-weight: 400; text-align: left; white-space: nowrap; color: var(--muted); }
+.unusual tbody tr { cursor: pointer; }
+.unusual tbody tr:hover, .unusual tbody tr:focus-within { background: var(--track); }
+.unusual td, .unusual tbody th { height: 30px; padding: 0 10px 0 0; border-bottom: 1px solid #f0f2f3; white-space: nowrap; text-align: left; font-weight: 400; }
+.unusual tbody th button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 4px; border: 0; background: none; font-weight: 600; color: var(--ink); }
+.unusual .number { text-align: right; }
+.unusual .spark { width: 168px; }
+.unusual .spark svg { display: block; }
+.unusual .away { width: 150px; font-weight: 600; color: var(--ink); }
+.unusual .bar { display: inline-block; width: 72px; height: 8px; margin-right: 8px; vertical-align: middle; text-align: left; border-radius: 2px; background: var(--track); }
+.unusual .bar i { display: block; height: 100%; min-width: 2px; border-radius: 2px; }
+@container (max-width: 760px) {
+  .unusual .spark, .unusual .usually, .unusual caption span { display: none; }
+  .unusual .away { width: auto; }
+  .unusual .bar { width: 36px; }
+}
+@container (max-width: 520px) {
+  .plots nav .seg button { padding: 0 6px; white-space: nowrap; }
+  .unusual { padding: 0 10px 8px; }
+  .unusual .bar { display: none; }
+  .unusual td, .unusual tbody th, .unusual thead th { padding-right: 6px; }
+  .unusual td { white-space: normal; }
+}
 
 /* ---- Every attribute at once */
 .multiples { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; padding: 12px 16px; align-content: start; }

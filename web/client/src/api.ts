@@ -212,3 +212,36 @@ export async function fetchDestinations(
   const body = JSON.stringify({ ranges, constraints, filters, origin });
   return (await (await checked(await fetch('/api/neighborhoods', { method: 'POST', body, signal }))).json()).counts;
 }
+
+/** A neighborhood during some hours whose trips are far from what is usual there. */
+export interface UnusualStretch {
+  place: number; // its position among the neighborhoods
+  name: string;
+  ends: 'pickup' | 'dropoff'; // which end of the trips is counted
+  start: number; // seconds since the epoch
+  end: number;
+  trips: number; // the real trips, and half their 95% interval
+  margin: number | null;
+  usual: { median: number; low: number; high: number };
+  beyond: number; // ordinary deviations from the usual median
+  // The neighborhood hour by hour over the whole range, with what is usual in each.
+  series: { values: number[]; median: (number | null)[]; low: (number | null)[]; high: (number | null)[] };
+}
+
+export interface Unusual {
+  start: number; // of the range looked at, in seconds since the epoch
+  hours: number;
+  clock: boolean; // the clock changes in the range, so its hours are not compared
+  found: number; // stretches in all; `stretches` has the largest differences
+  stretches: UnusualStretch[];
+  references: References;
+}
+
+/**
+ * Where and when a range of whole hours is far from what is usual in the comparable times of `reference`: of every
+ * trip, by neighborhood, whatever the regions and filters.
+ */
+export async function fetchUnusual(range: TimeRange, ends: RegionType, reference: TimeRange[][], signal: AbortSignal): Promise<Unusual> {
+  const body = JSON.stringify({ ...range, ends, reference });
+  return (await checked(await fetch('/api/unusual', { method: 'POST', body, signal }))).json();
+}

@@ -7,7 +7,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
     web/run.sh      # y abrir http://127.0.0.1:8080
 
 **Ahora:** la versión web cubre la app Qt (fases 1 a 8) y empezó TaxiVis++: pasos 1
-a 3 hechos. **Sigue:** paso 4, la lista de lugares y horas inusuales.
+a 4 hechos. **Sigue:** paso 5, "días como este".
 
 ## Decisiones
 
@@ -114,7 +114,7 @@ Etapa 1. Números en los que se puede confiar
 
 Etapa 2. La herramienta dice dónde mirar
 - [x] 3. Tabla interna de barrio por hora
-- [ ] 4. Lista de lugares y horas inusuales; un clic abre esa consulta
+- [x] 4. Lista de lugares y horas inusuales; un clic abre esa consulta
 - [ ] 5. "Días como este"
 - [ ] 6. Prueba de robustez: ¿el hallazgo se mantiene si muevo un poco la región o la hora?
 
@@ -196,10 +196,39 @@ Cuentas de usuario, subida de datos y publicación en Internet.
   los de Qt.
 - Propinas por viaje y por milla: la web usa solo viajes con tarjeta, salvo que se
   pida lo contrario; Qt promedia sobre todos. Pago y pasajeros solo se filtran en la web.
-- "Versus" (comparar con lo usual) solo existe en la web.
+- "Versus" (comparar con lo usual) y la pestaña "Unusual" solo existen en la web.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: TaxiVis++, paso 4: lugares y horas inusuales
+
+- Pestaña "Unusual", junto a las gráficas: los barrios y horas del día consultado
+  que se apartan de lo usual, de mayor a menor diferencia. Cada fila trae el
+  barrio, las horas, su serie hora a hora sobre la banda de lo usual, los viajes y
+  lo que suelen ser.
+- Señalar una fila resalta el barrio en el mapa. Un clic lo abre como consulta:
+  el barrio como región, esas horas y la misma comparación. La lista es del día
+  entero, así que sigue ahí al volver, y la siguiente fila reemplaza la región de
+  la anterior.
+- Cómo decide: mira cada barrio en todos los tramos de 1 a 24 horas, contra las
+  mismas horas de las fechas comparables, y marca los que se alejan más de 6
+  desviaciones ordinarias de su mediana. Une los tramos vecinos del mismo signo.
+  Usa la tabla del paso 3: de 4 a 13 ms por día.
+- El límite es alto porque se miran miles de tramos. Medido con
+  `web_unusual_check`: en 400 días corrientes inventados no marca nada; en los 930
+  días del dataset grande, el 56 % no da nada y nueve de cada diez dan tres o menos.
+- Lo que la muestra de 1 en 24 deja ver: una caída a la mitad durante cuatro horas
+  se encuentra nueve de cada diez veces en un barrio de 2 000 viajes por hora,
+  cuatro de cada diez en uno de 1 000 y casi nunca en uno de 500.
+- Ejemplos: el lunes de Sandy, 28 diferencias (Midtown, todo el día, −73 %); un
+  martes cualquiera (16 de octubre de 2012), ninguna; San Patricio de 2012, East
+  Village de 3 a 9 PM, +56 %. En la semana de Sandy une "Midtown, del domingo
+  6 PM al miércoles 3 PM, −61 %".
+- Límites: es de todos los viajes, sin regiones ni filtros; no compara los días
+  con cambio de hora ni más de 31 días; los números de la lista cuentan los viajes
+  que empiezan en esas horas, y la consulta abierta solo los que también terminan
+  en ellas, así que pueden diferir un poco.
 
 ### 2026-12-24: TaxiVis++, paso 3: tabla de barrio por hora
 

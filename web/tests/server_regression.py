@@ -186,6 +186,37 @@ try:
     for bad in [{'ends': 'either'}, {'end': '2013-01-13T08:30'}, {'start': '2013-01-13T09:00', 'end': '2013-01-13T09:00'},
                 {'start': '2011-01-01T00:00', 'end': '2013-01-13T09:00'}, {'ends': None}]:
         assert get('/api/hours', {'start': '2013-01-13T08:00', 'end': '2013-01-13T09:00', 'ends': 'pickup', **bad})[0] == 400, bad
+    # Unusual stretches, from the same table: the morning against four stretches of the night stands out as busier.
+    def span(first, last):
+        return {'start': f'2013-01-13T{first:02d}:00', 'end': f'2013-01-13T{last:02d}:00'}
+
+    night = [[span(h, h + 2)] for h in (2, 3, 4, 5)]
+    status, body = get('/api/unusual', {**span(8, 10), 'ends': 'pickup', 'reference': night})
+    found = json.loads(body)
+    assert status == 200 and found['hours'] == 2 and found['clock'] is False and found['references'] == {'asked': 4, 'used': 4, 'needed': 4}
+    assert 3 <= found['found'] == len(found['stretches']) <= 132
+    away = [abs(each['trips'] - each['usual']['median']) for each in found['stretches']]
+    assert away == sorted(away, reverse=True) and away[-1] >= 10            # the largest differences first, none of a handful
+    for each in found['stretches']:
+        assert each['ends'] == 'pickup' and each['trips'] > each['usual']['high'] and each['beyond'] > 6 and each['margin'] == 0
+        assert found['start'] <= each['start'] < each['end'] <= found['start'] + 7200
+        assert len(each['series']['values']) == len(each['series']['median']) == 2 and each['name']
+    first = found['stretches'][0]
+    by_hour = json.loads(get('/api/hours', {**span(8, 10), 'ends': 'pickup'})[1])['counts'][first['place']]
+    assert first['series']['values'] == by_hour and first['trips'] == sum(by_hour[(first['start'] - found['start']) // 3600:(first['end'] - found['start']) // 3600])
+    assert len(json.loads(get('/api/unusual', {**span(8, 10), 'ends': 'pickup', 'reference': night, 'limit': 1})[1])['stretches']) == 1
+    both = json.loads(get('/api/unusual', {**span(8, 10), 'ends': 'either', 'reference': night})[1])
+    assert {each['ends'] for each in both['stretches']} == {'pickup', 'dropoff'} and both['found'] > found['found']
+    # Other days have no trips here, so nothing says what is usual; and a day without them all is no reference.
+    weeks = [[{'start': f'2013-01-{day:02d}T00:00', 'end': f'2013-01-{day + 1:02d}T00:00'}] for day in (6, 20, 27)]
+    alone = json.loads(get('/api/unusual', {**day, 'ends': 'pickup', 'reference': weeks})[1])
+    assert alone['references'] == {'asked': 3, 'used': 0, 'needed': 4} and alone['stretches'] == [] and alone['found'] == 0
+    # The clock went forward on March 10: its hours are not those of other weeks.
+    spring = {'start': '2013-03-10T00:00', 'end': '2013-03-11T00:00'}
+    assert json.loads(get('/api/unusual', {**spring, 'ends': 'pickup', 'reference': weeks})[1])['clock'] is True
+    for bad in [{'reference': []}, {'reference': None}, {'ends': 'x'}, {'end': '2013-01-13T09:30'}, {'end': '2013-03-01T00:00'}, {'limit': 0},
+                {'limit': 201}, {'reference': [[span(2, 4), span(3, 5)]]}]:
+        assert get('/api/unusual', {**span(8, 10), 'ends': 'pickup', 'reference': night, **bad})[0] == 400, bad
     # Routes along the streets: each trip within its own times.
     morning = {'start': '2013-01-13T08:00', 'end': '2013-01-13T09:00'}
     status, body = get('/api/routes', morning)

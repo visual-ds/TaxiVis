@@ -1,16 +1,19 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { fetchDestinations, fetchHeatMap, fetchNeighborhoodCounts, fetchPlot, fetchRoutes, fetchTrips, type HeatMap, type NeighborhoodCounts, type References, type Routes, type TimeRange, type Trips } from './api';
+import {
+  fetchDestinations, fetchHeatMap, fetchNeighborhoodCounts, fetchPlot, fetchRoutes, fetchTrips, type HeatMap, type NeighborhoodCounts, type References,
+  type Routes, type TimeRange, type Trips, type UnusualStretch,
+} from './api';
 import { Dataset, type UsualValue } from './estimate';
 import { Legend } from './Legend';
 import { MapView, ZOOM_OFFSET, type Camera, type MapHandle } from './MapView';
 import { Playback } from './Playback';
-import { NeighborhoodLayer } from './Neighborhoods';
+import { NeighborhoodLayer, outlineOf, PlaceOutline } from './Neighborhoods';
 import { Plots, type PlotState } from './Plots';
 import { RegionEditor } from './RegionEditor';
 import { TOOL_HINT } from './RegionTools';
-import { addRegion, constraints, type LatLon } from './regions';
-import { describePeriods, referenceRanges, type Recurrence } from './time';
+import { addRegion, constraints, remove, type LatLon } from './regions';
+import { describePeriods, referenceRanges, textAt, type Recurrence, type ReferenceKind } from './time';
 import type { ViewState } from './view';
 
 /** What the rest of the page needs of a view's results. */
@@ -53,7 +56,11 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
   const [start] = useState(() => ({ camera: view.camera, plots: view.plots })); // as the view was made
 
   const change = useCallback((patch: Partial<ViewState>) => onChange(id, patch), [onChange, id]);
-  const register = useCallback((map: MapLibre | null) => onMap(id, map), [onMap, id]);
+  const shown = useRef<MapLibre | null>(null);
+  const register = useCallback((map: MapLibre | null) => {
+    shown.current = map;
+    onMap(id, map);
+  }, [onMap, id]);
   const moved = useCallback((camera: Camera) => change({ camera }), [change]);
   const plotted = useCallback((plots: PlotState) => onPlots(id, plots), [onPlots, id]);
   const measured = useCallback((extent: [number, number] | null) => onExtent(id, extent), [onExtent, id]);
@@ -151,9 +158,34 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
   const total = trips?.total ?? null;
   useEffect(() => onSummary(id, { total }), [onSummary, id, total]);
 
-  const shown = error ?? (active ? alert : null);
+  // What stands out: the neighborhood under the pointer in the list is brought out on the map, and a row
+  // becomes the query of that neighborhood in its hours, compared as the list compared it.
+  const [spot, setSpot] = useState<number | null>(null);
+  const listed = useRef<number | null>(null); // the region the list made before, which the next one replaces
+  const openStretch = useCallback((found: UnusualStretch, kind: ReferenceKind) => {
+    if (!outlines) return;
+    const { graph: before } = latest.current;
+    const made = listed.current;
+    const cleared = made !== null && before.regions.some((region) => region.id === made) ? remove(before, new Set([made])) : before;
+    listed.current = cleared.nextId;
+    const outline = outlineOf(outlines.features[found.place]);
+    change({
+      ranges: [{ start: textAt(found.start), end: textAt(found.end) }], recurrence: null, reference: kind,
+      graph: addRegion(cleared, found.ends, outline), selection: new Set([cleared.nextId]),
+    });
+    setSpot(null);
+    // Into view, when it is somewhere else.
+    const lat = outline.reduce((sum, point) => sum + point[0], 0) / outline.length, lon = outline.reduce((sum, point) => sum + point[1], 0) / outline.length;
+    if (shown.current && !shown.current.getBounds().contains([lon, lat])) shown.current.easeTo({ center: [lon, lat] });
+  }, [outlines, change]);
+  const listing = useMemo(
+    () => ({ type, reference: view.reference, ready: !!outlines, onOpen: openStretch, onPoint: setSpot }),
+    [type, view.reference, outlines, openStretch],
+  );
+
+  const wrong = error ?? (active ? alert : null);
   // One thing at a time over the map: what went wrong, what the selection lacks, or how the tool in hand draws.
-  const notice = shown ? null
+  const notice = wrong ? null
     : !busy && routes?.count === 0 && !!trips?.total
       ? (straightRoutes ? 'None of these trips can be animated' : 'None of these trips is on Manhattan’s streets: turn on “Outside Manhattan” in the legend')
       : !busy && trips?.total === 0 ? (graph.regions.length || filters.length ? 'No trips match this selection' : 'No trips in this time range')
@@ -179,6 +211,7 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
                   map={ready} outlines={outlines} counts={hoodCounts} ends={type}
                   destinations={hoodFlows ? destinations : undefined} onRegion={fromNeighborhood}
                 />}
+              {spot !== null && outlines?.features[spot] && <PlaceOutline map={ready} feature={outlines.features[spot]} />}
               <RegionEditor
                 map={ready} active={active} graph={graph} selection={view.selection} tool={view.tool} type={type}
                 onGraph={(next) => change({ graph: next })} onSelection={(selection) => change({ selection })} onTool={(tool) => change({ tool })}
@@ -193,13 +226,13 @@ export function MapPane({ view, number, active, alone, outlines, alert, plotsLin
         {routes && routes.count > 0 && (
           <Playback routes={routes} start={ranges.map((r) => r.start).sort()[0]} map={handle} trail={trail} onTrail={setTrail} />
         )}
-        {shown && <div className="notice error" role="alert">{shown}</div>}
+        {wrong && <div className="notice error" role="alert">{wrong}</div>}
         {notice && <div className="notice">{notice}</div>}
-        {!shown && !notice && active && view.tool !== 'select' && <div className="notice hint">{TOOL_HINT[view.tool]}</div>}
+        {!wrong && !notice && active && view.tool !== 'select' && <div className="notice hint">{TOOL_HINT[view.tool]}</div>}
       </div>
       <Plots
         ranges={ranges} graph={graph} filters={filters} reference={reference} onRange={(range) => onQuery(id, [range])} initial={start.plots} onState={plotted}
-        state={plotsLinked ? view.plots : undefined} yRange={yRange} onExtent={measured}
+        state={plotsLinked ? view.plots : undefined} yRange={yRange} onExtent={measured} unusual={listing}
         onFilter={(filter, add) => change({ filters: [...filters.filter((f) => add || f.attribute !== filter.attribute), filter] })}
       />
     </section>

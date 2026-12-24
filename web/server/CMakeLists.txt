@@ -24,6 +24,12 @@ if(BUILD_TESTING)
     target_include_directories(web_place_hours_check PRIVATE ../../src/TaxiVis ${Boost_INCLUDE_DIRS})
     target_link_libraries(web_place_hours_check PRIVATE Boost::iostreams Boost::json Threads::Threads)
     add_test(NAME web_place_hours_check COMMAND web_place_hours_check ${SAMPLE} ${CMAKE_CURRENT_SOURCE_DIR}/../../data/neighborhoods.txt)
+    # Whether the search for unusual stretches tells what is planted from what is chance.
+    add_executable(web_unusual_check ../tests/unusual_check.cpp)
+    target_compile_features(web_unusual_check PRIVATE cxx_std_17)
+    target_include_directories(web_unusual_check PRIVATE ../../src/TaxiVis ${Boost_INCLUDE_DIRS})
+    target_link_libraries(web_unusual_check PRIVATE Boost::iostreams Boost::json Threads::Threads)
+    add_test(NAME web_unusual_check COMMAND web_unusual_check)
     # The desktop application is the reference for queries, plots, map layers and routes.
     find_package(Qt6 REQUIRED COMPONENTS Test)
     foreach(check query plot heat route)

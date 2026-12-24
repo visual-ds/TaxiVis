@@ -1,10 +1,11 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { fetchPlot, type Filter, type PlotData, type PlotRequest, type TimeRange } from './api';
+import { fetchPlot, type Filter, type PlotData, type PlotRequest, type TimeRange, type UnusualStretch } from './api';
 import { AllPlots } from './AllPlots';
 import { Chart, type Mark } from './Chart';
 import { Dataset } from './estimate';
-import { describeGroup, GROUP_COLORS, groupedConstraints, type Graph } from './regions';
-import { describeElapsed, describeInstant, elapsedTicks, nameRange, textAt, timeTicks } from './time';
+import { describeGroup, GROUP_COLORS, groupedConstraints, type Graph, type RegionType } from './regions';
+import { describeElapsed, describeInstant, elapsedTicks, nameRange, textAt, timeTicks, type ReferenceKind } from './time';
+import { UnusualList } from './Unusual';
 
 interface Attribute {
   name: string; // in the server
@@ -42,7 +43,7 @@ const SCATTER: Attribute[] = [
 ];
 const axisOf = (list: Attribute[], name: string) => list.find((a) => a.name === name)!.axis;
 
-type Tab = PlotData['plot'];
+type Tab = PlotData['plot'] | 'unusual'; // the plots, and the list of what stands out
 
 /** What the panel shows, to keep it in links. */
 export interface PlotState {
@@ -58,6 +59,16 @@ const TABS: { tab: Tab; label: string }[] = [
   { tab: 'histogram', label: 'Histogram' },
   { tab: 'scatter', label: 'Scatter Plot' },
 ];
+const UNUSUAL = { tab: 'unusual' as const, label: 'Unusual' };
+
+/** What the list of unusual places and hours needs of the view it belongs to. */
+export interface Listing {
+  type: RegionType; // which end of the trips is counted
+  reference: ReferenceKind; // what the view is compared with
+  ready: boolean; // a row can be opened
+  onOpen: (stretch: UnusualStretch, reference: ReferenceKind) => void;
+  onPoint: (place: number | null) => void;
+}
 
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 
@@ -84,16 +95,20 @@ interface Props {
   onState?: (state: PlotState) => void;
   yRange?: [number, number]; // a vertical scale shared with other plots
   onExtent?: (extent: [number, number] | null) => void; // the vertical scale of its own data
+  unusual?: Listing; // with it, a tab lists the neighborhoods and hours that stand out
 }
 
 const AT_FIRST: PlotState = {
   open: true, tab: 'series', series: { attribute: 'trips', bins: 24 }, bars: { attribute: 'fare', bins: 50 }, axes: { x: 'distance', y: 'fare' },
 };
 
-export function Plots({ ranges, graph, filters, compare = false, reference, emphasis, onRange, onFilter, initial, state, onState, yRange, onExtent }: Props) {
+export function Plots({ ranges, graph, filters, compare = false, reference, emphasis, onRange, onFilter, initial, state, onState, yRange, onExtent, unusual }: Props) {
   const [mine, setMine] = useState(initial ?? AT_FIRST);
   const current = state ?? mine;
-  const { open, tab, series, bars, axes } = current;
+  const { open, series, bars, axes } = current;
+  const listed = current.tab === 'unusual' && !!unusual; // the list instead of a plot
+  const tab = current.tab === 'unusual' ? 'series' : current.tab; // the plot, when there is one
+  const [listing, setListing] = useState(false); // the list is on its way
   const update = (patch: Partial<PlotState>) => {
     const next = { ...current, ...patch };
     setMine(next);
@@ -119,7 +134,7 @@ export function Plots({ ranges, graph, filters, compare = false, reference, emph
   const own = tab === 'histogram' ? filters.filter((f) => f.attribute === bars.attribute) : [];
   const query = JSON.stringify([ranges, groupedConstraints(graph), filters.filter((f) => !own.includes(f)), compare, request]);
   useEffect(() => {
-    if (!open) return;
+    if (!open || listed) return;
     const controller = new AbortController();
     const [when, constraints, limits, each, what] = JSON.parse(query);
     fetchPlot(when, constraints, limits, each, what, controller.signal).then(
@@ -129,7 +144,7 @@ export function Plots({ ranges, graph, filters, compare = false, reference, emph
       },
     );
     return () => controller.abort();
-  }, [open, query]);
+  }, [open, query, listed]);
 
   const error = failure?.query === query ? failure.message : null;
   // While a query runs, the previous plot of the same kind stays, faded.
@@ -138,42 +153,47 @@ export function Plots({ ranges, graph, filters, compare = false, reference, emph
   const change = tab === 'series' ? setSeries : setBars;
 
   return (
-    <section className="plots" aria-label="Plots" aria-busy={open && !error && result?.query !== query}>
+    <section className="plots" aria-label="Plots" aria-busy={open && (listed ? listing : !error && result?.query !== query)}>
       <nav>
         <div className="seg" role="tablist">
-          {TABS.map((t) => (
-            <button key={t.tab} type="button" role="tab" aria-selected={open && tab === t.tab} onClick={() => update({ tab: t.tab, open: true })}>
+          {[...TABS, ...(unusual ? [UNUSUAL] : [])].map((t) => (
+            <button
+              key={t.tab} type="button" role="tab" aria-selected={open && (listed ? t.tab === 'unusual' : tab === t.tab)}
+              title={t.tab === 'unusual' ? 'The neighborhoods and hours far from what is usual: where to look' : undefined}
+              onClick={() => update({ tab: t.tab, open: true })}
+            >
               {t.label}
             </button>
           ))}
         </div>
-        {open && tab !== 'scatter' && (
+        {open && listed && <span className="note">A row queries that neighborhood in those hours</span>}
+        {open && !listed && tab !== 'scatter' && (
           <>
             <Choice label="Attribute" list={tab === 'series' ? SERIES : HISTOGRAM} value={settings.attribute}
               onChange={(attribute) => change({ ...settings, attribute })} />
             <Bins key={tab} value={settings.bins} onChange={(bins) => change({ ...settings, bins })} />
           </>
         )}
-        {open && tab === 'scatter' && (
+        {open && !listed && tab === 'scatter' && (
           <>
             <Choice label="Horizontal" list={SCATTER} value={axes.x} onChange={(x) => setAxes({ ...axes, x })} />
             <Choice label="Vertical" list={SCATTER} value={axes.y} onChange={(y) => setAxes({ ...axes, y })} />
           </>
         )}
-        {open && tipped && (
+        {open && !listed && tipped && (
           <label className="tips" title="Cash trips almost never record a tip, so they would count as trips without one">
             <input type="checkbox" checked={!current.allTips} onChange={(e) => update({ allTips: !e.target.checked })} />
             Card trips only
           </label>
         )}
-        {open && !compare && shown && shown.data.groups.some((g) => g.group >= 0) && (
+        {open && !listed && !compare && shown && shown.data.groups.some((g) => g.group >= 0) && (
           <ul className="groups" aria-label="Groups">
             {shown.data.groups.map(({ group }) => (
               <li key={group}><i style={{ background: plotColor(group) }} />{group} · {describeGroup(graph, group)}</li>
             ))}
           </ul>
         )}
-        {open && !compare && tab !== 'scatter' && onRange && onFilter && (
+        {open && !listed && !compare && tab !== 'scatter' && onRange && onFilter && (
           <button type="button" className="all" title="A small plot of every attribute, side by side" onClick={() => setAll(true)}>All attributes</button>
         )}
         {all && tab !== 'scatter' && onRange && onFilter && (
@@ -182,20 +202,29 @@ export function Plots({ ranges, graph, filters, compare = false, reference, emph
             onRange={onRange} onFilter={onFilter} onClose={() => setAll(false)}
           />
         )}
-        {open && shown?.data.plot === 'series' && shown.data.references && (
+        {open && !listed && shown?.data.plot === 'series' && shown.data.references && (
           <span className="versus" data-testid="references" title="Dashed: the median of the times compared with. Band: the range an ordinary one stays in, 3.5 robust deviations to each side.">
             {shown.data.references.used < shown.data.references.needed
               ? `Only ${shown.data.references.used} of the ${shown.data.references.asked} times to compare with have trips: too few to say what is usual`
               : `Band: the usual range, from ${shown.data.references.used} comparable times`}
           </span>
         )}
-        {open && shown && <span className="note">{tab === 'series' && onRange ? 'Drag across the plot to query that time'
+        {open && !listed && shown && <span className="note">{tab === 'series' && onRange ? 'Drag across the plot to query that time'
           : tab === 'histogram' && onFilter ? 'Drag across the plot to filter the trips; with Shift, to add a range' : ''}</span>}
         {!compare && <button type="button" className="toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? 'Hide plots' : 'Show plots'}
         </button>}
       </nav>
-      {open && (
+      {open && listed && unusual && (
+        <UnusualList
+          ranges={ranges} type={unusual.type} reference={unusual.reference} ready={unusual.ready} onPoint={unusual.onPoint} onBusy={setListing}
+          onOpen={(stretch, kind) => {
+            update({ tab: 'series' }); // to see it against what is usual
+            unusual.onOpen(stretch, kind);
+          }}
+        />
+      )}
+      {open && !listed && (
         <div className="chart" data-stale={!!shown && shown.query !== query}>
           {shown && <Plot
             request={shown.request} data={shown.data} compared={shown.compared} bands={own} emphasis={emphasis}
