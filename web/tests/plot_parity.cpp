@@ -121,7 +121,9 @@ int main(int argc, char **argv) {
             bars.recomputePlots();
             settle();
 
-            const auto series = timeSeries(trips, groups, t0, t1, bins);
+            const Members members = membersOf(trips, groups);
+            std::map<int, std::vector<Slot>> series;
+            for (const auto &group : members) series[group.first] = timeSeries(group.second, t0, t1, bins);
             auto timePlot = temporal.findChild<ExtendedPlotWidget*>();
             for (const Attribute &attribute : kSeries) {
                 temporal.findChild<QComboBox*>("attributeComboBox")->setCurrentText(attribute.label);
@@ -140,7 +142,7 @@ int main(int argc, char **argv) {
             auto barPlot = bars.findChild<ExtendedHistogram*>();
             for (const Attribute &attribute : kHistogram) {
                 bars.findChild<QComboBox*>("attributeComboBox")->setCurrentText(attribute.label);
-                const Histogram result = histogram(trips, groups, histogramAttributes().at(attribute.name), bins);
+                const Histogram result = histogram(members, histogramAttributes().at(attribute.name), bins);
                 require(barPlot->plottableCount() == int(result.counts.size()), "Histogram groups");
                 const auto labels = qSharedPointerDynamicCast<QCPAxisTickerText>(barPlot->xAxis->ticker())->ticks();
                 require(labels.first().startsWith("[" + QString::number(result.low, 'f', 1) + ","), "Histogram bounds");
@@ -164,7 +166,7 @@ int main(int argc, char **argv) {
             require(pointPlot->graphCount() == int(groups.size()), "Scatter groups");
             for (int g = 0; g < pointPlot->graphCount(); ++g) {
                 std::vector<std::pair<double, double>> mine, theirs;
-                for (const auto *trip : tripsInGroup(trips, groups.at(groupOf(pointPlot->graph(g)->pen().color()))))
+                for (const auto *trip : members.at(groupOf(pointPlot->graph(g)->pen().color())))
                     mine.push_back({comparable(x.name, scatterAttributes().at(x.name)(*trip), false),
                                     comparable(y.name, scatterAttributes().at(y.name)(*trip), false)});
                 for (const auto &point : *pointPlot->graph(g)->data())

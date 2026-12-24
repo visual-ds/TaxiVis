@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 
 type Range = [low: number, high: number];
 
@@ -18,6 +18,7 @@ interface Props {
   yLabel: string;
   marks: Mark[];
   color: (group: number) => string;
+  name?: (group: number) => string; // for the tooltip, instead of the vertical axis
   title: (index: number) => string; // of a position of the lines or bars
   ticks?: (from: number, to: number, count: number) => Tick[]; // of the horizontal axis
   /** With it, dragging picks a horizontal range; without it, dragging pans and the wheel zooms. */
@@ -39,7 +40,8 @@ function roundTicks([low, high]: Range, count: number): Tick[] {
 }
 
 export function Chart(props: Props) {
-  const { x, y, xLabel, yLabel, marks, color, title, ticks, onSelect } = props;
+  const { x, y, xLabel, yLabel, marks, color, name, title, ticks, onSelect } = props;
+  const clip = useId();
   const box = useRef<SVGSVGElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -146,7 +148,7 @@ export function Chart(props: Props) {
       return {
         x: px,
         y: py,
-        body: <><div><strong>{format.format(best.x)}</strong>{xLabel}</div><div><strong>{format.format(best.y)}</strong>{yLabel}</div></>,
+        body: <>{name && <p>{name(best.group)}</p>}<div><strong>{format.format(best.x)}</strong>{xLabel}</div><div><strong>{format.format(best.y)}</strong>{yLabel}</div></>,
         mark: <circle cx={px} cy={py} r={RADIUS + 2} fill="none" stroke="#1d2329" strokeWidth={1.5} />,
       };
     }
@@ -165,7 +167,7 @@ export function Chart(props: Props) {
         <>
           <p>{title(index)}</p>
           {marks.map((mark) => (
-            <div key={mark.group}><i style={{ background: color(mark.group) }} /><strong>{format.format(mark.y[index])}</strong>{yLabel}</div>
+            <div key={mark.group}><i style={{ background: color(mark.group) }} /><strong>{format.format(mark.y[index])}</strong>{name ? name(mark.group) : yLabel}</div>
           ))}
         </>
       ),
@@ -202,7 +204,7 @@ export function Chart(props: Props) {
         onPointerLeave={() => setPointer(null)}
         onDoubleClick={() => setView(null)}
       >
-        <clipPath id="plot-area"><rect x={MARGIN.left} y={0} width={width} height={MARGIN.top + height + 1} /></clipPath>
+        <clipPath id={clip}><rect x={MARGIN.left} y={0} width={width} height={MARGIN.top + height + 1} /></clipPath>
         {yTicks.map((tick) => (
           <g key={tick.at}>
             <line className="grid" x1={MARGIN.left} x2={MARGIN.left + width} y1={toY(tick.at)} y2={toY(tick.at)} />
@@ -218,7 +220,7 @@ export function Chart(props: Props) {
         ))}
         {xLabel && <text className="label" x={MARGIN.left + width / 2} y={size.height - 6} textAnchor="middle">{xLabel}</text>}
         <text className="label" transform={`translate(14 ${MARGIN.top + height / 2}) rotate(-90)`} textAnchor="middle">{yLabel}</text>
-        <g clipPath="url(#plot-area)">
+        <g clipPath={`url(#${clip})`}>
           {marks.map((mark) => {
             if (mark.kind === 'points') return null;
             const ink = color(mark.group);
@@ -242,7 +244,7 @@ export function Chart(props: Props) {
             />
           )}
         </g>
-        {marks.length > 1 && marks.map((mark) => mark.kind === 'line' && (
+        {marks.length > 1 && !name && marks.map((mark) => mark.kind === 'line' && (
           <text key={mark.group} className="number" x={MARGIN.left + width + 6} y={toY(mark.y[mark.y.length - 1])} dy="0.35em">{mark.group}</text>
         ))}
       </svg>

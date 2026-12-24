@@ -6,7 +6,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 
     web/run.sh      # y abrir http://127.0.0.1:8080
 
-**Ahora:** fase 3 terminada. **Sigue:** fase 4, Explore y mapa de calor.
+**Ahora:** fase 4 terminada. **Sigue:** fase 5, resto de la herramienta.
 
 ## Decisiones
 
@@ -46,12 +46,13 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
 - [x] Scatter
 - [x] Tests: `web_plot_parity` (comparación con los widgets de Qt) y navegador
 
-## Fase 4. Explore y mapa de calor
+## Fase 4. Explore y mapa de calor ✅
 
-- [ ] Mapa de calor
-- [ ] Explore: varios intervalos en paralelo con escala común
-- [ ] Selección recurrente (años, meses, días, horas)
-- [ ] Reproducir la figura 12 del paper (huracán Sandy)
+- [x] Mapa de calor
+- [x] Explore: varios intervalos en paralelo con escala común
+- [x] Selección recurrente (años, meses, días, horas)
+- [x] Reproducir la figura 12 del paper (huracán Sandy)
+- [x] Tests: `web_heat_parity` (píxeles iguales a los de Qt), API y navegador
 
 ## Fase 5. Resto de la herramienta
 
@@ -84,9 +85,26 @@ Animación de viajes, cuentas de usuario, subida de datos y publicación en Inte
   20 000 puntos, repartidos; los ejes cubren todos los viajes.
 - La serie dibuja cada valor en el centro de su intervalo; Qt, al inicio.
 - 24 intervalos en la serie y 50 en el histograma al abrir (10 en Qt).
+- La escala del mapa de calor va de "fewer" a "more", sin números: cada color suma
+  los viajes de los lugares cercanos, y los números de la barra de Qt no son
+  exactos. Falta la escala normalizada (tecla N en Qt).
+- Explore compara hasta 10 intervalos (12 en Qt), uno por color disponible. De
+  una selección recurrente con más periodos muestra los 10 primeros y lo avisa.
+- En la selección recurrente, otro clic quita una casilla; en Qt, el clic derecho
+  vacía la fila.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-24: fase 4
+
+- Figura 12 del paper: Explore desde el 28 de octubre de 2012, 7 pasos de un día.
+  El lunes casi no hay taxis y el sur de Manhattan no se recupera hasta el sábado.
+- Figura 11: selección recurrente con 2011 y 2012, mayo, lunes. Los dos Memorial
+  Day tienen unos 14 000 viajes; los otros lunes, entre 19 000 y 20 500.
+- Los mapas de calor coinciden con los de Qt (menos del 0,2 % de píxeles
+  distintos, por redondeo). Con el dataset grande, 40 ms un día y 55 ms un mes;
+  la semana de Sandy aparece en 0,2 s.
 
 ### 2026-12-24: unidades en la app Qt
 

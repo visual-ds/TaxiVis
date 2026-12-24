@@ -32,6 +32,67 @@ export function rangeError(range: TimeRange): string | null {
   return range.start > range.end ? 'Start is after end' : null;
 }
 
+/** Consecutive ranges, each a step after the one before. */
+export function steppedRanges(range: TimeRange, minutes: number, steps: number): TimeRange[] {
+  return Array.from({ length: steps }, (_, i) => shiftRange(range, i * minutes));
+}
+
+/** Numbered as on a calendar; weekdays from Monday, 0, to Sunday, 6. */
+export interface Recurrence {
+  years: number[];
+  months: number[]; // 1 to 12
+  weekdays: number[]; // none means all
+  hours: number[]; // none means all
+}
+
+export function recurrenceOf(day: string): Recurrence {
+  const date = new Date(toMs(`${day}T00:00`));
+  return { years: [date.getUTCFullYear()], months: [date.getUTCMonth() + 1], weekdays: [(date.getUTCDay() + 6) % 7], hours: [] };
+}
+
+/**
+ * The periods of a recurrence, as in the desktop's recurrent selection: runs of
+ * hours within each day, or of whole days. They end one second before the next hour.
+ */
+export function recurrentRanges({ years, months, weekdays, hours }: Recurrence): TimeRange[] {
+  const DAY = 24 * 3_600_000;
+  const days: number[] = [];
+  for (const year of [...years].sort((a, b) => a - b)) {
+    for (const month of [...months].sort((a, b) => a - b)) {
+      for (let day = Date.UTC(year, month - 1, 1); new Date(day).getUTCMonth() === month - 1; day += DAY) {
+        if (!weekdays.length || weekdays.includes((new Date(day).getUTCDay() + 6) % 7)) days.push(day);
+      }
+    }
+  }
+  const runs = (values: number[], step: number) =>
+    values.reduce<[number, number][]>((list, value) => {
+      const last = list.at(-1);
+      if (last && value === last[1] + step) last[1] = value;
+      else list.push([value, value]);
+      return list;
+    }, []);
+  const range = (start: number, end: number) => ({ start: toText(start), end: new Date(end - 1000).toISOString().slice(0, 19) });
+  const hourRuns = runs([...new Set(hours)].sort((a, b) => a - b), 1);
+  if (!hours.length || new Set(hours).size === 24) return runs(days, DAY).map(([first, last]) => range(first, last + DAY));
+  return days.flatMap((day) => hourRuns.map(([first, last]) => range(day + first * 3_600_000, day + (last + 1) * 3_600_000)));
+}
+
+/** Short name of a range: the day when it is whole, otherwise its times too. */
+export function nameRange({ start, end }: TimeRange): string {
+  const format = (time: string, options: Intl.DateTimeFormatOptions) => new Date(toMs(time)).toLocaleString('en-US', { timeZone: 'UTC', ...options });
+  const day = (time: string) => format(time, { weekday: 'short', month: 'short', day: 'numeric' });
+  const clock = (time: string) => format(time, { hour: 'numeric', minute: '2-digit' });
+  const seconds = (toMs(end) - toMs(start)) / 1000;
+  if (clock(start) === '12:00 AM' && (seconds === 86_400 || seconds === 86_399)) return `${day(start)}, ${format(start, { year: 'numeric' })}`;
+  if (start.slice(0, 10) === end.slice(0, 10)) return `${day(start)}, ${clock(start)} – ${clock(end)}`;
+  return `${day(start)}, ${clock(start)} – ${day(end)}, ${clock(end)}`;
+}
+
+export function describePeriods(ranges: TimeRange[]): string {
+  if (ranges.length === 1) return describe(ranges[0]);
+  return `${ranges.length} periods, ${describe({ start: ranges[0].start, end: ranges[ranges.length - 1].end })}`;
+}
+
 export function describe(range: TimeRange): string {
   const format = (time: string) =>
     new Date(toMs(time)).toLocaleString('en-US', {
@@ -96,4 +157,44 @@ export function timeTicks(start: number, end: number, count: number): { at: numb
     if (step >= 1440) return { at: instant(wall), lines: [day, label(wall, { weekday: 'short' })] };
     return { at: instant(wall), lines: [label(wall, { hour: 'numeric', minute: '2-digit' }), day] };
   });
+}
+
+// ---- Ranges compared from a common start, in seconds from it
+
+/** The clock when all the ranges start at the same time of day; otherwise, the time since the start. */
+function elapsedClock(ranges: TimeRange[]) {
+  const same = ranges.every((r) => r.start.slice(11, 16) === ranges[0].start.slice(11, 16));
+  const offset = same ? (toMs(ranges[0].start) / 1000) % 86_400 : 0;
+  return {
+    offset,
+    label(at: number): { day: string; time: string } {
+      const minutes = Math.round((at + offset) / 60);
+      const inDay = minutes % 1440;
+      return {
+        day: `Day ${Math.floor(minutes / 1440) + 1}`,
+        time: same
+          ? new Date(inDay * 60_000).toLocaleString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' })
+          : `+${Math.floor(inDay / 60)}:${String(inDay % 60).padStart(2, '0')}`,
+      };
+    },
+  };
+}
+
+const LONG = 90_000; // more than a day, even when the clock changes
+
+export function describeElapsed(from: number, to: number, length: number, ranges: TimeRange[]): string {
+  const { label } = elapsedClock(ranges);
+  const text = (at: number) => (length > LONG ? `${label(at).day}, ${label(at).time}` : label(at).time);
+  return `${text(from)} – ${text(to)}`;
+}
+
+export function elapsedTicks(from: number, to: number, count: number, ranges: TimeRange[]): { at: number; lines: string[] }[] {
+  const step = 60 * (MINUTE_STEPS.find((s) => (to - from) / 60 / s <= count) ?? Math.ceil((to - from) / 86_400 / count) * 1440);
+  const { offset, label } = elapsedClock(ranges);
+  const ticks = [];
+  for (let at = Math.ceil((from + offset) / step) * step - offset; at <= to + 1; at += step) {
+    const { day, time } = label(at);
+    ticks.push({ at, lines: step >= 86_400 ? [day] : to - from > LONG ? [time, day] : [time] });
+  }
+  return ticks;
 }

@@ -12,14 +12,14 @@ if(BUILD_TESTING)
     add_test(NAME web_server_regression
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tests/server_regression.py
             $<TARGET_FILE:taxivis_server> ${SAMPLE})
-    # The desktop application is the reference for queries and plots.
+    # The desktop application is the reference for queries, plots and heat maps.
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    foreach(check query plot)
+    foreach(check query plot heat)
         add_executable(web_${check}_parity ../tests/${check}_parity.cpp)
         target_include_directories(web_${check}_parity PRIVATE ../../src/TaxiVis ${Boost_INCLUDE_DIRS})
         target_link_libraries(web_${check}_parity PRIVATE taxivis_widgets Qt6::Test)
         add_test(NAME web_${check}_parity COMMAND web_${check}_parity)
     endforeach()
-    set_tests_properties(web_server_regression web_query_parity web_plot_parity PROPERTIES TIMEOUT 60 ENVIRONMENT
+    set_tests_properties(web_server_regression web_query_parity web_plot_parity web_heat_parity PROPERTIES TIMEOUT 60 ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen;TAXIVIS_DATA=${SAMPLE};TZ=America/Lima")
 endif()

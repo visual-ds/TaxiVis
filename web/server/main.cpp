@@ -5,6 +5,7 @@
 // For internal use: there is no authentication, so it only listens on this
 // computer unless --host says otherwise. The API is described in web/README.md.
 #include "Aggregate.hpp"
+#include "HeatMap.hpp"
 #include "PopulatedDays.hpp"
 #include "third_party/httplib.h"
 #include <boost/json.hpp>
@@ -41,6 +42,25 @@ static uint32_t parseTime(const json::object &request, const char *name)
     const time_t seconds = mktime(&local);
     if (seconds < 0 || seconds > time_t(UINT32_MAX)) throw BadRequest("time out of range: " + text);
     return uint32_t(seconds);
+}
+
+static Period parsePeriod(const json::object &object)
+{
+    const Period period = {parseTime(object, "start"), parseTime(object, "end")};
+    if (period.start > period.end) throw BadRequest("start is after end");
+    return period;
+}
+
+// "ranges", or a single one given by "start" and "end".
+static std::vector<Period> parsePeriods(const json::object &request)
+{
+    const json::value *ranges = request.if_contains("ranges");
+    if (!ranges) return {parsePeriod(request)};
+    std::vector<Period> periods;
+    for (const json::value &range : ranges->as_array()) periods.push_back(parsePeriod(range.as_object()));
+    if (periods.empty()) throw BadRequest("no time ranges");
+    if (periods.size() > 5000) throw BadRequest("too many time ranges");
+    return periods;
 }
 
 static Polygon parsePolygon(const json::value &value)
@@ -100,9 +120,7 @@ static std::string metaResponse(const KdTrip &data)
 // `drawn` dropoff positions, each float32 longitude, latitude.
 static std::string tripsResponse(const KdTrip &data, const json::object &request)
 {
-    const uint32_t start = parseTime(request, "start"), end = parseTime(request, "end");
-    if (start > end) throw BadRequest("start is after end");
-    const Trips trips = queryTrips(data, start, end, parseConstraints(request));
+    const Trips trips = queryTrips(data, parsePeriods(request), parseConstraints(request));
     size_t limit = trips.size();
     if (const json::value *zoom = request.if_contains("zoom")) limit = tripLimit(zoom->to_number<double>());
     const Trips drawn = thinned(trips, limit);
@@ -151,10 +169,25 @@ static const size_t kScatterLimit = 20000; // points sent for all the groups tog
 
 static std::string aggregateResponse(const KdTrip &data, const json::object &request)
 {
-    const uint32_t start = parseTime(request, "start"), end = parseTime(request, "end");
-    if (start > end) throw BadRequest("start is after end");
+    const std::vector<Period> periods = parsePeriods(request);
     const std::vector<Constraint> constraints = parseConstraints(request);
-    const Groups groups = parseGroups(request, constraints);
+    const json::value *option = request.if_contains("compare");
+    const bool compare = option && option->as_bool();
+    // Either the trips of all the periods by region group, or those of each
+    // period, whose series all start together and last as the longest one.
+    Members members;
+    uint32_t start = periods.front().start, end = periods.back().end;
+    if (compare) {
+        uint32_t longest = 0;
+        for (size_t i = 0; i < periods.size(); ++i) {
+            members[int(i) + 1] = queryTrips(data, periods[i].start, periods[i].end, constraints);
+            longest = std::max(longest, periods[i].end - periods[i].start);
+        }
+        end = start + longest;
+    } else {
+        for (const Period &period : periods) { start = std::min(start, period.start); end = std::max(end, period.end); }
+        members = membersOf(queryTrips(data, periods, constraints), parseGroups(request, constraints));
+    }
     const std::string plot(request.at("plot").as_string().c_str());
     json::object response{{"plot", plot}};
     json::array list;
@@ -162,9 +195,10 @@ static std::string aggregateResponse(const KdTrip &data, const json::object &req
     if (plot == "series") {
         const SlotValue value = parseAttribute(request, "attribute", seriesAttributes());
         const int bins = parseBins(request);
-        for (const auto &group : timeSeries(queryTrips(data, start, end, constraints), groups, start, end, bins)) {
+        for (const auto &group : members) {
+            const uint32_t from = compare ? periods[group.first - 1].start : start;
             json::array values;
-            for (const Slot &slot : group.second) values.push_back(value(slot));
+            for (const Slot &slot : timeSeries(group.second, from, from + (end - start), bins)) values.push_back(value(slot));
             list.push_back(json::object{{"group", group.first}, {"values", std::move(values)}});
         }
         response["start"] = start;
@@ -173,18 +207,16 @@ static std::string aggregateResponse(const KdTrip &data, const json::object &req
     } else if (plot == "histogram") {
         const TripValue value = parseAttribute(request, "attribute", histogramAttributes());
         const int bins = parseBins(request);
-        const Histogram result = histogram(queryTrips(data, start, end, constraints), groups, value, bins);
+        const Histogram result = histogram(members, value, bins);
         for (const auto &group : result.counts)
             list.push_back(json::object{{"group", group.first}, {"values", json::value_from(group.second)}});
         response["low"] = result.low;
         response["high"] = result.high;
     } else if (plot == "scatter") {
         const TripCoordinate x = parseAttribute(request, "x", scatterAttributes()), y = parseAttribute(request, "y", scatterAttributes());
-        std::map<int, Trips> members;
         size_t total = 0, drawn = 0;
-        const Trips trips = queryTrips(data, start, end, constraints);
-        for (const auto &group : groups) total += (members[group.first] = tripsInGroup(trips, group.second)).size();
-        for (auto &group : members) {
+        for (const auto &group : members) total += group.second.size();
+        for (const auto &group : members) {
             // Every group keeps the same share, and the ranges cover every trip.
             const size_t limit = total <= kScatterLimit ? group.second.size() : (group.second.size() * kScatterLimit + total - 1) / total;
             const Trips some = thinned(group.second, limit);
@@ -195,10 +227,12 @@ static std::string aggregateResponse(const KdTrip &data, const json::object &req
         }
         for (const auto &axis : {std::make_pair("xRange", x), std::make_pair("yRange", y)}) {
             double low = 0, high = 0;
-            for (size_t i = 0; i < trips.size(); ++i) {
-                const double value = axis.second(*trips[i]);
-                low = i ? std::min(low, value) : value;
-                high = i ? std::max(high, value) : value;
+            bool any = false;
+            for (const auto &group : members) for (const KdTrip::Trip *trip : group.second) {
+                const double value = axis.second(*trip);
+                low = any ? std::min(low, value) : value;
+                high = any ? std::max(high, value) : value;
+                any = true;
             }
             response[axis.first] = json::array{low, high};
         }
@@ -207,6 +241,31 @@ static std::string aggregateResponse(const KdTrip &data, const json::object &req
     } else throw BadRequest("unknown plot: " + plot);
     response["groups"] = std::move(list);
     return json::serialize(response);
+}
+
+// Little-endian: uint32 trips, uint32 side, 256 palette entries as RGBA bytes,
+// then side * side palette positions by rows from the northwest corner.
+static std::string heatMapResponse(const KdTrip &data, const json::object &request)
+{
+    const std::vector<Period> periods = parsePeriods(request);
+    const std::string ends(request.at("ends").as_string().c_str());
+    if (ends != "pickup" && ends != "dropoff" && ends != "either") throw BadRequest("unknown ends: " + ends);
+    // Every step-th pixel, for small maps.
+    const json::value *value = request.if_contains("step");
+    const int step = value ? value->to_number<int>() : 1;
+    if (step != 1 && step != 2 && step != 4) throw BadRequest("step must be 1, 2 or 4");
+    double seconds = 0;
+    for (const Period &period : periods) seconds += period.end - period.start;
+    const Trips trips = queryTrips(data, periods, parseConstraints(request));
+    const HeatMap map(trips, ends != "dropoff", ends != "pickup", std::max(1.0, seconds) / 3600);
+
+    const uint32_t header[2] = {uint32_t(trips.size()), uint32_t(HeatMap::kSize / step)};
+    std::string body(reinterpret_cast<const char*>(header), sizeof(header));
+    body.reserve(sizeof(header) + 1024 + size_t(header[1]) * header[1]);
+    for (uint32_t color : HeatMap::palette()) for (int shift : {16, 8, 0, 24}) body.push_back(char(color >> shift & 255));
+    for (int y = 0; y < HeatMap::kSize; y += step)
+        for (int x = 0; x < HeatMap::kSize; x += step) body.push_back(char(map.pixels[size_t(y) * HeatMap::kSize + x]));
+    return body;
 }
 
 int main(int argc, char **argv)
@@ -260,6 +319,7 @@ int main(int argc, char **argv)
         };
         post("/api/trips", tripsResponse, "application/octet-stream");
         post("/api/aggregate", aggregateResponse, "application/json");
+        post("/api/heatmap", heatMapResponse, "application/octet-stream");
 
         // Port 0 picks a free one.
         const bool bound = port == 0 ? (port = server.bind_to_any_port(host)) > 0 : server.bind_to_port(host, port);

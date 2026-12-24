@@ -1,0 +1,92 @@
+import { expect, test, type Page } from '@playwright/test';
+
+test.use({ timezoneId: 'America/Lima' });
+test.beforeEach(async ({ page }) => {
+  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.getByTestId('status')).toHaveText('9,795 trips');
+});
+
+/** Pixels of a map with the orange and brown of the heat map. */
+async function heatPixels(page: Page, target = page.getByTestId('map')): Promise<number> {
+  const image = (await target.screenshot()).toString('base64');
+  return page.evaluate(async (data) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+    canvas.drawImage(bitmap, 0, 0);
+    const { data: rgba } = canvas.getImageData(0, 0, bitmap.width, bitmap.height);
+    let count = 0;
+    for (let i = 0; i < rgba.length; i += 4) if (rgba[i] - rgba[i + 2] > 60 && rgba[i + 1] - rgba[i + 2] > 25) ++count;
+    return count;
+  }, image);
+}
+
+test('shows the heat map instead of the trips', async ({ page }) => {
+  expect(await heatPixels(page)).toBeLessThan(200);
+  await page.getByLabel('Heat map').check();
+  await page.getByRole('checkbox', { name: 'Trips' }).uncheck();
+  await expect(page.getByText('Pickups per hour')).toBeVisible();
+  await expect.poll(() => heatPixels(page)).toBeGreaterThan(5000);
+  const request = page.waitForRequest('/api/heatmap');
+  await page.getByRole('button', { name: 'Dropoff' }).click();
+  expect((await request).postDataJSON().ends).toBe('dropoff');
+  await page.getByLabel('Heat map').uncheck();
+  await expect.poll(() => heatPixels(page)).toBeLessThan(200);
+});
+
+test('queries a recurrent selection', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Recurrent' }).click();
+  await expect(page.getByText('4 periods')).toBeVisible(); // Sundays of January 2013
+  const hours = page.getByRole('group', { name: 'Hours' });
+  await hours.getByRole('button', { name: '8', exact: true }).click();
+  await hours.getByRole('button', { name: '10', exact: true }).click();
+  await expect(page.getByText('8 periods')).toBeVisible();
+  await page.getByRole('button', { name: 'Query' }).click();
+  await expect(page.locator('footer')).toContainText('8 periods');
+  await expect(page.getByTestId('status')).not.toHaveText('9,795 trips');
+  await page.getByRole('group', { name: 'Months' }).getByRole('button', { name: 'Jan' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Choose a month');
+  await expect(page.getByRole('button', { name: 'Explore' })).toBeDisabled();
+  await page.getByRole('tab', { name: 'Regular' }).click();
+  await page.getByRole('button', { name: 'Query' }).click();
+  await expect(page.getByTestId('status')).toHaveText('9,795 trips');
+});
+
+test('compares consecutive ranges', async ({ page }) => {
+  await page.getByLabel('Start').fill('2013-01-13T08:00');
+  await page.getByLabel('End', { exact: true }).fill('2013-01-13T09:00');
+  await page.getByLabel('Step size').selectOption('1 hour');
+  await page.getByRole('button', { name: 'Explore' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Time exploration' });
+  const slices = dialog.getByRole('figure');
+  await expect(slices).toHaveCount(2); // the desktop's default for hours
+  await dialog.getByLabel('Steps').selectOption('4');
+  await expect(slices).toHaveCount(4);
+  await expect(slices.nth(0)).toContainText('263 trips');
+  await expect(slices.nth(3)).toContainText('Sun, Jan 13, 11:00 AM – 12:00 PM');
+  await expect(dialog.locator('.series')).toHaveCount(4);
+  await expect.poll(() => heatPixels(page, slices.nth(1))).toBeGreaterThan(300);
+
+  // The maps move together.
+  const before = await slices.nth(2).screenshot();
+  const box = (await slices.nth(0).boundingBox())!;
+  await page.mouse.move(box.x + 100, box.y + 150);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(async () => (await slices.nth(2).screenshot()).equals(before)).toBe(false);
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('compares the periods of a recurrent selection, up to ten', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Recurrent' }).click();
+  for (const hour of ['8', '10', '12']) await page.getByRole('group', { name: 'Hours' }).getByRole('button', { name: hour, exact: true }).click();
+  await page.getByRole('button', { name: 'Explore' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Time exploration' });
+  await expect(dialog.getByRole('status')).toHaveText('Showing the first 10 of 12 periods');
+  await expect(dialog.getByRole('figure')).toHaveCount(10);
+  await expect(dialog.locator('.maplibregl-canvas')).toHaveCount(10);
+  await expect(dialog.locator('.series')).toHaveCount(10);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('region', { name: 'Plots' })).toHaveCount(1);
+});

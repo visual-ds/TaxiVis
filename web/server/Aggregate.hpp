@@ -20,6 +20,19 @@ inline bool matchesAny(const std::vector<Constraint> &constraints, const KdTrip:
     return false;
 }
 
+// The trips behind each series of a plot.
+typedef std::map<int, Trips> Members;
+
+inline Members membersOf(const Trips &trips, const Groups &groups)
+{
+    Members members;
+    for (const auto &group : groups) {
+        Trips &list = members[group.first];
+        for (const KdTrip::Trip *trip : trips) if (matchesAny(group.second, *trip)) list.push_back(trip);
+    }
+    return members;
+}
+
 inline int64_t tripSeconds(const KdTrip::Trip &trip) { return int64_t(trip.dropoff_time) - trip.pickup_time; }
 
 // ---- Time series
@@ -72,22 +85,18 @@ inline int64_t slotWidth(uint32_t start, uint32_t end, int bins)
 
 // Trips belong to the slot of their pickup; `cabs` counts them in every slot
 // until their dropoff. The last slot reaches the end of the range.
-inline std::map<int, std::vector<Slot>> timeSeries(const Trips &trips, const Groups &groups, uint32_t start, uint32_t end, int bins)
+inline std::vector<Slot> timeSeries(const Trips &trips, uint32_t start, uint32_t end, int bins)
 {
-    std::map<int, std::vector<Slot>> series;
     const int64_t width = slotWidth(start, end, bins);
-    for (const auto &group : groups) {
-        std::vector<Slot> &cells = series[group.first];
-        cells.resize(bins);
-        for (const KdTrip::Trip *trip : trips) {
-            if (trip->pickup_time < start || trip->pickup_time > end || !matchesAny(group.second, *trip)) continue;
-            const int64_t first = std::min<int64_t>(bins - 1, (int64_t(trip->pickup_time) - start) / width);
-            const int64_t last = std::min<int64_t>(bins - 1, (int64_t(trip->dropoff_time) - start) / width);
-            cells[first].add(*trip);
-            for (int64_t slot = first; slot <= last; ++slot) ++cells[slot].cabs;
-        }
+    std::vector<Slot> cells(bins);
+    for (const KdTrip::Trip *trip : trips) {
+        if (trip->pickup_time < start || trip->pickup_time > end) continue;
+        const int64_t first = std::min<int64_t>(bins - 1, (int64_t(trip->pickup_time) - start) / width);
+        const int64_t last = std::min<int64_t>(bins - 1, (int64_t(trip->dropoff_time) - start) / width);
+        cells[first].add(*trip);
+        for (int64_t slot = first; slot <= last; ++slot) ++cells[slot].cabs;
     }
-    return series;
+    return cells;
 }
 
 // ---- Histogram
@@ -109,23 +118,23 @@ struct Histogram {
     std::map<int, std::vector<uint32_t>> counts;
 };
 
-// Equal bins from the lowest to the highest value. Leaves out trips that end
+// Equal bins from the lowest to the highest value of all the groups. Leaves out trips that end
 // before they start.
-inline Histogram histogram(const Trips &trips, const Groups &groups, TripValue value, int bins)
+inline Histogram histogram(const Members &members, TripValue value, int bins)
 {
     Histogram out;
-    for (const KdTrip::Trip *trip : trips) {
+    for (const auto &group : members) for (const KdTrip::Trip *trip : group.second) {
         if (tripSeconds(*trip) < 0) continue;
         out.low = std::min(out.low, value(*trip));
         out.high = std::max(out.high, value(*trip));
     }
     if (out.low > out.high) { out.low = 0; out.high = 1; }
     else if (out.low == out.high) { out.low -= 1; out.high += 1; }
-    for (const auto &group : groups) {
+    for (const auto &group : members) {
         std::vector<uint32_t> &counts = out.counts[group.first];
         counts.resize(bins);
-        for (const KdTrip::Trip *trip : trips) {
-            if (tripSeconds(*trip) < 0 || !matchesAny(group.second, *trip)) continue;
+        for (const KdTrip::Trip *trip : group.second) {
+            if (tripSeconds(*trip) < 0) continue;
             const int bin = int((value(*trip) - out.low) / (out.high - out.low) * bins);
             ++counts[std::min(std::max(bin, 0), bins - 1)];
         }
@@ -152,13 +161,6 @@ inline const std::map<std::string, TripCoordinate> &scatterAttributes()
         }},
     };
     return attributes;
-}
-
-inline Trips tripsInGroup(const Trips &trips, const std::vector<Constraint> &constraints)
-{
-    Trips out;
-    for (const KdTrip::Trip *trip : trips) if (matchesAny(constraints, *trip)) out.push_back(trip);
-    return out;
 }
 
 #endif

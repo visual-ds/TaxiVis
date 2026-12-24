@@ -76,6 +76,22 @@ inline Trips queryTrips(const KdTrip &data, uint32_t start, uint32_t end, const 
     return out;
 }
 
+struct Period { uint32_t start, end; };
+
+// Trips of any of the periods, each once.
+inline Trips queryTrips(const KdTrip &data, const std::vector<Period> &periods, const std::vector<Constraint> &constraints)
+{
+    if (periods.size() == 1) return queryTrips(data, periods[0].start, periods[0].end, constraints);
+    Trips out;
+    for (const Period &period : periods) {
+        const Trips trips = queryTrips(data, period.start, period.end, constraints);
+        out.insert(out.end(), trips.begin(), trips.end());
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
 // Trips drawn at most at an OpenStreetMap zoom level; same as TripLocationLOD.
 inline size_t tripLimit(double zoom)
 {

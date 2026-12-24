@@ -25,17 +25,29 @@ an attribute over time, its histogram, or two attributes against each other.
 Dragging on the time series queries that time range. In the other two, the wheel
 zooms, dragging pans and a double click goes back.
 
+## Heat map and time exploration
+
+The boxes at the top right of the map show or hide the trips and the heat map,
+which counts pickups, dropoffs or both, as chosen in the region type.
+
+Explore compares the current time range with the next ones, one step apart: a
+heat map of each, all with the same scale, and their plots together. Recurrent
+picks years, months, weekdays and hours, such as the Mondays of May; Query joins
+those periods and Explore compares them. For Hurricane Sandy, as in the paper's
+Figure 12, explore October 28, 2012 with steps of one day.
+
 ## Layout
 
 - `server/`: C++ without Qt. Reads the index with `src/TaxiVis/KdTrip.hpp`.
 - `client/`: TypeScript, React, MapLibre and deck.gl. While working on it, run
   `npm run dev` there next to the server for live reload.
-- `tests/`: server API, and query and plot parity with the desktop application (CTest).
+- `tests/`: server API, and query, plot and heat map parity with the desktop application (CTest).
   `npm test` in `client/` drives the built client in Google Chrome.
 
 ## API
 
-Times are New York wall-clock text, `yyyy-mm-ddThh:mm`.
+Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
+`Content-Type: application/json`: the server limits form data, curl's default, to 8 KB.
 
 - `GET /api/meta`: trip count, initial day, first and last day, years.
 - `POST /api/trips` with `{start, end, zoom?, constraints?}`. A trip must start
@@ -44,6 +56,12 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`.
   the trips returned as the desktop application does. The answer is binary,
   little-endian: uint32 total, uint32 drawn, then the drawn pickups and the
   drawn dropoffs as float32 longitude, latitude pairs.
+- Instead of `start` and `end`, every request accepts `ranges`, a list of
+  `{start, end}`.
+- `POST /api/heatmap` with `{ranges, constraints?, ends, step?}`, where `ends` is
+  `"pickup"`, `"dropoff"` or `"either"`. The answer is uint32 trips, uint32 side,
+  256 RGBA colours and side × side palette positions, for the area in
+  `server/HeatMap.hpp`. `step` 2 or 4 skips pixels.
 - `POST /api/aggregate` with `{start, end, constraints?, plot, ...}` answers JSON
   with one entry in `groups` for each `group` number of the constraints, or
   group -1 without constraints. Dollars, miles and minutes.
@@ -51,6 +69,9 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`.
     from `start`, both in seconds since the epoch.
   - `plot: "histogram"`, `attribute`, `bins`: trips in equal bins from `low` to `high`.
   - `plot: "scatter"`, `x`, `y`: at most about 20,000 points, `drawn` of `total`.
+
+  With `compare: true` there is one group for each range, from 1, and all their
+  series begin at the start of the first range.
 
   The attributes are listed in `server/Aggregate.hpp`.
 - Errors are `{"error": "..."}` with status 400.

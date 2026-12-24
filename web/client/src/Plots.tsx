@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { fetchPlot, type PlotData, type PlotRequest, type TimeRange } from './api';
 import { Chart, type Mark } from './Chart';
 import { describeGroup, GROUP_COLORS, groupedConstraints, type Graph } from './regions';
-import { describeInstant, textAt, timeTicks } from './time';
+import { describeElapsed, describeInstant, elapsedTicks, nameRange, textAt, timeTicks } from './time';
 
 interface Attribute {
   name: string; // in the server
@@ -53,28 +53,30 @@ const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 export const plotColor = (group: number) => (group < 0 ? '#1d2329' : group === 0 ? '#9aa1a8' : GROUP_COLORS[group]);
 
 interface Props {
-  range: TimeRange;
+  ranges: TimeRange[];
   graph: Graph;
-  onRange: (range: TimeRange) => void;
+  /** One series for each range, from a common start, instead of for each region group. */
+  compare?: boolean;
+  onRange?: (range: TimeRange) => void;
 }
 
-export function Plots({ range, graph, onRange }: Props) {
+export function Plots({ ranges, graph, compare = false, onRange }: Props) {
   const [open, setOpen] = useState(true);
   const [tab, setTab] = useState<Tab>('series');
   const [series, setSeries] = useState({ attribute: 'trips', bins: 24 });
   const [bars, setBars] = useState({ attribute: 'fare', bins: 50 });
   const [axes, setAxes] = useState({ x: 'distance', y: 'fare' });
-  const [result, setResult] = useState<{ query: string; request: PlotRequest; data: PlotData } | null>(null);
+  const [result, setResult] = useState<{ query: string; request: PlotRequest; compared: TimeRange[] | null; data: PlotData } | null>(null);
   const [failure, setFailure] = useState<{ query: string; message: string } | null>(null);
 
   const request: PlotRequest = tab === 'scatter' ? { plot: tab, ...axes } : { plot: tab, ...(tab === 'series' ? series : bars) };
-  const query = JSON.stringify([range, groupedConstraints(graph), request]);
+  const query = JSON.stringify([ranges, groupedConstraints(graph), compare, request]);
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    const [when, constraints, what] = JSON.parse(query);
-    fetchPlot(when, constraints, what, controller.signal).then(
-      (data) => setResult({ query, request: what, data }),
+    const [when, constraints, each, what] = JSON.parse(query);
+    fetchPlot(when, constraints, each, what, controller.signal).then(
+      (data) => setResult({ query, request: what, compared: each ? when : null, data }),
       (reason: Error) => {
         if (!controller.signal.aborted) setFailure({ query, message: reason.message });
       },
@@ -111,20 +113,20 @@ export function Plots({ range, graph, onRange }: Props) {
             <Choice label="Vertical" list={SCATTER} value={axes.y} onChange={(y) => setAxes({ ...axes, y })} />
           </>
         )}
-        {open && shown && shown.data.groups.some((g) => g.group >= 0) && (
+        {open && !compare && shown && shown.data.groups.some((g) => g.group >= 0) && (
           <ul className="groups" aria-label="Groups">
             {shown.data.groups.map(({ group }) => (
               <li key={group}><i style={{ background: plotColor(group) }} />{group} · {describeGroup(graph, group)}</li>
             ))}
           </ul>
         )}
-        <button type="button" className="toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {!compare && <button type="button" className="toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? 'Hide plots' : 'Show plots'}
-        </button>
+        </button>}
       </nav>
       {open && (
         <div className="chart" data-stale={!!shown && shown.query !== query}>
-          {shown && <Plot request={shown.request} data={shown.data} onRange={onRange} />}
+          {shown && <Plot request={shown.request} data={shown.data} compared={shown.compared} onRange={onRange} />}
           {error && <div className="message error" role="alert">{error}</div>}
         </div>
       )}
@@ -132,7 +134,9 @@ export function Plots({ range, graph, onRange }: Props) {
   );
 }
 
-function Plot({ request, data, onRange }: { request: PlotRequest; data: PlotData; onRange: Props['onRange'] }) {
+function Plot({ request, data, compared, onRange }: {
+  request: PlotRequest; data: PlotData; compared: TimeRange[] | null; onRange: Props['onRange'];
+}) {
   // A new object for new data only, so that the chart keeps its zoom otherwise.
   const chart = useMemo(() => {
     if (data.plot === 'series' && request.plot === 'series') {
@@ -150,7 +154,10 @@ function Plot({ request, data, onRange }: { request: PlotRequest; data: PlotData
         marks: data.groups.map(({ group, values: v }): Mark => ({
           kind: 'line', group, x: v.map((_, i) => (start + i * width + until(i)) / 2), y: v,
         })),
-        title: (i: number) => `${describeInstant(start + i * width)} – ${describeInstant(until(i))}`,
+        title: (i: number) => {
+          if (!compared) return `${describeInstant(start + i * width)} – ${describeInstant(until(i))}`;
+          return describeElapsed(i * width, until(i) - start, end - start, compared);
+        },
       };
     }
     if (data.plot === 'histogram') {
@@ -184,7 +191,7 @@ function Plot({ request, data, onRange }: { request: PlotRequest; data: PlotData
       };
     }
     return null;
-  }, [request, data]);
+  }, [request, data, compared]);
   if (!chart) return null;
   if (chart.empty) return <div className="message">No trips to plot</div>;
 
@@ -194,8 +201,11 @@ function Plot({ request, data, onRange }: { request: PlotRequest; data: PlotData
       <Chart
         {...chart}
         color={plotColor}
-        ticks={time ? (from, to, count) => timeTicks(from, to, count) : undefined}
-        onSelect={time ? (from, to) => {
+        name={compared ? (group) => nameRange(compared[group - 1]) : undefined}
+        ticks={!time ? undefined : compared
+          ? (from, to, count) => elapsedTicks(from - data.start, to - data.start, count, compared).map((t) => ({ ...t, at: t.at + data.start }))
+          : timeTicks}
+        onSelect={time && onRange ? (from, to) => {
           const picked = { start: textAt(from), end: textAt(to) };
           if (picked.start < picked.end) onRange(picked);
         } : undefined}

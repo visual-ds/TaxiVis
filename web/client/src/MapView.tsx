@@ -5,10 +5,11 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Trips } from './api';
+import { showHeatMap } from './heat';
 
 setWorkerUrl(workerUrl);
 
-const STYLE: StyleSpecification = {
+export const STYLE: StyleSpecification = {
   version: 8,
   sources: {
     osm: {
@@ -27,7 +28,7 @@ const STYLE: StyleSpecification = {
 };
 
 // MapLibre counts zoom levels for 512-pixel tiles, one below OpenStreetMap's.
-const ZOOM_OFFSET = 1;
+export const ZOOM_OFFSET = 1;
 
 const PICKUP: [number, number, number, number] = [26, 77, 128, 204];
 const DROPOFF: [number, number, number, number] = [255, 51, 26, 204];
@@ -45,12 +46,14 @@ function pointLayer(id: string, positions: Float32Array, color: typeof PICKUP, z
 
 interface Props {
   trips: Trips | null;
+  heat: HTMLCanvasElement | null; // below the trips
   zoom: number;
   onZoom: (zoom: number) => void; // whole OpenStreetMap level
+  onMap: (map: MapLibre | null) => void;
   children?: (map: MapLibre) => ReactNode; // drawn once the map exists
 }
 
-export function MapView({ trips, zoom, onZoom, children }: Props) {
+export function MapView({ trips, heat, zoom, onZoom, onMap, children }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const overlay = useRef<MapboxOverlay>(null);
   const [ready, setReady] = useState<MapLibre | null>(null);
@@ -74,13 +77,17 @@ export function MapView({ trips, zoom, onZoom, children }: Props) {
     map.addControl(deck);
     overlay.current = deck;
     setReady(map);
+    onMap(map);
     map.on('zoomend', () => onZoom(Math.floor(map.getZoom() + ZOOM_OFFSET + 1e-6)));
     return () => {
       overlay.current = null;
       setReady(null);
+      onMap(null);
       map.remove();
     };
-  }, [onZoom]);
+  }, [onZoom, onMap]);
+
+  useEffect(() => (ready ? showHeatMap(ready, heat) : undefined), [ready, heat]);
 
   useEffect(() => {
     overlay.current?.setProps({

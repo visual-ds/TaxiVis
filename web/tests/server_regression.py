@@ -12,7 +12,7 @@ server, sample = sys.argv[1:]
 def get(path, body=None):
     data = None if body is None else body if isinstance(body, bytes) else json.dumps(body).encode()
     try:
-        with urllib.request.urlopen(urllib.request.Request(url + path, data), timeout=20) as response:
+        with urllib.request.urlopen(urllib.request.Request(url + path, data, {'Content-Type': 'application/json'}), timeout=20) as response:
             return response.status, response.read()
     except urllib.error.HTTPError as error:
         return error.code, error.read()
@@ -88,6 +88,27 @@ try:
                 {**good, 'constraints': [{'pickup': midtown, 'group': -1}]}]:
         status, body = get('/api/aggregate', bad)
         assert status == 400 and json.loads(body)['error'], (bad, status, body)
+    # Several ranges: together, or one series for each.
+    morning = {'start': '2013-01-13T08:00', 'end': '2013-01-13T08:59:59'}
+    late = {'start': '2013-01-13T10:00', 'end': '2013-01-13T11:59:59'}
+    each = [trips(**range_)[0] for range_ in (morning, late)]
+    assert trips(ranges=[morning, late])[0] == trips(ranges=[late, morning, morning])[0] == sum(each) > 500
+    assert trips(ranges=[morning] * 5000)[0] == each[0]
+    both = {'ranges': [morning, late], 'plot': 'series', 'attribute': 'trips'}
+    series = json.loads(get('/api/aggregate', {**both, 'bins': 12})[1])
+    assert series['end'] - series['start'] == 4 * 3600 - 1 and sum(series['groups'][0]['values']) == sum(each)
+    series = json.loads(get('/api/aggregate', {**both, 'bins': 2, 'compare': True})[1])
+    assert series['end'] - series['start'] == 2 * 3600 - 1 and [g['group'] for g in series['groups']] == [1, 2]
+    assert [sum(g['values']) for g in series['groups']] == each and series['groups'][0]['values'][1] < each[0] / 10
+
+    status, body = get('/api/heatmap', {**day, 'ends': 'pickup', 'step': 4})
+    assert status == 200 and struct.unpack_from('<II', body) == (9795, 512) and len(body) == 8 + 1024 + 512 * 512
+    pixels = body[1032:]
+    assert sum(p < 230 for p in pixels) > 500 and pixels.count(255) > 100000
+    for path, bad in [('trips', {'ranges': []}), ('trips', {'ranges': [{}]}), ('trips', {'ranges': [morning] * 5001}),
+                      ('heatmap', day), ('heatmap', {**day, 'ends': 'x'}), ('heatmap', {**day, 'ends': 'pickup', 'step': 3}),
+                      ('aggregate', {**both, 'bins': 2, 'compare': 1})]:
+        assert get('/api/' + path, bad)[0] == 400, (path, str(bad)[:200])
     assert get('/api/unknown')[0] == 404
     assert process.poll() is None
     print('Server API passed')

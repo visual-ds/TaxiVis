@@ -1,4 +1,4 @@
-import type { Constraint, GroupedConstraint } from './regions';
+import type { Constraint, GroupedConstraint, RegionType } from './regions';
 
 export interface Meta {
   trips: number;
@@ -33,10 +33,10 @@ export async function fetchMeta(): Promise<Meta> {
 
 /** `zoom` thins out large selections; leave it out to get every trip. */
 export async function fetchTrips(
-  range: TimeRange, constraints: Constraint[], zoom: number | undefined, signal: AbortSignal,
+  ranges: TimeRange[], constraints: Constraint[], zoom: number | undefined, signal: AbortSignal,
 ): Promise<Trips> {
   const response = await checked(
-    await fetch('/api/trips', { method: 'POST', body: JSON.stringify({ ...range, zoom, constraints }), signal }),
+    await fetch('/api/trips', { method: 'POST', body: JSON.stringify({ ranges, zoom, constraints }), signal }),
   );
   const buffer = await response.arrayBuffer();
   const [total, drawn] = new Uint32Array(buffer, 0, 2);
@@ -53,7 +53,7 @@ export type PlotRequest =
   | { plot: 'series' | 'histogram'; attribute: string; bins: number }
   | { plot: 'scatter'; x: string; y: string };
 
-/** Group -1 holds every trip, when there are no regions. */
+/** Group -1 holds every trip, when there are no regions; with `compare`, 1 is the first range. */
 export type PlotData =
   | { plot: 'series'; start: number; end: number; width: number; groups: { group: number; values: number[] }[] } // seconds
   | { plot: 'histogram'; low: number; high: number; groups: { group: number; values: number[] }[] }
@@ -63,8 +63,31 @@ export type PlotData =
     };
 
 export async function fetchPlot(
-  range: TimeRange, constraints: GroupedConstraint[], request: PlotRequest, signal: AbortSignal,
+  ranges: TimeRange[], constraints: GroupedConstraint[], compare: boolean, request: PlotRequest, signal: AbortSignal,
 ): Promise<PlotData> {
-  const body = JSON.stringify({ ...range, constraints, ...request });
+  const body = JSON.stringify({ ranges, constraints, compare, ...request });
   return (await checked(await fetch('/api/aggregate', { method: 'POST', body, signal }))).json();
+}
+
+export interface HeatMap {
+  trips: number;
+  canvas: HTMLCanvasElement;
+}
+
+/** `step` skips pixels, for small maps. */
+export async function fetchHeatMap(
+  ranges: TimeRange[], constraints: Constraint[], ends: RegionType, step: number, signal: AbortSignal,
+): Promise<HeatMap> {
+  const body = JSON.stringify({ ranges, constraints, ends, step });
+  const buffer = await (await checked(await fetch('/api/heatmap', { method: 'POST', body, signal }))).arrayBuffer();
+  const [trips, side] = new Uint32Array(buffer, 0, 2);
+  const palette = new Uint32Array(buffer, 8, 256);
+  const positions = new Uint8Array(buffer, 8 + 1024);
+  const image = new ImageData(side, side);
+  const pixels = new Uint32Array(image.data.buffer);
+  positions.forEach((position, i) => { pixels[i] = palette[position]; });
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = side;
+  canvas.getContext('2d')!.putImageData(image, 0, 0);
+  return { trips, canvas };
 }
