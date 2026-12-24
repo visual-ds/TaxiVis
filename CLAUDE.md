@@ -25,7 +25,8 @@ Use the Qt prefix appropriate to the host. Generated build directories are ignor
 ### Preprocessing Tools
 
 Executables: `csv2Binary`, `newFormatCsv2Binary`, `multiCsv2Binary`,
-`build_kdtrip`, `sampling`, `testQuery`, `unif96_to_bin`.
+`build_kdtrip`, `sampling`, `testQuery`, `unif96_to_bin`, `legacy_kdtrip_convert`
+(rewrites legacy 40-byte-trip `.kdtrip` indexes into the current layout).
 `kdtrip_check` is built when testing is enabled and compares indexed results
 against brute-force filtering. Julia scripts require CSV and DataFrames.
 
@@ -142,8 +143,10 @@ TAXIVIS_DATA=/path/to/data.kdtrip ./build/src/TaxiVis/TaxiVis
 The application loads the indexed trip data from the configured `DATA_DIR` and launches the Qt GUI with interactive map, temporal, and statistical views.
 
 Dataset resolution: `TAXIVIS_DATA`, then `data/2012_merged.kdtrip`, then the bundled
-sample. A local full January dataset is available at
-`~/data/FOIL2013/processed/2013_01.kdtrip`; keep large datasets outside Git.
+sample. `data/nytaxi_2009_2011_2012_sampled_24.kdtrip` (21.9M trips, 2009–2012,
+converted from a legacy index; ignored by Git) may be present locally; it does
+not cover the sample's dates, so run `native_interaction_check` against it with
+`TAXIVIS_CHECK_START=2012-06-13T08:00:00`. Keep large datasets outside Git.
 
 Qt 6 interactive verification is done by `native_interaction_check`
 (`tests/native_interaction_check.cpp`): it drives the real window with in-process

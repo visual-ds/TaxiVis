@@ -6,6 +6,9 @@
 // grab for visual inspection. Not a CTest case: it needs a display and GL.
 //
 //   TAXIVIS_DATA=... native_interaction_check [output-dir]
+//
+// TAXIVIS_CHECK_START (ISO date-time, default 2013-01-13T08:00) sets the hour
+// queried, for datasets that do not cover the bundled sample's dates.
 #include "mainwindow.h"
 #include "viewwidget.h"
 #include "geographicalviewwidget.h"
@@ -111,7 +114,15 @@ int main(int argc, char **argv) {
     auto vp = geo->viewport();
     auto times = child<TimeSelectionWidget>(view, "timeSelectionWidget");
     auto graph = geo->getSelectionGraph();
-    const QDateTime start(QDate(2013, 1, 13), QTime(8, 0));
+    QDateTime start(QDate(2013, 1, 13), QTime(8, 0));
+    const QByteArray startEnv = qgetenv("TAXIVIS_CHECK_START");
+    if (!startEnv.isEmpty()) {
+        start = QDateTime::fromString(QString::fromUtf8(startEnv), Qt::ISODate);
+        if (!start.isValid()) {
+            std::cerr << "Invalid TAXIVIS_CHECK_START: " << startEnv.constData() << std::endl;
+            return 2;
+        }
+    }
     QDateTime end = start.addSecs(3600);
     const int W = vp->width(), H = vp->height();
     auto P = [&](double fx, double fy) { return QPoint(int(W * fx), int(H * fy)); };

@@ -45,6 +45,10 @@ target_link_libraries(testQuery Qt6::Core ${Boost_LIBRARIES})
 add_executable(build_kdtrip build_kdtrip.cpp)
 target_link_libraries(build_kdtrip ${Boost_LIBRARIES})
 
+# legacy_kdtrip_convert - rewrites a legacy 40-byte-trip index into the current layout
+add_executable(legacy_kdtrip_convert legacy_kdtrip_convert.cpp)
+target_link_libraries(legacy_kdtrip_convert ${Boost_LIBRARIES})
+
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_executable(kdtrip_check ../../tests/kdtrip_check.cpp)
@@ -54,6 +58,10 @@ if(BUILD_TESTING)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/kdtrip_regression.py
             $<TARGET_FILE:build_kdtrip> $<TARGET_FILE:kdtrip_check>
             ${CMAKE_CURRENT_SOURCE_DIR}/../../data/sample_merged_1.kdtrip)
-    set_tests_properties(kdtrip_regression PROPERTIES
+    add_test(NAME legacy_convert_regression
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/legacy_convert_regression.py
+            $<TARGET_FILE:build_kdtrip> $<TARGET_FILE:kdtrip_check>
+            $<TARGET_FILE:legacy_kdtrip_convert>)
+    set_tests_properties(kdtrip_regression legacy_convert_regression PROPERTIES
         ENVIRONMENT "UBSAN_OPTIONS=halt_on_error=1")
 endif()

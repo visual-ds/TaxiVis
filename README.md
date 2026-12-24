@@ -51,6 +51,7 @@ This builds:
 - `src/preprocess/sampling` - Data sampling tool
 - `src/preprocess/testQuery` - Query testing utility
 - `src/preprocess/unif96_to_bin` - Legacy format converter
+- `src/preprocess/legacy_kdtrip_convert` - Legacy `.kdtrip` index converter
 
 ### 1.3 Build Troubleshooting
 
@@ -312,6 +313,18 @@ Converts legacy 96-byte uniform binary format to the current Trip format. Only n
 **Usage:**
 ```bash
 ./build/src/preprocess/unif96_to_bin input.bin output.trip
+```
+
+#### legacy_kdtrip_convert
+Rewrites a legacy `.kdtrip` index (40-byte trips, built before `field1`..`field4`
+existed, e.g. `nytaxi_2009_2011_2012_sampled_24.kdtrip`) into the current layout.
+TaxiVis rejects such files with `Invalid kdtrip file: invalid child offset`. The
+tree is kept as is; the extra fields are set to 0. The output is validated and
+compared trip by trip against the input before it is written in place.
+
+**Usage:**
+```bash
+./build/src/preprocess/legacy_kdtrip_convert legacy.kdtrip data/converted.kdtrip
 ```
 
 #### merge.py
