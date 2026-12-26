@@ -305,16 +305,30 @@ It needs Node 22.18 or later, which runs the program's TypeScript as it is. The
 model is `claude-opus-5-6` at `medium` effort, with thinking left to it; the
 instructions and the names of the neighborhoods are marked to be cached, as they
 do not change between questions. `TAXIVIS_ASK_MODEL` and `TAXIVIS_ASK_EFFORT`
-choose others. That model is not offered without the standard 30 days of data
-retention at Anthropic. A question it declines for policy reasons is tried on the
-fallback the API chooses (`fallbacks: "default"`).
+choose others, and `TAXIVIS_ASK_TRACE=1` makes the program say, where the server
+was started, how each request ended and the tokens it used, never what was asked.
+That model is not offered without the standard 30 days of data retention at
+Anthropic. A question it declines for policy reasons is tried on the fallback the
+API chooses (`fallbacks: "default"`).
+
+Tried on 2026-12-26 with nine questions on the large dataset: each took one
+request and 3 to 9 seconds, with some 4,500 tokens of input, all but a hundred or
+so read from the cache, and 250 to 950 of output. They were read into the query
+meant, one of them asked in Spanish and answered in it, but for one limit:
+"shorter than 20 minutes" came back as 20 or less, and the instructions now say
+that limits are inclusive, after which "under 20 minutes" came back as 19. A
+question about next year's taxis and the best driver left the query as it was and
+said why. The
+model keeps what a question does not speak of, filters included, and says so:
+after "only card trips of 10 miles or more", a question about another place still
+has that filter until it is removed.
 
 `web_ask_check` (CTest, or `npm run check` in `web/ask`) checks the request and
 the handling of every answer against a stand-in for the API, and the tests of the
 server and of the page use a program that stands in for the model
-(`web/tests/fake_ask.py`): no test sends anything out. How well the model reads
-questions has not been measured yet: that takes a set of questions with the queries
-they should become, and costs what the model charges.
+(`web/tests/fake_ask.py`): no test sends anything out. Nine questions are not a
+measure of how well the model reads them: that takes a set of questions with the
+queries they should become, and costs what the model charges.
 
 What it does not do: draw a region that is not a neighborhood, answer in words, or
 keep a conversation; each question stands alone with the query on screen.

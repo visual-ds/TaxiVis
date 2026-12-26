@@ -66,7 +66,7 @@ ${data.neighborhoods.join('; ')}
 - The analyst may have drawn regions by hand, which have no name: they are lost if you set the places, so keep the places unless the question is about where.
 
 filters
-- "set" replaces the filters with a list of limits on attributes of a trip: "fare" and "tip" in dollars, "distance" in miles, "duration" in minutes, "passengers"${data.cardTips ? ', and "card", which is 1 for trips paid by card and 0 for cash (card: min 1; cash: max 0)' : ''}. "min" and "max" are inclusive; leave one null for no limit on that side. To add a limit to those on screen, repeat them in the list.
+- "set" replaces the filters with a list of limits on attributes of a trip: "fare" and "tip" in dollars, "distance" in miles, "duration" in whole minutes, "passengers"${data.cardTips ? ', and "card", which is 1 for trips paid by card and 0 for cash (card: min 1; cash: max 0)' : ''}. "min" and "max" are inclusive, so "under 20 minutes" is a max of 19 and "under 5 dollars" a max of 4.99; leave one null for no limit on that side. To add a limit to those on screen, repeat them in the list.
 
 versus: what the selection is compared with to tell what is usual: "none", "around" (the same weekday and hours in the four weeks before and after), "before" (the eight weeks before), "years" (the same week of other years), "alike" (the nearest days of the same kind: dry, rain, snow or holiday). Only one stretch of time can be compared, not a recurrent selection. Questions like "is that unusual?" or "compared with a normal Monday" ask for it.
 
@@ -104,6 +104,8 @@ export async function readQuestion(input: Question, client = new Anthropic({ tim
       messages: [{ role: 'user', content: asking(input) }],
       output_config: { effort, format: betaZodOutputFormat(ReadingSchema) },
     });
+    // For whoever runs the server: how each request ended and what it used, never what was asked.
+    if (process.env.TAXIVIS_ASK_TRACE) console.error(`ask: ${response.model} ${response.stop_reason} ${JSON.stringify(response.usage)}`);
     if (response.stop_reason === 'end_turn' && response.parsed_output) {
       return {
         reading: response.parsed_output, model: response.model,

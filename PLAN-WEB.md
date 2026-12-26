@@ -7,7 +7,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
     web/run.sh      # y abrir http://127.0.0.1:8080
 
 **Ahora:** la versión web cubre la app Qt (fases 1 a 8) y empezó TaxiVis++: pasos 1
-a 11 hechos (el 7 sin eventos; el 11 sin medir todavía con el modelo real).
+a 11 hechos (el 7 sin eventos; el 11 probado con el modelo real, sin medir).
 **Sigue:** medir el paso 11 con un banco de preguntas, y el paso 12.
 
 ## Decisiones
@@ -146,7 +146,7 @@ Etapa 3. Explicar y contar lo encontrado
 
 Etapa 4. Abrir la herramienta
 - [x] 11. Preguntar con palabras y recibir una consulta dibujada. Falta medir
-  con el modelo real qué tan bien lee: necesita credenciales y un banco de preguntas
+  qué tan bien lee el modelo, con un banco de preguntas
 - [ ] 12. Datos actuales: Uber, Lyft y la tarifa de congestión de 2025
 - [ ] 13. Tabla, teclado y exportar a notebook
 
@@ -250,12 +250,22 @@ Cuentas de usuario, subida de datos y publicación en Internet.
 - Pruebas, todas sin salir a la red: `web_ask_check` comprueba la petición y cada
   tipo de respuesta contra un servidor que imita la API; las del servidor y las de
   la página usan un programa que hace de modelo.
-- Sin medir: en este equipo no hay credenciales de Anthropic, así que **la
-  llamada real al modelo no se ha ejecutado ni una vez**. Falta iniciar sesión,
-  probar unas preguntas y, después, un banco de preguntas con la consulta esperada
-  para medir qué tan bien lee (tiene costo).
+- Probado con el modelo real el mismo día, con nueve preguntas en el dataset
+  grande: una sola petición por pregunta, de 3 a 9 segundos, unos 4.500 tokens de
+  entrada (casi todos leídos de la caché) y de 250 a 950 de salida. Se leyeron
+  como la consulta pedida, salvo un límite ("shorter than 20 minutes" volvió como
+  20 o menos; con la instrucción corregida, "under 20 minutes" vuelve como 19):
+  "the day hurricane Sandy hit New York" fue el
+  lunes 29 de octubre de 2012, contra las semanas de alrededor y con "Why" abierto;
+  "the airports" fueron LGA, JFK y EWR; "Wall Street", el Financial District; una
+  en español se leyó y se explicó en español; y una sobre los taxis del año que
+  viene dejó la consulta como estaba y dijo por qué.
+- Sin medir: nueve preguntas no dicen qué tan bien lee. Falta un banco de
+  preguntas con la consulta esperada (tiene costo).
 - Límites: una región que no sea un barrio no se puede pedir; no responde con
   palabras; no hay conversación, cada pregunta va sola con la consulta en pantalla.
+  El modelo conserva lo que la pregunta no menciona, también los filtros, y lo
+  dice: hay que quitarlos a mano o pedirlo.
 
 ### 2026-12-26: TaxiVis++, paso 10: por qué es así
 
