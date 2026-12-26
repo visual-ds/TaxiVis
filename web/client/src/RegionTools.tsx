@@ -128,7 +128,7 @@ export function RegionTools({ graph, selection, tool, type, onGraph, onSelection
         </div>
         {graph.regions.length === 0 && (
           <p className="empty">
-            {zoned ? 'No regions: every trip in the time range counts. Draw a shape and it becomes the zones under it, or double-click a zone.'
+            {zoned ? 'No regions: every trip counts. Draw a shape: it becomes the zones under it.'
               : 'No regions: every trip in the time range counts. Choose a shape and drag on the map to draw one.'}
           </p>
         )}

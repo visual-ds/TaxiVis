@@ -7,9 +7,8 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
     web/run.sh      # y abrir http://127.0.0.1:8080
 
 **Ahora:** la versión web cubre la app Qt (fases 1 a 8) y empezó TaxiVis++: pasos 1
-a 11 hechos (el 7 sin eventos; el 11 probado con el modelo real, sin medir) y el
-12 hecho en la herramienta, con el índice completo pendiente de la descarga.
-**Sigue:** construir ese índice, y medir el paso 11 con un banco de preguntas.
+a 12 hechos (el 7 sin eventos; el 11 probado con el modelo real, sin medir).
+**Sigue:** medir el paso 11 con un banco de preguntas, y el paso 13.
 
 ## Decisiones
 
@@ -153,9 +152,8 @@ Etapa 3. Explicar y contar lo encontrado
 Etapa 4. Abrir la herramienta
 - [x] 11. Preguntar con palabras y recibir una consulta dibujada. Falta medir
   qué tan bien lee el modelo, con un banco de preguntas
-- [ ] 12. Datos actuales: Uber, Lyft y la tarifa de congestión de 2025. Hecho en la
-  herramienta y probado con datos reales; falta el índice de los seis meses con los
-  tres servicios, que espera a que termine la descarga
+- [x] 12. Datos actuales: Uber, Lyft y la tarifa de congestión de 2025. Seis meses,
+  de octubre de 2024 a marzo de 2025, por zona
 - [ ] 13. Tabla, teclado y exportar a notebook
 
 Para el paper hará falta además un modo de estudio, con efectos plantados y
@@ -260,14 +258,26 @@ Cuentas de usuario, subida de datos y publicación en Internet.
   martes 14 de enero está dentro de lo usual contra los ocho martes anteriores, y
   lo único que destaca son las recogidas en West Chelsea/Hudson Yards, el doble de
   lo usual.
-- Pendiente: el índice de los seis meses con los tres servicios. La conexión de
-  este equipo estuvo lenta (de 50 a 500 KB/s) y los seis archivos de Uber/Lyft, 2,8
-  GB, siguen bajando. Al terminar, son dos órdenes: convertir y construir el índice
-  (están en `web/README.md`).
+- El índice completo, `data/tlc_2024-10_2025-03_zones_sampled_10.kdtrip`: seis meses
+  de los tres servicios, 143,7 millones de viajes de los que guarda 14,4 millones (1
+  de cada 10), en 1,4 GB. Convertir los doce archivos tarda 20 segundos y construir
+  el índice 2; el servidor arranca en un segundo y "Why" de una semana entera
+  responde en 0,3 s. La descarga fue lo lento: 3,2 GB a entre 50 KB/s y 1 MB/s.
+- Qué muestra de la tarifa, que empezó el 5 de enero de 2025. Desde entonces se
+  cobra a 73 o 74 de cada 100 viajes de taxi amarillo, a 34 o 35 de Uber y a 36 o 37
+  de Lyft. Por semana: amarillo 887.000 a mediados de octubre, 1.001.000 a
+  principios de diciembre, 844.000 a mediados de enero y 943.000 a mediados de
+  marzo; Uber 3,41, 4,03, 3,55 y 3,35 millones; Lyft 1,14, 1,21, 1,12 y 1,29
+  millones. La semana del 13 de enero, contra las ocho anteriores, está dentro de
+  lo usual (1% abajo), y ningún servicio se aparta del conjunto: en el número de
+  viajes de esa semana no se ve un efecto de la tarifa. Las ocho semanas anteriores
+  incluyen las fiestas, así que esa comparación es poco fina; con solo seis meses no
+  hay otro año con que comparar.
 - Límites: no se sabe nada dentro de una zona; un viaje de Uber o Lyft no dice
   cuántos pasajeros llevó y cuenta como pagado con tarjeta; la tarifa base de esos
   viajes no incluye impuestos ni cargos; no hay otros años que comparar con solo
-  seis meses.
+  seis meses. Con la fila "Service", el panel izquierdo cabe justo en una ventana
+  de 700 píxeles de alto.
 
 ### 2026-12-26: TaxiVis++, paso 11: preguntar con palabras
 

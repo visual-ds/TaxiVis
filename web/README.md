@@ -423,7 +423,9 @@ To make the index, with Python and its `duckdb` package to read the files:
 
 `--sample 10` keeps one trip in ten of each file, in order of pickup, which is what
 the estimates and their margins assume; the name of the index says so to
-`web/run.sh`. The zones themselves are in the repository: `data/taxi_zones.txt`,
+`web/run.sh`. Those six months are 143.7 million trips, of which the index keeps
+14.4 million in 1.4 GB: the files are 3.2 GB to download, converting them takes 20
+seconds and building the index 2, and the server starts on it in a second. The zones themselves are in the repository: `data/taxi_zones.txt`,
 their outlines in the format of the neighborhoods, and `data/taxi_zone_points.txt`,
 the point of each. `tlc_zones.py zones` makes both again from the TLC's shapefile
 (`https://d37ci6vzurychx.cloudfront.net/misc/taxi_zones.zip`): it turns its feet of

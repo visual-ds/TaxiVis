@@ -34,7 +34,12 @@ test('shows trips by zone, and nothing of where in a zone', async ({ page }) => 
   // The summary counts the trips; it has none to draw, so none to thin out.
   await expect(page.getByTestId('sampled')).toHaveText(/^[\d,]+ in the data, 1 in 60$/);
   await expect(page.getByRole('button', { name: 'Show all' })).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'Regions' })).toContainText('Draw a shape and it becomes the zones under it, or double-click a zone.');
+  await expect(page.getByRole('region', { name: 'Regions' })).toContainText('Draw a shape: it becomes the zones under it.');
+  // With one more row of filters, for the service, the side bar still fits a window 700 pixels tall.
+  await page.setViewportSize({ width: 1400, height: 700 });
+  await expect(page.getByRole('group', { name: 'Service' })).toBeVisible();
+  expect(await page.locator('.side').evaluate((side) => side.scrollHeight - side.clientHeight)).toBe(0);
+  await page.setViewportSize({ width: 1400, height: 900 });
   // A step past the only day of these trips leaves nothing to show, and the page says why.
   await page.getByRole('button', { name: 'Step forward' }).click();
   await expect(page.getByText('No trips in this time range: the data has those of Jan 5, 2025')).toBeVisible();
