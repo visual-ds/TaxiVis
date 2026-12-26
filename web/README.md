@@ -29,8 +29,9 @@ and how the drawing tool in hand works, appear at the foot of the map.
 On the right, what was found, of the map in hand. First the summary: the trips of
 the selection, the times to compare them with (Versus), how they stand against
 what is usual there, and whether that holds nearby. Under it, in tabs with the
-whole height for their rows: Unusual, where to look; Similar days; Flows, from
-where to where; and the Histogram and the Scatter Plot of the trips. Findings, in
+whole height for their rows: Unusual, where to look; Why, what the difference from
+usual is made of; Similar days; Flows, from where to where; and the Histogram and
+the Scatter plot of the trips. Findings, in
 the bar at the top, puts all of it away and gives its room to the maps; each map
 then says its trips in its title. History, beside it, shows in that place the
 steps of the analysis so far.
@@ -54,8 +55,9 @@ code whose trips record tips.
 ## Compared with what is usual
 
 "Versus", in the summary, compares the query with other times: the four weeks before
-and the four after, the eight weeks before, or the five nearest weeks of each
-other year of the data. They all keep the weekday and the hours. The time series
+and the four after, the eight weeks before, the five nearest weeks of each other
+year of the data, or the days like it (see "Why it is as it is"). They all keep the
+weekday and the hours. The time series
 then draws what is usual behind each line, a dashed median and a band, and the
 summary says how far the selection is from it: "74% below usual · usually ≈
 436,000 (376,000 to 496,000)". The Neighborhoods layer colours each one by that
@@ -186,6 +188,72 @@ against known dates and the kinds against the file. With the large dataset, 2009
 2012 have 1,039 dry days, 352 of rain, 30 of snow and 40 holidays; on the weekday
 evenings of 2012, from 5 to 8 PM, the 71 of rain have 2% fewer trips an hour than the
 181 dry ones and are slower, 11.6 ± 0.2 against 12.1 ± 0.2 miles an hour.
+
+## Why it is as it is
+
+"Why?", in the summary, and the Why tab say what the difference from usual is made
+of, as far as the trips themselves can tell: the parts of the selection that
+changed more, or less, than the whole. A part is the trips of the selection that
+also meet one more condition of the kind a query is made of:
+
+- **When**: some hours of the range, or some of its days when it is long.
+- **From where** and **To where**: the neighborhood the trips start or end in.
+- **Paid**: by card or in cash.
+- **Distance**, **Fare**, **Duration** and **Passengers**: within some limits.
+
+Each row says the part, how far it is from what is usual for it, and its trips
+against the usual ones. The mark beside it sets it against the whole: the line is
+the whole selection, the dot the part, from all its trips gone to twice as many.
+With the city 74% below usual the day Sandy arrived, the evening from 6 PM is 93%
+below ("fell more"), as are the trips to the airports and the fares of US$ 45 or
+more; Harlem, with as many trips as ever, "fell less". A way of telling the trips
+apart with no part to show says so: "Alike: no neighborhood stands apart" is an
+answer too.
+
+**A row adds that part to the query**, where it can be looked at and changed like
+any other: the hours become the time range, a neighborhood a region, the limits a
+filter. So every answer is a query, and its numbers are the ones that query gives.
+The list is then asked again of the narrower query, and Back, in it, returns to
+the one before, to try another part. Each such query is a step of the history.
+
+Regions are alternatives to each other, and so are the ranges of a filter. So a
+neighborhood only narrows a query at the end of the trips its regions leave free:
+with regions where the trips start, "To where" adds the neighborhood where they end
+and a link to it from each of them. And an attribute already filtered is not
+narrowed further. The list says which ways are closed, and why.
+
+The list also says what the day was like ("Rain, 17 mm"), how many of the times
+compared with were not days of that kind, and what the same selection shows
+against the days like it: "Against 8 days of rain like it: 75% below usual" says
+the rain does not account for the drop. "Compare with those" makes that the
+comparison: **Days like it**, under Versus, are the same weekday and hours in the
+eight nearest weeks, up to half a year away, whose day was of the same kind: dry,
+of rain, of snow or a holiday. For an ordinary dry day that is a cleaner baseline
+than the weeks around it, which may have a storm or a holiday among them.
+
+How it is decided (`server/Why.hpp`): had the selection changed alike all over,
+each part would still be its usual share of it. So the share a part has now is set
+against its shares in the comparable times: their median and their robust
+deviation, never less than what counting alone gives for a share, plus the counting
+error of the share now. A part stands apart when its share is more than 5 such
+deviations from the usual one and both it and its difference are of 10 trips in the
+data or more. Hours and limits are looked at in every run of slots or bands, and of
+the runs that overlap, the one furthest from usual stays; of two that make up the
+whole between them, which say the same thing twice, the one that goes the way of
+the whole stays. `web_why_check` measures it: made-up selections that change alike
+all over, as usual or with a third of their trips, give no part in 400 out of 400;
+a neighborhood with 6% of the trips that loses half of them is found 95 times in
+100, and four hours that lose a third, 97. With the large dataset, of the 975 days with a normal
+number of trips, 76% give no part at all against the weeks around them, and nine in
+ten give three or fewer.
+
+What it cannot tell: an event, a strike or a closed bridge are not in the data, so
+the answer is where, when and in which trips the difference is, and whether the
+weather or a holiday accounts for it, not its cause. A neighborhood is counted by
+its whole outline and queried by its largest piece, so the two can differ a little
+where it has several. The limits of the bands are fixed: under 1, 2, 3, 5 and 10
+miles; under 5, 7.5, 10, 15, 25 and 45 dollars; under 5, 10, 15, 20, 30 and 45
+minutes; 1, 2, 3 to 4, and 5 or more passengers.
 
 ## The history of the analysis
 
@@ -385,6 +453,18 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
   since the epoch, `trips` and `margin`, `usual`, how far `beyond` it and its `series`
   hour by hour over the range. `clock` says that the clock changes in the range, and
   then nothing is compared.
+- `POST /api/why` with `{start, end, constraints?, filters?, reference, by, limit?}`,
+  one time range and comparable times as in `/api/aggregate`, answers the `trips` of
+  the selection (`value`, `margin`, and those in the `data`), what is `usual` and,
+  for each way of telling its trips apart in `by` (`time`, `pickup`, `dropoff`,
+  `card`, `distance`, `fare`, `duration`, `passengers`), the `parts` whose share of
+  the trips is far from the usual one: at most `limit` (4) of the `found`, those
+  that go the way of the whole first and of them the largest `excess`, out of the
+  parts `looked` at. A part has its `trips` and `margin`, what is `usual` for it,
+  its `share` of the selection and its `usualShare`, the real trips in `excess` of
+  that usual share, how many deviations `beyond` it, and what to add to the query to
+  have it: `start` and `end` in seconds since the epoch, a `place` with its `name`,
+  or a `filter`.
 - `POST /api/similar` with `{start, end, ends, limit?}`, a range of whole hours of up
   to 7 days, answers the `days` of the data most like it, at most `limit` (12) of the
   `looked` at: for each its `start` in seconds since the epoch, the share of trips

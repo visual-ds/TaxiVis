@@ -14,6 +14,7 @@
 #include "Routes.hpp"
 #include "Similar.hpp"
 #include "Unusual.hpp"
+#include "Why.hpp"
 #include <memory>
 #include "PopulatedDays.hpp"
 #include "third_party/httplib.h"
@@ -839,6 +840,93 @@ int main(int argc, char **argv)
                     {"series", series(first)}, {"days", std::move(days)}});
             }, "application/json");
         }
+
+        // Why the trips of a selection of one time range are far from what is usual in the comparable times of
+        // "reference": the parts of it whose share of its trips is far from the usual one, by each kind of thing
+        // in "by" that tells trips apart. Each part says what to add to the query to have it: a neighborhood
+        // ("place"), a time ("start" and "end"), or a "filter".
+        post("/api/why", [&](const KdTrip &trips, const json::object &request) {
+            const std::vector<Period> periods = parsePeriods(request);
+            if (periods.size() != 1) throw BadRequest("why is asked of a single time range");
+            const std::vector<Constraint> constraints = parseConstraints(request);
+            const std::vector<Filter> filters = parseFilters(request);
+            const std::vector<std::vector<Period>> asked = parseReference(request, 1);
+            if (asked.empty()) throw BadRequest("why needs a reference");
+            const json::value *most = request.if_contains("limit");
+            const int64_t limit = most ? most->to_number<int64_t>() : 4;
+            if (limit < 1 || limit > 50) throw BadRequest("limit must be between 1 and 50");
+            std::vector<std::string> kinds;
+            for (const json::value &each : request.at("by").as_array()) kinds.push_back(each.as_string().c_str());
+            const auto bandsOf = [](const std::string &kind) -> const Bands * {
+                for (const Bands &bands : whyBands()) if (kind == bands.attribute) return &bands;
+                return nullptr;
+            };
+            for (const std::string &kind : kinds) {
+                const bool place = kind == "pickup" || kind == "dropoff";
+                if (!place && kind != "time" && !bandsOf(kind)) throw BadRequest("unknown way to tell trips apart: " + kind);
+                if (place && !neighborhoods) throw BadRequest("the server has no neighborhoods");
+                if (kind == "card" && !dataset.cardTips) throw BadRequest("the data does not tell how a trip was paid");
+            }
+
+            const std::vector<std::vector<Period>> reference = covered(trips, asked);
+            const Trips now = selectedTrips(trips, periods, constraints, filters);
+            std::vector<Trips> then;
+            std::vector<Period> others;
+            std::vector<double> seen;
+            for (const std::vector<Period> &each : reference) {
+                then.push_back(selectedTrips(trips, each, constraints, filters));
+                others.push_back(each.front());
+                seen.push_back(dataset.rate * then.back().size());
+            }
+            const Sampling sampling = samplingOf(trips, periods, now, constraints.empty() && filters.empty());
+            const Estimate real = sampling.count(double(now.size()));
+            const Usual usual(seen);
+            // Below or above usual only when the whole margin is outside the usual range, as the page says it.
+            const double doubt = std::max(0.0, real.margin);
+            const int way = !usual.known ? 0 : real.value + doubt < usual.low ? -1 : real.value - doubt > usual.high ? 1 : 0;
+            const auto range = [](double median, double low, double high) { return json::object{{"median", median}, {"low", low}, {"high", high}}; };
+            json::array dimensions;
+            for (const std::string &kind : kinds) {
+                uint32_t width = 0;
+                const Bands *bands = bandsOf(kind);
+                const Tally tally = bands ? byBands(*bands, now, then) : kind == "time" ? byTime(periods[0], others, now, then, &width)
+                                                                                        : byPlace(*neighborhoods, kind == "dropoff", now, then);
+                const ApartAnswer answer = standingApart(tally.parts, tally.now, tally.then, sampling, tally.bins, way);
+                json::array parts;
+                for (size_t i = 0; i < answer.parts.size() && i < size_t(limit); ++i) {
+                    const Apart &apart = answer.parts[i];
+                    // Some hours of a selection that is every trip are every trip of those hours: a sample fixes how many it keeps of them.
+                    const double data = apart.trips.value / dataset.rate;
+                    const double margin = kind == "time" && sampling.whole ? Sampling{dataset.rate, 1, data, true}.count(data).margin : apart.trips.margin;
+                    json::object part{
+                        {"trips", apart.trips.value}, {"margin", marginValue(margin)}, {"usual", range(apart.median, apart.low, apart.high)},
+                        {"share", apart.share}, {"usualShare", range(apart.usualShare, apart.lowShare, apart.highShare)},
+                        {"excess", apart.excess}, {"beyond", apart.beyond}};
+                    if (bands) {
+                        // Within the limits a filter takes: from where its first band starts to just under where the one after its last does.
+                        json::object filter{{"attribute", kind}};
+                        if (apart.first > 0) filter["min"] = bands->from[apart.first - 1] / bands->unit;
+                        if (apart.last < bands->from.size()) filter["max"] = (bands->from[apart.last] - 1) / bands->unit;
+                        part["filter"] = std::move(filter);
+                    } else if (kind == "time") {
+                        part["start"] = uint64_t(periods[0].start) + uint64_t(apart.first) * width;
+                        part["end"] = std::min<uint64_t>(periods[0].end, uint64_t(periods[0].start) + uint64_t(apart.last + 1) * width);
+                    } else {
+                        part["place"] = apart.first;
+                        part["name"] = neighborhoods->name(apart.first);
+                    }
+                    parts.push_back(std::move(part));
+                }
+                json::object dimension{{"by", kind}, {"looked", answer.looked}, {"found", answer.parts.size()}, {"times", tally.then.size()}, {"parts", std::move(parts)}};
+                if (kind == "time") dimension["width"] = width;
+                dimensions.push_back(std::move(dimension));
+            }
+            return json::serialize(json::object{
+                {"trips", json::object{{"value", real.value}, {"margin", marginValue(real.margin)}, {"data", now.size()}}},
+                {"usual", usual.known ? json::value(range(usual.median, usual.low, usual.high)) : json::value(nullptr)},
+                {"references", json::object{{"asked", asked.size()}, {"used", reference.size()}, {"needed", kFewPeriods}}},
+                {"dimensions", std::move(dimensions)}});
+        }, "application/json");
 
         if (streets) {
             // Little-endian: uint32 trips selected, trips looked at, routes, those of them along the streets (they

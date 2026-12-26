@@ -1,6 +1,8 @@
 """Start the real server on a free port and exercise its HTTP API."""
 import csv
 import json
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import statistics
 import struct
 import subprocess
@@ -242,6 +244,68 @@ try:
     for bad in [{'reference': []}, {'reference': None}, {'ends': 'x'}, {'end': '2013-01-13T09:30'}, {'end': '2013-03-01T00:00'}, {'limit': 0},
                 {'limit': 201}, {'reference': [[span(2, 4), span(3, 5)]]}]:
         assert get('/api/unusual', {**span(8, 10), 'ends': 'pickup', 'reference': night, **bad})[0] == 400, bad
+    def ordinary(values):   # the median, and 3.5 robust deviations to each side
+        middle = statistics.median(values)
+        away = [abs(value - middle) for value in values]
+        deviation = 1.4826 * statistics.median(away) or 1.2533 * sum(away) / len(away)
+        return [middle, max(0, middle - 3.5 * deviation), middle + 3.5 * deviation]
+
+    def near(a, b):
+        return all(abs(x - y) < 1e-6 for x, y in zip(a, b))
+
+    # Why a selection is as it is: the parts of it whose share of its trips is far from the usual one. The morning
+    # against the night again: what is said of each part is what the query with that part added to it gives.
+    ways = ['pickup', 'dropoff', 'time', 'card', 'distance', 'fare', 'duration', 'passengers']
+    status, body = get('/api/why', {**span(8, 10), 'reference': night, 'by': ways})
+    why = json.loads(body)
+    assert status == 200 and why['references'] == {'asked': 4, 'used': 4, 'needed': 4}
+    then = [trips(**each[0])[0] for each in night]
+    assert why['trips'] == {'value': trips(**span(8, 10))[0], 'margin': 0, 'data': 1598}
+    assert near([why['usual'][key] for key in ('median', 'low', 'high')], ordinary(then))
+    assert [each['by'] for each in why['dimensions']] == ways
+    by = {each['by']: each for each in why['dimensions']}
+    assert all(each['times'] == 4 and each['looked'] >= each['found'] >= len(each['parts']) for each in why['dimensions'])
+    assert by['time']['width'] == 300 and by['time']['found'] >= 1 and by['pickup']['found'] >= 3 and by['distance']['found'] >= 1
+    def by_place(ends, when):
+        return json.loads(get('/api/neighborhoods', {**when, 'ends': ends})[1])['counts']
+
+    here = {ends: by_place(ends, span(8, 10)) for ends in ('pickup', 'dropoff')}
+    there = {ends: [by_place(ends, each[0]) for each in night] for ends in ('pickup', 'dropoff')}
+    for way in why['dimensions']:
+        assert len(way['parts']) <= 4                                    # the largest, unless more are asked for
+        for part in way['parts']:
+            assert part['beyond'] > 5 and part['margin'] == 0 and abs(part['excess']) >= 10
+            assert abs(part['share'] - part['trips'] / 1598) < 1e-9 and 0 <= part['usualShare']['low'] <= part['usualShare']['median'] <= part['usualShare']['high'] <= 1
+            assert (part['excess'] > 0) == (part['share'] > part['usualShare']['median'])
+            if 'filter' in part:                                         # limits a filter takes
+                assert part['filter']['attribute'] == way['by'] and ('min' in part['filter'] or 'max' in part['filter'])
+                assert part['trips'] == trips(**span(8, 10), filters=[part['filter']])[0]
+                assert near([part['usual'][key] for key in ('median', 'low', 'high')], ordinary([trips(**each[0], filters=[part['filter']])[0] for each in night]))
+            elif 'place' in part:                                        # a neighborhood, by its position among the outlines
+                assert part['trips'] == here[way['by']][part['place']] and part['name'] == outlines[part['place']]['properties']['name']
+                assert part['usual']['median'] == statistics.median(counts[part['place']] for counts in there[way['by']])
+            else:                                                        # a time within the range: the trips that start and end in it
+                clock = [datetime.fromtimestamp(part[key], ZoneInfo('America/New_York')).strftime('%Y-%m-%dT%H:%M') for key in ('start', 'end')]
+                assert span(8, 10)['start'] <= clock[0] < clock[1] <= span(8, 10)['end'] and (part['end'] - part['start']) % 300 == 0
+                assert part['trips'] == trips(start=clock[0], end=clock[1])[0]
+    # Runs of the same attribute that are answers together do not overlap, and the largest excess comes first.
+    for way in ('distance', 'fare', 'duration'):
+        limits = sorted((part['filter'].get('min', -1), part['filter'].get('max', 1e9)) for part in by[way]['parts'])
+        assert all(a[1] < b[0] for a, b in zip(limits, limits[1:])), limits
+    assert [abs(part['excess']) for part in by['pickup']['parts']] == sorted((abs(part['excess']) for part in by['pickup']['parts']), reverse=True)
+    more = json.loads(get('/api/why', {**span(8, 10), 'reference': night, 'by': ['pickup'], 'limit': 50})[1])['dimensions'][0]
+    assert len(more['parts']) == more['found'] == by['pickup']['found'] and more['parts'][:4] == by['pickup']['parts']
+    # Within regions and filters, the parts are of the trips they leave.
+    inside = json.loads(get('/api/why', {**span(8, 10), 'reference': night, 'by': ['dropoff', 'fare'], 'constraints': [{'pickup': midtown}],
+                                         'filters': [{'attribute': 'passengers', 'max': 2}]})[1])
+    assert inside['trips']['data'] == trips(**span(8, 10), constraints=[{'pickup': midtown}], filters=[{'attribute': 'passengers', 'max': 2}])[0] < 1598
+    # Too few times to compare with say nothing, of the whole or of its parts.
+    few = json.loads(get('/api/why', {**span(8, 10), 'reference': night[:3], 'by': ways})[1])
+    assert few['usual'] is None and few['references'] == {'asked': 3, 'used': 3, 'needed': 4} and all(each['parts'] == [] for each in few['dimensions'])
+    for bad in [{'reference': []}, {'by': ['zone']}, {'by': 'time'}, {'limit': 0}, {'limit': 51}, {'ranges': [span(8, 9), span(9, 10)]},
+                {'reference': [[span(2, 4), span(3, 5)]]}]:
+        assert get('/api/why', {**span(8, 10), 'reference': night, 'by': ways, **bad})[0] == 400, bad
+    assert get('/api/why', {**span(8, 10), 'reference': night})[0] == 400      # it has to say by what
     # Days like a day, by the trips they have in common in each neighborhood and hour. The bundled trips have
     # hardly another day, so there is little to find; web_similar_check plants days to find.
     alike = json.loads(get('/api/similar', {**day, 'ends': 'pickup'})[1])
@@ -312,15 +376,6 @@ try:
     assert usual['references'] == {'asked': 6, 'used': 5, 'needed': 4}   # the data has nothing of 1990
     assert usual['groups'][0]['values'] == by_quarter(8)['groups'][0]['values']
     seen = [by_quarter(h)['groups'][0]['values'] for h in others]
-
-    def ordinary(values):   # the median, and 3.5 robust deviations to each side
-        middle = statistics.median(values)
-        away = [abs(value - middle) for value in values]
-        deviation = 1.4826 * statistics.median(away) or 1.2533 * sum(away) / len(away)
-        return [middle, max(0, middle - 3.5 * deviation), middle + 3.5 * deviation]
-
-    def near(a, b):
-        return all(abs(x - y) < 1e-6 for x, y in zip(a, b))
 
     assert ordinary([3, 3, 3, 3, 9]) == [3, 0, 3 + 3.5 * 1.2533 * 6 / 5]          # more than half are equal
     assert near(ordinary([400, 422, 441, 404, 449, 109, 421, 427]), [421.5, 325.50165, 517.49835])   # a storm among them

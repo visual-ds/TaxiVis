@@ -198,7 +198,7 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .summary-panel .row { margin-top: 2px; }
 .summary-panel .against { margin: 0; min-height: 36px; font-variant-numeric: tabular-nums; color: var(--text); }
 .summary-panel .against.none { font-size: 12px; color: var(--muted); }
-.summary-panel .check { align-self: flex-start; }
+.summary-panel .asks { display: flex; gap: 14px; }
 .summary-panel h2 .of { margin-left: 6px; }
 .summary-panel .noted { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; margin: 2px 0 0; padding-left: 9px; overflow: hidden; border-left: 2px solid var(--ink); white-space: pre-wrap; color: var(--ink); }
 /* The queries nearby: a dot each, over how far from usual */
@@ -278,7 +278,7 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .pane .plots .chart { height: 150px; }
 .plots[data-variant='column'] { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; border-top: 0; }
 .plots[data-variant='column'] nav { flex: none; gap: 8px 12px; padding: 10px 16px; }
-.plots[data-variant='column'] nav .seg { flex: 1 1 100%; }
+.plots[data-variant='column'] nav .seg { flex: 1 1 100%; grid-auto-columns: auto; }
 .plots[data-variant='column'] nav .seg button { padding: 0 4px; white-space: nowrap; }
 .plots[data-variant='column'] nav .note { flex: 1 1 100%; text-align: left; white-space: normal; }
 .plots[data-variant='column'] nav select { max-width: 132px; }
@@ -322,6 +322,24 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .largest > b { display: block; padding: 0 16px 6px; font-weight: 600; color: var(--ink); }
 .largest li { grid-template-columns: minmax(0, 1fr) 128px; min-height: 34px; }
 .largest .what button { font-weight: 400; }
+
+/* Why: the parts of the selection that stand apart, by each way of telling its trips apart */
+.found .like { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 4px; color: var(--text); }
+.found .like button { flex: none; white-space: nowrap; }
+.found .axis { display: grid; grid-template-columns: minmax(0, 1fr) 108px 100px; gap: 10px; padding: 0 16px 4px; font-size: 10.5px; }
+.found .axis > span:nth-child(2) { display: flex; justify-content: space-between; }
+.found .axis > span:first-child { display: flex; align-items: center; gap: 5px; }
+.found .axis > span:last-child { text-align: right; }
+.found .axis i.whole { width: 1.5px; height: 11px; background: var(--ink); }
+.found .axis i.part { width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: #6b747d; }
+.found section h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0; padding: 7px 16px 6px; border-top: 1px solid var(--line); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; white-space: nowrap; color: var(--ink); }
+.found section h3 small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.found section[data-closed='true'] h3 { color: var(--muted); }
+.found section ol { border-top-color: #f0f2f3; }
+.found section li:last-child { border-bottom: 0; }
+.found line.scale { stroke: #dfe3e6; stroke-width: 1; }
+.found line.usual { stroke: #aab1b8; stroke-width: 1; }
+.found line.whole { stroke: var(--ink); stroke-width: 1.5; }
 .largest .bar i { background: #6a51a3; }
 .spot[data-tone='pickup'] path { fill: rgb(26 77 128 / 16%); stroke: var(--pickup); }
 .spot[data-tone='dropoff'] path { fill: rgb(255 51 26 / 14%); stroke: var(--dropoff); }

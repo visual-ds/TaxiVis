@@ -303,3 +303,49 @@ export async function fetchFlows(ranges: TimeRange[], constraints: Constraint[],
   const body = JSON.stringify({ ranges, constraints, filters });
   return (await checked(await fetch('/api/flows', { method: 'POST', body, signal }))).json();
 }
+
+/** What tells the trips of a selection apart: where they start or end, when, how they were paid, or an attribute of them. */
+export type WhyBy = 'pickup' | 'dropoff' | 'time' | 'card' | 'distance' | 'fare' | 'duration' | 'passengers';
+
+/** A part of a selection whose share of its trips is far from the usual one, with what to add to the query to have it. */
+export interface WhyPart {
+  trips: number; // its real trips, and half their 95% interval
+  margin: number | null;
+  usual: { median: number; low: number; high: number }; // what they usually are
+  share: number; // of the trips of the selection
+  usualShare: { median: number; low: number; high: number };
+  excess: number; // real trips over what its usual share of the selection would be; negative when under
+  beyond: number; // ordinary deviations of its share from the usual one
+  place?: number; // a neighborhood, by its position among them
+  name?: string;
+  start?: number; // a time within the range, in seconds since the epoch
+  end?: number;
+  filter?: Filter; // limits on an attribute
+}
+
+export interface WhyDimension {
+  by: WhyBy;
+  looked: number; // parts with trips enough to say anything of them
+  found: number; // those that stand apart; `parts` has the largest
+  times: number; // comparable times they were counted in
+  width?: number; // of the slots a range is cut into to tell its hours apart, in seconds; 0 when it is too short or too long for any
+  parts: WhyPart[];
+}
+
+export interface Why {
+  trips: { value: number; margin: number | null; data: number }; // of the whole selection: real, and those in the data
+  usual: { median: number; low: number; high: number } | null;
+  references: References;
+  dimensions: WhyDimension[];
+}
+
+/**
+ * Why a selection of one time range is far from what is usual in the comparable times of `reference`: the parts of
+ * it that changed more, or less, than the whole, by each way of telling its trips apart in `by`.
+ */
+export async function fetchWhy(
+  range: TimeRange, constraints: Constraint[], filters: Filter[], reference: TimeRange[][], by: WhyBy[], signal: AbortSignal,
+): Promise<Why> {
+  const body = JSON.stringify({ ...range, constraints, filters, reference, by });
+  return (await checked(await fetch('/api/why', { method: 'POST', body, signal }))).json();
+}

@@ -3,7 +3,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { createPortal } from 'react-dom';
 import {
   fetchDestinations, fetchHeatMap, fetchNeighborhoodCounts, fetchPlot, fetchRoutes, fetchTrips, type HeatMap, type NeighborhoodCounts, type References,
-  type Filter, type Routes, type TimeRange, type Trips, type UnusualStretch,
+  type Filter, type Routes, type TimeRange, type Trips, type UnusualStretch, type WhyBy, type WhyPart,
 } from './api';
 import { approx, Dataset, describeUsual, versus as stands, type UsualValue } from './estimate';
 import { Legend } from './Legend';
@@ -11,7 +11,7 @@ import { MapView, ZOOM_OFFSET, type Camera, type MapHandle } from './MapView';
 import type { Exploration } from './TimeControls';
 import { Playback } from './Playback';
 import { NeighborhoodLayer, outlineOf, PlaceOutline } from './Neighborhoods';
-import { AT_FIRST, LISTED, Plots, type PlotState } from './Plots';
+import { AT_FIRST, findingsOf, Plots, type PlotState } from './Plots';
 import { RegionEditor } from './RegionEditor';
 import { TOOL_HINT } from './RegionTools';
 import { judge, variants, type Checked } from './robust';
@@ -20,6 +20,7 @@ import { addLink, addRegion, constraints, remove, type LatLon } from './regions'
 import { describePeriods, referenceRanges, textAt, type Recurrence, type ReferenceKind } from './time';
 import type { Found } from './trail';
 import { asked, type ViewState } from './view';
+import { narrowed } from './apart';
 
 /** What the rest of the page needs of a view's results. */
 export interface Summary {
@@ -106,14 +107,16 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
   }, [ranges, what, detail, tripsOf]);
 
   // The times this one is compared with, each as a selection of its own. A recurrent selection has none.
-  const { years, sampleRate, neighborhoods: listable } = useContext(Dataset);
+  const { years, sampleRate, neighborhoods: listable, days } = useContext(Dataset);
   const reference = useMemo(
-    () => (view.reference === 'none' || view.recurrence || ranges.length !== 1 ? null : referenceRanges(ranges[0], view.reference, years).map((range) => [range])),
-    [view.reference, view.recurrence, ranges, years],
+    () => (view.reference === 'none' || view.recurrence || ranges.length !== 1 ? null : referenceRanges(ranges[0], view.reference, years, days).map((range) => [range])),
+    [view.reference, view.recurrence, ranges, years, days],
   );
   // What the whole selection usually has: one number, from a series of a single slot.
   useEffect(() => {
     if (!reference) return setVersus(null);
+    // With no time of that kind to compare with, there is nothing to ask.
+    if (!reference.length) return setVersus({ key, usual: null, references: { asked: 0, used: 0, needed: 4 } });
     const controller = new AbortController();
     const [where, limits] = JSON.parse(what) as [ReturnType<typeof constraints>, typeof filters];
     fetchPlot(ranges, where.map((each) => ({ ...each, group: 0 })), limits, false, { plot: 'series', attribute: 'trips', bins: 1, reference }, controller.signal)
@@ -185,8 +188,8 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
     const controller = new AbortController();
     checking.current = controller;
     setNearby({ key, results: null });
-    Promise.all(variants(when[0], where, kind, years).map(async (variant): Promise<Checked> => {
-      const others = referenceRanges(variant.range, variant.kind, years).map((range) => [range]);
+    Promise.all(variants(when[0], where, kind, years, days).map(async (variant): Promise<Checked> => {
+      const others = referenceRanges(variant.range, variant.kind, years, days).map((range) => [range]);
       const ungrouped = constraints(variant.graph).map((each) => ({ ...each, group: 0 }));
       const data = await fetchPlot([variant.range], ungrouped, limits, false, { plot: 'series', attribute: 'trips', bins: 1, reference: others }, controller.signal);
       const group = data.plot === 'series' ? data.groups[0] : undefined;
@@ -198,7 +201,7 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
     })).then((results) => setNearby({ key, results }), () => {
       if (!controller.signal.aborted) setNearby(null);
     });
-  }, [key, years]);
+  }, [key, years, days]);
 
   // Beside other maps, each says its trips in its title: the summary is of the active one only.
   const counted = !trips ? '…' : sampleRate > 1 ? `${approx(trips.estimate, trips.margin)} trips` : `${trips.total.toLocaleString('en-US')} trips`;
@@ -253,12 +256,37 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
     change({ graph: addLink(regions, origin, destination), selection: new Set() });
     reveal(start);
   }, [outlines, change]);
+  // Why the selection is as it is: a part of it that stands apart is added to the query, which stays the
+  // analyst's to change. The queries such parts were added to are kept, to go back to and try another part.
+  const [wider, setWider] = useState<{ after: string; before: Partial<ViewState> }[]>([]);
+  const cameFrom = wider.at(-1)?.after === key ? wider.at(-1)! : null;
+  const openPart = useCallback((by: WhyBy, part: WhyPart, kind: ReferenceKind) => {
+    const before = latest.current;
+    const outline = part.place !== undefined && outlines ? outlineOf(outlines.features[part.place]) : null;
+    const added = narrowed(before, by, part, outline);
+    if (!added) return;
+    const patch = { ...added, reference: kind };
+    const after = asked({ ...before, ...patch });
+    setWider((list) => [
+      ...(list.at(-1)?.after === asked(before) ? list : []),
+      { after, before: { ranges: before.ranges, recurrence: before.recurrence, graph: before.graph, filters: before.filters, selection: before.selection, reference: before.reference } },
+    ]);
+    change(patch);
+    setSpot(null);
+    if (outline) reveal(outline);
+  }, [outlines, change]);
+  const goBack = useCallback(() => {
+    if (!cameFrom) return;
+    setWider((list) => list.slice(0, -1));
+    change(cameFrom.before);
+  }, [cameFrom, change]);
   const listing = useMemo(
     () => ({
       type, reference: view.reference, ready: !!outlines, own, onOpen: openStretch, onPoint: point, onFlow: openFlow,
       onDay: (range: TimeRange) => onQuery(id, [range]), onExplore: (periods: TimeRange[]) => onExplore({ periods }),
+      narrowed: !!cameFrom, onBack: goBack, onPart: openPart, onReference: (kind: ReferenceKind) => change({ reference: kind }),
     }),
-    [type, view.reference, outlines, own, openStretch, point, openFlow, onQuery, id, onExplore],
+    [type, view.reference, outlines, own, openStretch, point, openFlow, onQuery, id, onExplore, cameFrom, goBack, openPart, change],
   );
 
   const queryRange = useCallback((range: TimeRange) => onQuery(id, [range]), [onQuery, id]);
@@ -319,9 +347,10 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
           <SummaryCard
             view={view} number={alone ? null : number} trips={trips} compared={compared} comparing={reference !== null}
             nearby={nearby?.key === key ? nearby.results ?? 'asking' : null} onCheck={check} onChange={change} note={note} onNote={onNote}
+            onWhy={() => plotted({ ...plots, tab: 'why' })}
           />
           <Plots
-            kinds={[...(listable ? LISTED : []), 'histogram', 'scatter']} variant="column" label="Findings" ranges={ranges} graph={graph} filters={filters}
+            kinds={findingsOf(!!listable)} variant="column" label="Findings" ranges={ranges} graph={graph} filters={filters}
             state={plots} onState={plotted} unusual={listing} onRange={queryRange} onFilter={filter}
           />
         </>,

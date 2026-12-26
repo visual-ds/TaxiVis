@@ -94,7 +94,7 @@ test('what was found is beside the maps: the summary of the one in hand, and it 
   await expect(summary.getByTestId('status')).toHaveText('9,795 trips');
   await expect(summary.getByLabel('Compare with')).toHaveValue('none');
   await expect(summary).toContainText('Choose other times to compare with');
-  await expect(found.getByRole('tab')).toHaveText(['Unusual', 'Similar days', 'Flows', 'Histogram', 'Scatter Plot']);
+  await expect(found.getByRole('tab')).toHaveText(['Unusual', 'Why', 'Similar days', 'Flows', 'Histogram', 'Scatter']);
   // The time series stays under the map, whatever is looked at beside it.
   await found.getByRole('tab', { name: 'Histogram' }).click();
   await expect(found.getByRole('img')).toHaveAttribute('aria-label', 'Trips by Fare (US$)');

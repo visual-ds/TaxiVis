@@ -1,4 +1,4 @@
-import type { TimeRange } from './api';
+import type { DayInfo, TimeRange } from './api';
 import { versus, type UsualValue } from './estimate';
 import { centre, type Graph, type LatLon } from './regions';
 import { referenceRanges, shift, type ReferenceKind } from './time';
@@ -26,6 +26,7 @@ export interface Variant {
 const METERS = 111_320; // in a degree of latitude
 const KINDS: { kind: ReferenceKind; label: string }[] = [
   { kind: 'around', label: 'against the weeks around' }, { kind: 'before', label: 'against the weeks before' }, { kind: 'years', label: 'against other years' },
+  { kind: 'alike', label: 'against days like it' },
 ];
 
 /** Every region changed in the same way; links and types stay. */
@@ -48,7 +49,7 @@ const scaled = (times: number) => (points: LatLon[]): LatLon[] => {
 };
 
 /** The query itself first, then those a little different from it. */
-export function variants(range: TimeRange, graph: Graph, kind: ReferenceKind, years: number[]): Variant[] {
+export function variants(range: TimeRange, graph: Graph, kind: ReferenceKind, years: number[], days?: ReadonlyMap<string, DayInfo>): Variant[] {
   const out: Variant[] = [{ family: 'itself', label: 'as it is', range, graph, kind }];
   if (graph.regions.length) {
     const s = graph.regions.length === 1 ? '' : 's';
@@ -67,7 +68,7 @@ export function variants(range: TimeRange, graph: Graph, kind: ReferenceKind, ye
   out.push({ family: 'hours', label: 'a tenth longer', range: span(-half, half), graph, kind });
   if (minutes > 4 * half) out.push({ family: 'hours', label: 'a tenth shorter', range: span(half, -half), graph, kind });
   for (const other of KINDS) {
-    if (other.kind !== kind && referenceRanges(range, other.kind, years).length) out.push({ family: 'versus', label: other.label, range, graph, kind: other.kind });
+    if (other.kind !== kind && referenceRanges(range, other.kind, years, days).length) out.push({ family: 'versus', label: other.label, range, graph, kind: other.kind });
   }
   return out;
 }

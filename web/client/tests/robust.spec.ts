@@ -79,14 +79,17 @@ test('asks the queries nearby when told to, and forgets them with the query', as
   await expect(page.getByTestId('usual')).toHaveText('51% below usual · usually ≈ 20,000 (18,000 to 22,000)');
   expect(asked).toBe(1); // nothing nearby until asked
   await page.getByRole('button', { name: 'Does it hold nearby?' }).click();
-  // The hours a tenth earlier, later, longer and shorter, and against the weeks before; the data has no other years.
-  await expect(page.getByTestId('holds')).toHaveText('Holds: all 5 nearby queries are also below usual, by 51%.');
-  expect(asked).toBe(7);
+  // The hours a tenth earlier, later, longer and shorter, and against the weeks before and the days like it; the data has no other years.
+  await expect(page.getByTestId('holds')).toHaveText('Holds: all 6 nearby queries are also below usual, by 51%.');
+  expect(asked).toBe(8);
   const legend = page.getByRole('region', { name: 'Summary' }); // where the selection is summed up
   await expect(legend.getByRole('img')).toHaveCount(2);
   await expect(legend.getByRole('img', { name: 'Hours: nearby queries' }).locator('circle')).toHaveCount(4);
   await expect(legend.locator('circle title').first()).toHaveText('2.4 hours earlier: 51% below usual');
-  await expect(legend.locator('circle[data-side="below"]')).toHaveCount(5);
+  await expect(legend.locator('circle[data-side="below"]')).toHaveCount(6);
+  await expect(legend.getByRole('img', { name: 'Versus: nearby queries' }).locator('circle title')).toHaveText(
+    ['against the weeks before: 51% below usual', 'against days like it: 51% below usual'],
+  );
 
   await page.getByRole('button', { name: 'Step forward' }).click();
   await expect(page.getByTestId('holds')).toHaveCount(0);
@@ -114,7 +117,7 @@ test('calls fragile what changes when the region moves', async ({ page }) => {
   await page.getByLabel('Compare with').selectOption('The weeks around');
   await expect(page.getByTestId('usual')).toContainText('below usual');
   await page.getByRole('button', { name: 'Does it hold nearby?' }).click();
-  await expect(page.getByTestId('holds')).toHaveText('Fragile: only 10 of the 11 nearby queries are also below usual. It changes with where the regions end.');
+  await expect(page.getByTestId('holds')).toHaveText('Fragile: only 11 of the 12 nearby queries are also below usual. It changes with where the regions end.');
   const legend = page.getByRole('region', { name: 'Summary' }); // where the selection is summed up
   await expect(legend.getByRole('img', { name: 'Region: nearby queries' }).locator('circle')).toHaveCount(6);
   await expect(legend.locator('circle[data-side="within"] title')).toHaveText('region moved north: within the usual range');

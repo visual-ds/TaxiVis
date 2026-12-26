@@ -17,6 +17,7 @@ interface Props {
   note: string | null; // what the analyst wrote of this, in the history
   onNote: () => void; // to write it there
   onCheck: () => void;
+  onWhy: () => void; // to see what the difference from usual is made of
   onChange: (patch: Partial<ViewState>) => void;
 }
 
@@ -24,7 +25,7 @@ interface Props {
  * What the selection amounts to: how many trips, how that compares with what is usual in the times chosen to
  * compare it with, and whether that holds a little way from the query.
  */
-export function Summary({ view, number, trips, compared, comparing, nearby, note, onCheck, onChange, onNote }: Props) {
+export function Summary({ view, number, trips, compared, comparing, nearby, note, onCheck, onChange, onNote, onWhy }: Props) {
   const { sampleRate } = useContext(Dataset);
   const sampled = sampleRate > 1; // then what is shown are estimates of the real trips
   const hidden = trips !== null && trips.drawn < trips.total;
@@ -70,22 +71,32 @@ export function Summary({ view, number, trips, compared, comparing, nearby, note
           title="Against the same selection in the times chosen under Versus. Their usual range is the median and 3.5 robust deviations to each side, so that an odd one among them does not widen it. Above or below is only said when the whole margin is outside that range."
         >
           {!compared || !trips ? '…'
-            : !compared.usual ? `No usual value: ${compared.references.used} of ${compared.references.asked} times to compare with have trips`
+            : !compared.usual ? (compared.references.asked ? `No usual value: ${compared.references.used} of ${compared.references.asked} times to compare with have trips`
+              : `No usual value: the data has no ${REFERENCES.find((each) => each.kind === view.reference)!.label.toLowerCase()} to compare with`)
               : `${versus(trips.estimate, trips.margin, compared.usual).text} · usually ${describeUsual(compared.usual)}`}
         </p>
       ) : (
         <p className="against none">{single ? 'Choose other times to compare with, to tell what is usual.' : 'Several times at once are not compared with others.'}</p>
       )}
       {comparing && (
-        nearby === null ? (
+        <div className="asks">
           <button
-            type="button" className="quiet check" disabled={!compared?.usual || !trips} onClick={onCheck}
-            title="Asks the same of queries a little different: the regions moved or resized by a tenth, the hours a tenth earlier, later, longer and shorter, and the other times to compare with"
+            type="button" className="quiet" disabled={!compared?.usual || !trips} onClick={onWhy}
+            title="Shows the parts of the selection that changed more, or less, than the whole: where, when and in which trips its difference from usual is"
           >
-            Does it hold nearby?
+            Why?
           </button>
-        ) : nearby === 'asking' ? <span className="holds">Asking the queries nearby…</span> : <Nearby results={nearby} />
+          {nearby === null && (
+            <button
+              type="button" className="quiet" disabled={!compared?.usual || !trips} onClick={onCheck}
+              title="Asks the same of queries a little different: the regions moved or resized by a tenth, the hours a tenth earlier, later, longer and shorter, and the other times to compare with"
+            >
+              Does it hold nearby?
+            </button>
+          )}
+        </div>
       )}
+      {comparing && nearby !== null && (nearby === 'asking' ? <span className="holds">Asking the queries nearby…</span> : <Nearby results={nearby} />)}
       {note && <p className="noted" data-testid="noted" title="Your note of this step, in the history">{note}</p>}
     </section>
   );

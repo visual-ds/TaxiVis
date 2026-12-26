@@ -7,7 +7,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
     web/run.sh      # y abrir http://127.0.0.1:8080
 
 **Ahora:** la versión web cubre la app Qt (fases 1 a 8) y empezó TaxiVis++: pasos 1
-a 9 hechos (el 7 sin eventos). **Sigue:** paso 10, "¿por qué bajó?".
+a 10 hechos (el 7 sin eventos). **Sigue:** paso 11, preguntar con palabras.
 
 ## Decisiones
 
@@ -22,6 +22,11 @@ a 9 hechos (el 7 sin eventos). **Sigue:** paso 10, "¿por qué bajó?".
 - Un paso del historial es una consulta (tiempo, regiones, filtros y con qué se
   compara), no un momento ni una vista: la misma consulta es el mismo paso, y las
   capas, el zoom y las gráficas solo se recuerdan con él.
+- Una respuesta a "¿por qué?" es una consulta: una parte de la selección (unas
+  horas, un barrio, un filtro) que se añade a la consulta con un clic y queda ahí
+  para editarla. La herramienta dice dónde, cuándo y en qué viajes está la
+  diferencia, y si el clima o un feriado la explican; no afirma causas que no
+  están en los datos.
 - Mismo repositorio, rama `webapp`. Nada va a VIDA-NYU.
 - Servidor en C++ sin Qt, que reutiliza `KdTrip.hpp`; cliente en TypeScript con
   React, MapLibre y deck.gl. El servidor filtra y agrega; el cliente dibuja.
@@ -105,7 +110,8 @@ a 9 hechos (el 7 sin eventos). **Sigue:** paso 10, "¿por qué bajó?".
 ## TaxiVis++
 
 Qué añadir si TaxiVis se diseñara hoy. Sale de un análisis de la literatura de
-2013 a 2026, con 60 referencias comprobadas: [doc/taxivis-plus-literature.md](doc/taxivis-plus-literature.md).
+2013 a 2026, con 60 referencias comprobadas, y cinco más sobre cómo explicar el
+resultado de una consulta, añadidas con el paso 10: [doc/taxivis-plus-literature.md](doc/taxivis-plus-literature.md).
 
 **Idea:** conservar el modelo de consulta visual de 2013 y volver cada consulta una
 pregunta comprobable: ¿comparado con qué?, ¿con cuánta certeza?, ¿resiste cambios
@@ -129,7 +135,8 @@ Etapa 3. Explicar y contar lo encontrado
   tienen una fuente única, y el clima por hora
 - [x] 8. Matriz origen-destino junto al mapa
 - [x] 9. Historial del análisis, con notas y exportable
-- [ ] 10. "¿Por qué bajó?": respuestas como consultas editables
+- [x] 10. "¿Por qué bajó?": respuestas como consultas editables. Sin eventos ni
+  causas externas más allá del clima y los feriados
 
 Etapa 4. Abrir la herramienta
 - [ ] 11. Preguntar con palabras y recibir una consulta dibujada
@@ -208,6 +215,52 @@ Cuentas de usuario, subida de datos y publicación en Internet.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-26: TaxiVis++, paso 10: por qué es así
+
+- "Why?", en el resumen, y la pestaña "Why" dicen de qué está hecha la diferencia
+  con lo usual: las partes de la selección que cambiaron más, o menos, que el
+  conjunto. Una parte son los viajes que además cumplen una condición de las que
+  forman una consulta: unas horas, el barrio donde empiezan o donde terminan, pago
+  con tarjeta o efectivo, o un rango de distancia, tarifa, duración o pasajeros.
+- Cada fila es una consulta: un clic la añade (las horas pasan a ser el tiempo, el
+  barrio una región, el rango un filtro) y la lista se vuelve a preguntar sobre la
+  consulta más estrecha. "Back" vuelve a la anterior para probar otra parte. El
+  número de la fila es el que da esa consulta, y cada una queda en el historial.
+- Las regiones son alternativas entre sí, así que un barrio solo estrecha la
+  consulta en el extremo que las regiones dejan libre, con enlaces; y un atributo
+  ya filtrado no se divide más. La lista dice qué formas están cerradas y por qué.
+- También dice cómo fue el día ("Rain, 17 mm") y qué muestra la misma selección
+  contra los días como ese. "Days like it" es una comparación nueva en Versus: el
+  mismo día de la semana y las mismas horas en las ocho semanas más cercanas, hasta
+  medio año, cuyo día fue del mismo tipo (seco, lluvia, nieve o feriado).
+- El día de Sandy (74% bajo lo usual): la noche desde las 6 PM, 93% abajo; los
+  destinos LGA y JFK, 99% y 96%; Battery Park, 95%; las tarifas de 45 dólares o más,
+  94%. Harlem, igual que siempre. Contra ocho días de lluvia: 75% abajo, así que la
+  lluvia no lo explica. Irene: hasta las 11 AM, 99% abajo, y los aeropuertos sin viajes.
+  El maratón de 2011: Central Park, 52% abajo. La nevada del 27 de enero de 2011:
+  de 1 a 11 AM, 68% abajo, y los viajes de 15 a 30 minutos pesan más.
+- Cómo decide (`web/server/Why.hpp`): si todo hubiera cambiado por igual, cada
+  parte seguiría siendo su proporción usual de la selección. Se compara la
+  proporción de ahora con las de los tiempos comparables, con la mediana y la
+  desviación robusta de siempre, nunca menor que el error de contar. Límite: 5
+  desviaciones y 10 viajes en los datos. `web_why_check` lo mide: 400 de 400
+  selecciones inventadas que cambian por igual no dan ninguna parte; un barrio con
+  6% de los viajes que pierde la mitad se encuentra 95 veces de 100. En el dataset
+  grande, de 975 días con volumen normal, el 76% no da ninguna parte y nueve de
+  cada diez dan tres o menos. Un día entero tarda unos 70 ms; cuatro semanas, 0,4 s.
+- De paso: Versus con "Other years" en datos de un solo año decía "…" para
+  siempre; ahora dice que no hay otros años. La pestaña "Scatter Plot" se llama
+  "Scatter" para que quepan las seis. La prueba de robustez pregunta también contra
+  los días como ese.
+- En la literatura: una sección nueva sobre los motores de explicación de bases de
+  datos (Scorpion, DIFF, MacroBase y otros dos), con los datos de cada referencia
+  confirmados en Crossref; falta leerlos antes de citar lo que dicen.
+- Límites: no hay eventos ni otra causa externa que el clima diario y los
+  feriados; una respuesta es una sola condición, no una combinación; los rangos de
+  cada atributo son fijos; un barrio se cuenta con todo su
+  contorno y se consulta con su pieza mayor; solo cuenta viajes, no tarifas ni
+  propinas; una selección recurrente no se pregunta.
 
 ### 2026-12-26: TaxiVis++, paso 9: el historial del análisis
 

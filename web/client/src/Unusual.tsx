@@ -7,7 +7,7 @@ import { nameRange, REFERENCES, referenceRanges, textAt, wholeDays, type Referen
 const MOST_DAYS = 31; // the server's limit
 const ENDS = { pickup: 'Pickups', dropoff: 'Dropoffs', either: 'Pickups and dropoffs' };
 // The ends of the scale of the neighborhoods against usual: fewer trips, and more.
-const SIDE = { below: '#8c510a', above: '#01665e' };
+export const SIDE = { below: '#8c510a', above: '#01665e' };
 const rounded = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 3 });
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 });
 
@@ -26,13 +26,13 @@ interface Props {
  * largest differences first. A row opens that place and time as a query.
  */
 export function UnusualList({ ranges, type, reference, ready, onOpen, onPoint, onBusy }: Props) {
-  const { years, sampleRate } = useContext(Dataset);
+  const { years, sampleRate, days } = useContext(Dataset);
   const kind = reference === 'none' ? 'around' : reference;
   // The whole days of the range: the list stays while an hour of them is looked into.
   const scope = useMemo(() => (ranges.length === 1 ? wholeDays(ranges[0]) : null), [ranges]);
   const compared = useMemo(
-    () => (scope && scope.count <= MOST_DAYS ? referenceRanges(scope.days, kind, years).map((range) => [range]) : null),
-    [scope, kind, years],
+    () => (scope && scope.count <= MOST_DAYS ? referenceRanges(scope.days, kind, years, days).map((range) => [range]) : null),
+    [scope, kind, years, days],
   );
   const query = compared?.length ? JSON.stringify([scope!.days, type, compared]) : null;
   const [result, setResult] = useState<{ query: string; data: Unusual } | null>(null);

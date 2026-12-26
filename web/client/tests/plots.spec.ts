@@ -86,7 +86,7 @@ test('draws and zooms the histogram', async ({ page }) => {
 });
 
 test('draws the scatter plot', async ({ page }) => {
-  await page.getByRole('tab', { name: 'Scatter Plot' }).click();
+  await page.getByRole('tab', { name: 'Scatter', exact: true }).click();
   where = found;
   await ready(page);
   const ink = () => plots(page).locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
@@ -220,7 +220,7 @@ test('plots every attribute at once', async ({ page }) => {
   await expect(all.locator('.series')).toHaveCount(4);
   await page.keyboard.press('Escape');
   await expect(all).toHaveCount(0);
-  await page.getByRole('tab', { name: 'Scatter Plot' }).click();
+  await page.getByRole('tab', { name: 'Scatter', exact: true }).click();
   where = found;
   await expect(plots(page).getByRole('button', { name: 'All attributes' })).toHaveCount(0);
 });

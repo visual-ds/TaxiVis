@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { fetchPlot, type Filter, type PlotData, type PlotRequest, type TimeRange, type UnusualStretch } from './api';
+import { fetchPlot, type Filter, type PlotData, type PlotRequest, type TimeRange, type UnusualStretch, type WhyBy, type WhyPart } from './api';
 import { AllPlots } from './AllPlots';
 import { Chart, type Mark } from './Chart';
 import { Dataset } from './estimate';
@@ -8,6 +8,7 @@ import { describeElapsed, describeInstant, elapsedTicks, nameRange, textAt, time
 import { FlowMatrix } from './Flows';
 import { SimilarList } from './Similar';
 import { UnusualList } from './Unusual';
+import { WhyList } from './Why';
 
 interface Attribute {
   name: string; // in the server
@@ -45,7 +46,7 @@ const SCATTER: Attribute[] = [
 ];
 const axisOf = (list: Attribute[], name: string) => list.find((a) => a.name === name)!.axis;
 
-type Tab = PlotData['plot'] | 'unusual' | 'similar' | 'flows'; // the plots, and what is listed instead of one
+type Tab = PlotData['plot'] | 'why' | 'unusual' | 'similar' | 'flows'; // the plots, and what is listed instead of one
 
 /** What the panel shows, to keep it in links. */
 export interface PlotState {
@@ -59,16 +60,20 @@ export interface PlotState {
 const TABS: { tab: Tab; label: string; title?: string }[] = [
   { tab: 'series', label: 'Time Series' },
   { tab: 'unusual', label: 'Unusual', title: 'The neighborhoods and hours far from what is usual: where to look' },
+  { tab: 'why', label: 'Why', title: 'The parts of the selection that changed more, or less, than the whole: what its difference from usual is made of' },
   { tab: 'similar', label: 'Similar days', title: 'The days of the data most like this one' },
   { tab: 'flows', label: 'Flows', title: 'The trips from each neighborhood to each other' },
   { tab: 'histogram', label: 'Histogram', title: 'How the trips of the selection spread over an attribute' },
-  { tab: 'scatter', label: 'Scatter Plot', title: 'One attribute of the trips of the selection against another' },
+  { tab: 'scatter', label: 'Scatter', title: 'A scatter plot: one attribute of the trips of the selection against another' },
 ];
 const PLOTS: Tab[] = ['series', 'histogram', 'scatter'];
-/** What is listed instead of plotted, when the server has the neighborhoods. */
-export const LISTED: Tab[] = ['unusual', 'similar', 'flows'];
+/** What is listed instead of plotted. */
+const LISTED: Tab[] = ['why', 'unusual', 'similar', 'flows'];
+/** What the findings offer, the first at first: most of the lists need the neighborhoods of the server. */
+export const findingsOf = (places: boolean): Tab[] => (places ? ['unusual', 'why', 'similar', 'flows', 'histogram', 'scatter'] : ['histogram', 'scatter', 'why']);
 const NOTES: Record<string, string> = {
-  unusual: 'A row queries that neighborhood in those hours', similar: 'A row queries that day', flows: 'A cell queries the trips from the one to the other',
+  why: 'A row adds that part to the query', unusual: 'A row queries that neighborhood in those hours', similar: 'A row queries that day',
+  flows: 'A cell queries the trips from the one to the other',
 };
 
 /** What the lists, of unusual places and hours and of similar days, need of the view they belong to. */
@@ -81,6 +86,10 @@ export interface Listing {
   own: Graph; // the regions of the selection, without those the lists made
   onFlow: (from: number, to: number) => void; // a flow between two neighborhoods, to query
   onDay: (range: TimeRange) => void; // a similar day, to query
+  narrowed: boolean; // the query came from a part of it: the one before can be brought back
+  onBack: () => void;
+  onPart: (by: WhyBy, part: WhyPart, reference: ReferenceKind) => void; // a part of the selection, to add to the query
+  onReference: (reference: ReferenceKind) => void; // other times to compare the selection with
   onExplore: (periods: TimeRange[]) => void; // the day and those like it, side by side
 }
 
@@ -252,6 +261,12 @@ export function Plots({
       )}
       {open && listed === 'similar' && unusual && (
         <SimilarList ranges={ranges} type={unusual.type} onOpen={unusual.onDay} onExplore={unusual.onExplore} onBusy={setListing} />
+      )}
+      {open && listed === 'why' && unusual && (
+        <WhyList
+          ranges={ranges} graph={graph} filters={filters} reference={unusual.reference} ready={unusual.ready} back={unusual.narrowed} onBack={unusual.onBack}
+          onOpen={unusual.onPart} onReference={unusual.onReference} onPoint={unusual.onPoint} onBusy={setListing}
+        />
       )}
       {open && listed === 'unusual' && unusual && (
         <UnusualList

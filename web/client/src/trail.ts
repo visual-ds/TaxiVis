@@ -274,7 +274,7 @@ export interface TrailData {
 /** A map's query as the server takes it: `ranges`, `constraints` and `filters` for any of its questions, `reference` for what is usual. */
 function queryOf(view: View, years: number[], days: ReadonlyMap<string, DayInfo>): { ranges: TimeRange[]; constraints: Constraint[]; filters: Filter[]; reference?: TimeRange[][] } {
   const ranges = view.recurrence ? recurrentRanges(view.recurrence, days) : [view.range!];
-  const compared = !view.recurrence && view.reference && view.reference !== 'none' ? referenceRanges(ranges[0], view.reference, years).map((range) => [range]) : [];
+  const compared = !view.recurrence && view.reference && view.reference !== 'none' ? referenceRanges(ranges[0], view.reference, years, days).map((range) => [range]) : [];
   return { ranges, constraints: constraints(view.graph), filters: view.filters, ...(compared.length && { reference: compared }) };
 }
 

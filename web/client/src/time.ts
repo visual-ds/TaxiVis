@@ -276,21 +276,49 @@ export function clockAt(start: string, seconds: number): string {
 
 // ---- What a range is compared with, to tell what is usual
 
-export type ReferenceKind = 'none' | 'around' | 'before' | 'years';
+export type ReferenceKind = 'none' | 'around' | 'before' | 'years' | 'alike';
 export const REFERENCES: { kind: ReferenceKind; label: string; title: string }[] = [
   { kind: 'none', label: 'Nothing', title: '' },
   { kind: 'around', label: 'The weeks around', title: 'The same weekday and hours in the four weeks before and the four after' },
   { kind: 'before', label: 'The weeks before', title: 'The same weekday and hours in the eight weeks before, as it would have looked then' },
   { kind: 'years', label: 'Other years', title: 'The same weekday and hours in the nearest week of each other year of the data, and the two weeks to each side of it' },
+  {
+    kind: 'alike', label: 'Days like it',
+    title: 'The same weekday and hours in the eight nearest weeks, up to half a year away, whose day was of the same kind: dry, of rain, of snow or a holiday',
+  },
 ];
+
+/** The day a range is within, when it is within one: "2012-10-29". */
+export function dayOf(range: TimeRange): string | null {
+  const day = range.start.slice(0, 10);
+  return range.end <= shift(`${day}T00:00`, 24 * 60) ? day : null;
+}
+
+/** Days of a kind, in words: "days of rain". */
+export const KIND_DAYS: Record<DayKind, string> = { dry: 'dry days', rain: 'days of rain', snow: 'days of snow', holiday: 'holidays' };
 
 /**
  * The ranges a range is compared with. They are whole weeks apart, which keeps the weekday and the clock; a
- * range longer than a week moves by as many whole weeks as it takes not to overlap itself.
+ * range longer than a week moves by as many whole weeks as it takes not to overlap itself. Days like it need
+ * what the server knows of each day.
  */
-export function referenceRanges(range: TimeRange, kind: ReferenceKind, years: number[]): TimeRange[] {
+export function referenceRanges(range: TimeRange, kind: ReferenceKind, years: number[], days?: ReadonlyMap<string, DayInfo>): TimeRange[] {
   const week = 7 * 24 * 60;
   const step = Math.max(1, Math.ceil((toMs(range.end) - toMs(range.start)) / 60_000 / week)) * week;
+  if (kind === 'alike') {
+    // A range within a day of a known kind, against the nearest days of that kind, in the years with trips.
+    const day = dayOf(range);
+    const like = day && days?.get(day)?.kind;
+    if (!like) return [];
+    const found: TimeRange[] = [];
+    for (let weeks = 1; weeks <= 26 && found.length < 8; ++weeks) {
+      for (const other of [shiftRange(range, -weeks * week), shiftRange(range, weeks * week)]) {
+        const there = other.start.slice(0, 10);
+        if (found.length < 8 && days!.get(there)?.kind === like && years.includes(Number(there.slice(0, 4)))) found.push(other);
+      }
+    }
+    return found.sort((a, b) => (a.start < b.start ? -1 : 1));
+  }
   if (kind === 'around') return [-4, -3, -2, -1, 1, 2, 3, 4].map((k) => shiftRange(range, k * step));
   if (kind === 'before') return [-8, -7, -6, -5, -4, -3, -2, -1].map((k) => shiftRange(range, k * step));
   if (kind !== 'years') return [];

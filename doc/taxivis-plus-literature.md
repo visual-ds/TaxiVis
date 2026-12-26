@@ -14,7 +14,9 @@ before citing a claim from here.
 **Limits.** No paper was found that lists the limitations of TaxiVis itself: the
 gaps named here are inferred from what newer systems do. Most work on geospatial
 agents is preprint only. Explanation engines from database research were not
-covered, and matter for the "inverse queries" idea.
+covered by the survey, and matter for the "inverse queries" idea: the last
+section, added on 2026-12-26 with the "Why" list of the tool, names five of them,
+with metadata confirmed but without a reading of the papers.
 
 
 ## Scalable interactive querying and rendering of spatiotemporal data
@@ -167,3 +169,40 @@ In 2013 TaxiVis treated the taxi data as a clean, exact, public resource: every 
 - Liudas Panavas, Amit Sarker, Sara Di Bartolomeo, Ali Sarvghad, Narges Mahyar, Cody Dunne. *Illuminating the Landscape of Differential Privacy: An Interview Study on the Use of Visualization in Real-World Deployments*. IEEE TVCG 2024 (DOI 10.1109/TVCG.2024.3427733), 2024. <https://vis.khoury.northeastern.edu/pubs/Panavas2024Illuminating>
 - Nripsuta Ani Saxena, Wenbin Zhang, Cyrus Shahabi. *Unveiling and mitigating bias in ride-hailing pricing for equitable policy making*. AI and Ethics 5(2) (online 2024), 2024. <https://link.springer.com/article/10.1007/s43681-024-00498-3>
 - New York City Taxi and Limousine Commission. *TLC Trip Record Data (official page and data dictionaries, including the High Volume FHV dictionary)*. NYC TLC official page (page undated; documents 2025 data, accessed Dec 2026), 2025. <https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page>
+
+## Explaining the result of a query
+
+Added on 2026-12-26, when the tool learnt to say why a selection is far from what
+is usual (step 10 of the plan). It is not part of the survey above: the metadata
+of these five references was confirmed in Crossref that day, by their DOI, but the
+line on each is from memory of the paper, not from opening it. Read them before
+citing a claim from here. A paper of 1999 at VLDB that the 2001 article below
+extends could not be confirmed there and is not listed.
+
+Database research has asked this question for some twenty-five years: given an
+aggregate that surprises, which part of the data accounts for it? The answers are
+predicates over the attributes of the rows, ranked by how much of the difference
+each explains. Of the five below, the first works on the difference between two
+cells of a data cube and the second on the outliers of a group-by query; the third
+gives the notion a formal footing; MacroBase finds and explains the unusual in
+streams of data; and DIFF makes the comparison of a test set with a control set an
+operator of the query language.
+
+**What it means for the tool.** The "Why" list is of this family, with three
+choices of its own. The explanations are restricted to the conditions the visual
+query model already has (a time, a region, a filter), so each one is a query the
+analyst can see and edit, not a predicate to read. What is tested is the share a
+part has of the selection against its shares in comparable times, with the same
+robust range the rest of the tool uses, so sampling error and ordinary variation
+are in the test. And a way of telling trips apart with no part to show is
+reported as "alike", which is an answer too. What the tool does not do, and these
+systems do: combine several attributes in one explanation, and search attributes
+the analyst did not name.
+
+**References**
+
+- Sunita Sarawagi. *iDiff: Informative Summarization of Differences in Multidimensional Aggregates*. Data Mining and Knowledge Discovery 5(4), pp. 255-276, 2001. <https://doi.org/10.1023/A:1011494927464>
+- Eugene Wu, Samuel Madden. *Scorpion: Explaining Away Outliers in Aggregate Queries*. Proceedings of the VLDB Endowment 6(8), pp. 553-564, 2013. <https://doi.org/10.14778/2536354.2536356>
+- Sudeepa Roy, Dan Suciu. *A Formal Approach to Finding Explanations for Database Queries*. ACM SIGMOD 2014, pp. 1579-1590, 2014. <https://doi.org/10.1145/2588555.2588578>
+- Peter Bailis, Edward Gan, Samuel Madden, Deepak Narayanan, Kexin Rong, Sahaana Suri. *MacroBase: Prioritizing Attention in Fast Data*. ACM SIGMOD 2017, pp. 541-556, 2017. <https://doi.org/10.1145/3035918.3035928>
+- Firas Abuzaid, Peter Kraft, Sahaana Suri, Edward Gan, Eric Xu, Atul Shenoy, Asvin Ananthanarayan, John Sheu, Erik Meijer, Xi Wu, Jeff Naughton, Peter Bailis, Matei Zaharia. *DIFF: A Relational Interface for Large-Scale Data Explanation*. Proceedings of the VLDB Endowment 12(4), pp. 419-432, 2018. <https://doi.org/10.14778/3297753.3297761>

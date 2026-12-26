@@ -30,6 +30,12 @@ if(BUILD_TESTING)
     target_include_directories(web_unusual_check PRIVATE ../../src/TaxiVis ${Boost_INCLUDE_DIRS})
     target_link_libraries(web_unusual_check PRIVATE Boost::iostreams Boost::json Threads::Threads)
     add_test(NAME web_unusual_check COMMAND web_unusual_check)
+    # Whether the search for the parts of a selection that stand apart tells a part that changed from chance.
+    add_executable(web_why_check ../tests/why_check.cpp)
+    target_compile_features(web_why_check PRIVATE cxx_std_17)
+    target_include_directories(web_why_check PRIVATE ../../src/TaxiVis ${Boost_INCLUDE_DIRS})
+    target_link_libraries(web_why_check PRIVATE Boost::iostreams Boost::json Threads::Threads)
+    add_test(NAME web_why_check COMMAND web_why_check)
     # Whether the search for similar days finds the days that are alike.
     add_executable(web_similar_check ../tests/similar_check.cpp)
     target_compile_features(web_similar_check PRIVATE cxx_std_17)

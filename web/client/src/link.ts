@@ -62,10 +62,10 @@ function isView(view: View): boolean {
     && number(graph.nextId) && [...ids, ...graph.links.map((l) => l.id)].every((id) => id < graph.nextId)
     && filters.every((f) => text(f.attribute) && (f.min === undefined || number(f.min)) && (f.max === undefined || number(f.max)))
     && TYPES.includes(view.type) && [view.trips, view.heat, view.all].every((flag) => typeof flag === 'boolean')
-    && (view.reference === undefined || ['none', 'around', 'before', 'years'].includes(view.reference))
+    && (view.reference === undefined || ['none', 'around', 'before', 'years', 'alike'].includes(view.reference))
     && [view.hoods, view.routes, view.straight, view.relative, view.flows, view.base].every((flag) => flag === undefined || typeof flag === 'boolean')
     && (map === undefined || (numbers(map.center, 2) && number(map.zoom)))
-    && (plots === undefined || (typeof plots.open === 'boolean' && ['series', 'histogram', 'scatter', 'unusual', 'similar', 'flows'].includes(plots.tab)
+    && (plots === undefined || (typeof plots.open === 'boolean' && ['series', 'histogram', 'scatter', 'why', 'unusual', 'similar', 'flows'].includes(plots.tab)
       && [plots.series, plots.bars].every((p) => text(p.attribute) && number(p.bins)) && text(plots.axes.x) && text(plots.axes.y)));
 }
 
