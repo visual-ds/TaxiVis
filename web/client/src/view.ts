@@ -3,7 +3,7 @@ import type { View } from './link';
 import type { Camera } from './MapView';
 import type { PlotState } from './Plots';
 import type { Selection, Tool } from './RegionEditor';
-import { EMPTY, type Graph, type RegionType } from './regions';
+import { constraints, EMPTY, type Graph, type RegionType } from './regions';
 import { recurrentRanges, type Recurrence, type ReferenceKind } from './time';
 
 /** A map with its own query, layers and plots. The side bar edits the active one. */
@@ -36,6 +36,10 @@ export function newView(id: number, range: TimeRange): ViewState {
     showAll: false, showTrips: true, showHeat: false, heatRelative: false, showHoods: false, hoodFlows: false, showBase: true, showRoutes: false, straightRoutes: false,
   };
 }
+
+/** What a view asks of the data, as text: what it is told belongs to this. */
+export const asked = (view: Pick<ViewState, 'ranges' | 'graph' | 'filters' | 'reference'>) =>
+  JSON.stringify([view.ranges, constraints(view.graph), view.filters, view.reference]);
 
 /** What a link keeps of a view. */
 export function saveView(view: ViewState): View {

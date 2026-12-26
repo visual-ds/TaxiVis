@@ -54,7 +54,9 @@ read with `KdTrip::begin()` in file order, not through the index); `web_place_ho
 `web/server/Unusual.hpp` finds in that table the neighborhoods and hours far from usual; `web_unusual_check` plants changes
 and counts false alarms, and its limit (`kStandsOut`) should only change with those measurements. `web/server/Similar.hpp`
 finds the days most like a day (`web_similar_check`). `web/server/Calendar.hpp` says what each day was like, from
-the federal holidays and `--weather data/weather_central_park.csv` (NOAA daily summaries; `web_calendar_check`). Run it with `web/run.sh`; `npm test` in `web/client`
+the federal holidays and `--weather data/weather_central_park.csv` (NOAA daily summaries; `web_calendar_check`).
+The client keeps the history of an analysis in the browser (`web/client/src/trail.ts`): a step is a query, as `asks()` reads it
+from a link, so what a link keeps and what a step is must change together. Run it with `web/run.sh`; `npm test` in `web/client`
 drives the built client in Chrome. `-DTAXIVIS_WEB=OFF` leaves the server out.
 
 ## Data Management

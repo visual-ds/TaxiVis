@@ -5,7 +5,7 @@ import {
   fetchDestinations, fetchHeatMap, fetchNeighborhoodCounts, fetchPlot, fetchRoutes, fetchTrips, type HeatMap, type NeighborhoodCounts, type References,
   type Filter, type Routes, type TimeRange, type Trips, type UnusualStretch,
 } from './api';
-import { approx, Dataset, type UsualValue } from './estimate';
+import { approx, Dataset, describeUsual, versus as stands, type UsualValue } from './estimate';
 import { Legend } from './Legend';
 import { MapView, ZOOM_OFFSET, type Camera, type MapHandle } from './MapView';
 import type { Exploration } from './TimeControls';
@@ -14,15 +14,17 @@ import { NeighborhoodLayer, outlineOf, PlaceOutline } from './Neighborhoods';
 import { AT_FIRST, LISTED, Plots, type PlotState } from './Plots';
 import { RegionEditor } from './RegionEditor';
 import { TOOL_HINT } from './RegionTools';
-import { variants, type Checked } from './robust';
+import { judge, variants, type Checked } from './robust';
 import { Summary as SummaryCard } from './Summary';
 import { addLink, addRegion, constraints, remove, type LatLon } from './regions';
 import { describePeriods, referenceRanges, textAt, type Recurrence, type ReferenceKind } from './time';
-import type { ViewState } from './view';
+import type { Found } from './trail';
+import { asked, type ViewState } from './view';
 
 /** What the rest of the page needs of a view's results. */
 export interface Summary {
   total: number | null; // trips selected, in the data
+  said: { of: string; found: Found } | null; // what its summary says and of which query, once that one has answered
 }
 
 interface Props {
@@ -33,6 +35,8 @@ interface Props {
   findings: HTMLElement | null; // where the active view says what it found, beside the maps; none when that is hidden
   outlines: GeoJSON.FeatureCollection | null; // of the neighborhoods
   alert: string | null; // an error from outside the view
+  note: string | null; // what the analyst wrote of the step on screen, in the history
+  onNote: () => void; // to write it
   yRange: [number, number] | undefined; // their common vertical scale
   onChange: (id: number, patch: Partial<ViewState>) => void;
   onPlots: (id: number, plots: PlotState) => void;
@@ -46,7 +50,7 @@ interface Props {
 }
 
 /** A view: its map with the layers it asks the server for, and its plots. */
-export function MapPane({ view, number, active, alone, findings, outlines, alert, yRange, onChange, onPlots, onExtent, onQuery, onSummary, onMap, onActivate, onClose, onExplore }: Props) {
+export function MapPane({ view, number, active, alone, findings, outlines, alert, note, onNote, yRange, onChange, onPlots, onExtent, onQuery, onSummary, onMap, onActivate, onClose, onExplore }: Props) {
   const { id, ranges, graph, filters, type, showAll, showTrips, showHeat, showHoods, showRoutes, straightRoutes, heatRelative, hoodFlows } = view;
   const [zoom, setZoom] = useState(view.camera ? Math.floor(view.camera.zoom + ZOOM_OFFSET + 1e-6) : 12);
   const [trips, setTrips] = useState<Trips | null>(null);
@@ -57,7 +61,8 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
   const [routes, setRoutes] = useState<Routes | null>(null);
   const [trail, setTrail] = useState(120);
   const handle = useRef<MapHandle>(null);
-  const [versus, setVersus] = useState<{ usual: UsualValue | null; references: References } | null>(null);
+  const [answered, setAnswered] = useState<string | null>(null); // the query the trips are of
+  const [versus, setVersus] = useState<{ key: string; usual: UsualValue | null; references: References } | null>(null);
   const [start] = useState(() => ({ camera: view.camera })); // as the view was made
   const plots = view.plots ?? AT_FIRST; // the time series under the map and the findings beside it share it
 
@@ -75,6 +80,9 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
   const detail = showAll ? undefined : zoom;
   // Text, so that changes which do not affect the query, like colours, do not repeat it.
   const what = useMemo(() => JSON.stringify([constraints(graph), filters]), [graph, filters]);
+  const tripsOf = useMemo(() => JSON.stringify([ranges, what]), [ranges, what]);
+  // All that the view asks: what it is told of it, against what is usual and nearby, belongs to this.
+  const key = useMemo(() => asked({ ranges, graph, filters, reference: view.reference }), [ranges, graph, filters, view.reference]);
   // Before painting, so that new regions are never shown next to the old count.
   useLayoutEffect(() => {
     const controller = new AbortController();
@@ -83,6 +91,7 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
     fetchTrips(ranges, where, limits, detail, controller.signal).then(
       (loaded) => {
         setTrips(loaded);
+        setAnswered(tripsOf);
         setError(null);
         setBusy(false);
       },
@@ -94,7 +103,7 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
       },
     );
     return () => controller.abort();
-  }, [ranges, what, detail]);
+  }, [ranges, what, detail, tripsOf]);
 
   // The times this one is compared with, each as a selection of its own. A recurrent selection has none.
   const { years, sampleRate, neighborhoods: listable } = useContext(Dataset);
@@ -111,12 +120,13 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
       .then((data) => {
         if (data.plot !== 'series' || !data.references) return;
         const [median, low, high] = [data.groups[0]?.usual?.median[0], data.groups[0]?.usual?.low[0], data.groups[0]?.usual?.high[0]];
-        setVersus({ usual: median != null && low != null && high != null ? { median, low, high } : null, references: data.references });
+        setVersus({ key, usual: median != null && low != null && high != null ? { median, low, high } : null, references: data.references });
       }, () => {
         if (!controller.signal.aborted) setVersus(null);
       });
     return () => controller.abort();
-  }, [ranges, what, reference]);
+  }, [ranges, what, reference, key]);
+  const compared = versus?.key === key ? versus : null; // not what was usual for the query before this one
 
   // The previous heat map stays until the new one arrives.
   useEffect(() => {
@@ -162,12 +172,10 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
     change({ graph: addRegion(before, kind, outline), selection: new Set([before.nextId]) });
   }, [change]);
   const total = trips?.total ?? null;
-  useEffect(() => onSummary(id, { total }), [onSummary, id, total]);
 
   // Whether what the legend says against usual holds a little way from the query: asked of queries that differ
   // by a tenth, when the analyst wants to know, and forgotten with the query.
   const [nearby, setNearby] = useState<{ key: string; results: Checked[] | null } | null>(null);
-  const key = useMemo(() => JSON.stringify([ranges, what, view.reference]), [ranges, what, view.reference]);
   const checking = useRef<AbortController | null>(null);
   useEffect(() => () => checking.current?.abort(), [key]);
   const check = useCallback(() => {
@@ -191,6 +199,21 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
       if (!controller.signal.aborted) setNearby(null);
     });
   }, [key, years]);
+
+  // Beside other maps, each says its trips in its title: the summary is of the active one only.
+  const counted = !trips ? '…' : sampleRate > 1 ? `${approx(trips.estimate, trips.margin)} trips` : `${trips.total.toLocaleString('en-US')} trips`;
+  // What the summary says, for the history of the analysis: only once all of it is of the query on screen.
+  const said = useMemo(() => {
+    if (!trips || answered !== tripsOf || (reference && !compared)) return null;
+    const usual = compared?.usual ?? null;
+    const found: Found = {
+      trips: counted, against: !reference ? null : usual ? stands(trips.estimate, trips.margin, usual).text : 'No usual value',
+      usual: usual && describeUsual(usual), holds: nearby?.key === key && nearby.results ? judge(nearby.results).text : null,
+      total: trips.total, estimate: trips.estimate, margin: sampleRate > 1 ? trips.margin : null,
+    };
+    return { of: key, found };
+  }, [trips, answered, tripsOf, reference, compared, counted, nearby, key, sampleRate]);
+  useEffect(() => onSummary(id, { total, said }), [onSummary, id, total, said]);
 
   // What stands out: the neighborhood under the pointer in the list is brought out on the map, and a row
   // becomes the query of that neighborhood in its hours, compared as the list compared it.
@@ -240,8 +263,6 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
 
   const queryRange = useCallback((range: TimeRange) => onQuery(id, [range]), [onQuery, id]);
   const filter = (next: Filter, add: boolean) => change({ filters: [...filters.filter((f) => add || f.attribute !== next.attribute), next] });
-  // Beside other maps, each says its trips in its title: the summary is of the active one only.
-  const counted = !trips ? '…' : sampleRate > 1 ? `${approx(trips.estimate, trips.margin)} trips` : `${trips.total.toLocaleString('en-US')} trips`;
 
   const wrong = error ?? (active ? alert : null);
   // One thing at a time over the map: what went wrong, what the selection lacks, or how the tool in hand draws.
@@ -296,8 +317,8 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
       {active && findings && createPortal(
         <>
           <SummaryCard
-            view={view} number={alone ? null : number} trips={trips} compared={versus} comparing={reference !== null}
-            nearby={nearby?.key === key ? nearby.results ?? 'asking' : null} onCheck={check} onChange={change}
+            view={view} number={alone ? null : number} trips={trips} compared={compared} comparing={reference !== null}
+            nearby={nearby?.key === key ? nearby.results ?? 'asking' : null} onCheck={check} onChange={change} note={note} onNote={onNote}
           />
           <Plots
             kinds={[...(listable ? LISTED : []), 'histogram', 'scatter']} variant="column" label="Findings" ranges={ranges} graph={graph} filters={filters}

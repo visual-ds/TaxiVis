@@ -32,7 +32,8 @@ what is usual there, and whether that holds nearby. Under it, in tabs with the
 whole height for their rows: Unusual, where to look; Similar days; Flows, from
 where to where; and the Histogram and the Scatter Plot of the trips. Findings, in
 the bar at the top, puts all of it away and gives its room to the maps; each map
-then says its trips in its title.
+then says its trips in its title. History, beside it, shows in that place the
+steps of the analysis so far.
 
 ## Sampled data
 
@@ -185,6 +186,43 @@ against known dates and the kinds against the file. With the large dataset, 2009
 2012 have 1,039 dry days, 352 of rain, 30 of snow and 40 holidays; on the weekday
 evenings of 2012, from 5 to 8 PM, the 71 of rain have 2% fewer trips an hour than the
 181 dry ones and are slower, 11.6 ± 0.2 against 12.1 ± 0.2 miles an hour.
+
+## The history of the analysis
+
+History, in the bar at the top, lists the queries the analysis stopped at. A query
+that stays a second on screen becomes a step: those passed through on the way to
+another, stepping through the days, do not. A step says what changed to reach it
+("Time: Mon, Oct 29, 2012", "Added a pickup region", "Versus the weeks around"),
+when, and what it found, in the words of the summary: the trips, how they stand
+against what is usual, and what the queries nearby said if they were asked.
+Pointing at it gives its whole query.
+
+Clicking a step brings its page back: the query, and the layers, maps and plots as
+they were last seen there. What is asked from there is a new step that says where
+it comes from ("from 2"), so the history is a tree drawn as a list: the steps on
+the way to the one on screen have a dark number. A step is a query, not a moment:
+the same query, reached again by any way, is the same step.
+
+Each step takes a note, from its row or from "Add a note" in the summary, which
+makes a step of the query on screen at once. The note is shown with the summary
+whenever the page is at that step. "With notes" lists only the steps that have
+one, to read them in order.
+
+The browser keeps the history of each data set, so reloading the page or closing
+the window does not lose it, and other windows of the same data add to the same
+one. It keeps 200 steps; beyond that the oldest without a note go. To take it away:
+
+- **Report** downloads the steps listed as a text in Markdown: each with its note,
+  its whole query in words, what it found and an address that opens it. The
+  numbers are those the page showed.
+- **Save** downloads the whole history as a JSON file. Each step has its page, what
+  it found with its numbers (`total`, `estimate`, `margin`), and under `queries`
+  the query of each map as the server takes it: `ranges`, `constraints` and
+  `filters` are the body of `POST /api/trips` and of the other questions, and
+  `reference` the times `POST /api/aggregate` compares with.
+- **Open** adds the steps of a saved file to the history. A query both have stays
+  one step, and takes the note it lacks. A file of other data is refused.
+- **Clear**, with a double click, forgets it all.
 
 ## Regions
 

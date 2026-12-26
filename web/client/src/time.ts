@@ -90,6 +90,25 @@ export function describeDay(info: DayInfo | undefined): string | null {
   return text ? text[0].toUpperCase() + text.slice(1) : null;
 }
 
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** A recurrence in words: "Mon, Tue of Oct 2012, 5 PM – 8 PM, only rain". */
+export function describeRecurrence({ years, months, weekdays, hours, kinds }: Recurrence): string {
+  const sorted = (values: number[]) => [...new Set(values)].sort((a, b) => a - b);
+  const days = weekdays.length && weekdays.length < 7 ? sorted(weekdays).map((day) => DAY_NAMES[day]).join(', ') : 'Every day';
+  const when = `${months.length === 12 ? '' : `${sorted(months).map((month) => MONTH_NAMES[month - 1]).join(', ')} `}${sorted(years).join(', ')}`;
+  const clock = (hour: number) => `${hour % 12 || 12} ${hour % 24 < 12 ? 'AM' : 'PM'}`;
+  const runs = sorted(hours).reduce<[number, number][]>((list, hour) => {
+    const last = list.at(-1);
+    if (last && hour === last[1] + 1) last[1] = hour;
+    else list.push([hour, hour]);
+    return list;
+  }, []);
+  const within = !hours.length || new Set(hours).size === 24 ? '' : `, ${runs.map(([first, last]) => `${clock(first)} – ${clock(last + 1)}`).join(' and ')}`;
+  return `${days} of ${when}${within}${kinds?.length ? `, only ${kinds.join(', ')}` : ''}`;
+}
+
 export function recurrenceOf(day: string): Recurrence {
   const date = new Date(toMs(`${day}T00:00`));
   return { years: [date.getUTCFullYear()], months: [date.getUTCMonth() + 1], weekdays: [(date.getUTCDay() + 6) % 7], hours: [] };

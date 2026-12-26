@@ -4,13 +4,15 @@ import { fetchDays, fetchExport, fetchMeta, fetchNeighborhoods, type DayInfo, ty
 import { Explore } from './Explore';
 import { Dataset } from './estimate';
 import { Filters } from './Filters';
-import { readLink, writeLink } from './link';
+import { History } from './History';
+import { readLink, writeLink, type Link } from './link';
 import { MapPane, type Summary } from './MapPane';
 import { RegionTools } from './RegionTools';
 import { constraints } from './regions';
 import { dayRange, describeDay, describePeriods, shiftRange, wholeDays, type Recurrence } from './time';
 import { TimeControls, type Exploration } from './TimeControls';
-import { newView, restoreView, saveView, type ViewState } from './view';
+import { asks, back, loadTrail, look, LOOKED_AT, merge, NO_TRAIL, readTrail, storeTrail, trailKey, visit, withFound, withNote, type Step, type Trail } from './trail';
+import { asked, newView, restoreView, saveView, type ViewState } from './view';
 
 const count = new Intl.NumberFormat('en-US');
 const MOST_VIEWS = 3;
@@ -30,9 +32,14 @@ export function App() {
   const [copied, setCopied] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exploration, setExploration] = useState<Exploration | null>(null);
-  // What was found goes beside the maps, and can be put away to give them the room.
-  const [showFindings, setShowFindings] = useState(true);
+  // Beside the maps: what was found, or the history of the analysis. It can be put away to give them the room.
+  const [column, setColumn] = useState<'findings' | 'history' | null>('findings');
   const [findings, setFindings] = useState<HTMLElement | null>(null);
+  // The queries the analysis stopped at, kept by the browser for this data.
+  const [trail, setTrail] = useState<Trail>(NO_TRAIL);
+  const [kept, setKept] = useState<string | null>(null); // where
+  const [writing, setWriting] = useState<number | null>(null); // the step whose note is being written
+  const [restored, setRestored] = useState(0); // times a step was brought back
 
   useEffect(() => {
     // What each day was like comes with the data set: a link may choose days by it.
@@ -42,14 +49,19 @@ export function App() {
         const saved = readLink(location.hash);
         const day = dayRange(loaded.initialDay);
         const days = new Map(known.days.map((each) => [each.day, each]));
+        const first = saved ? saved.views.map((view, i) => restoreView(view, i + 1, day, days)) : [newView(1, day)];
         setMeta(loaded);
         setCalendar({ weather: known.weather, days });
-        setViews(saved ? saved.views.map((view, i) => restoreView(view, i + 1, day, days)) : [newView(1, day)]);
+        setViews(first);
         setActiveId((saved?.active ?? 0) + 1);
         setLinked(saved?.linked ?? true);
         setTimeLinked(saved?.timeLinked ?? false);
         setPlotsLinked(saved?.plotsLinked ?? false);
-        setShowFindings(saved?.findings ?? true);
+        setColumn(saved?.findings === false ? null : 'findings');
+        // The history goes on from where it was: a page that asks what a step asked is at that step.
+        const where = trailKey(loaded);
+        setTrail(back(loadTrail(where), { views: first.map(saveView), active: saved?.active ?? 0, linked: saved?.linked ?? true }));
+        setKept(where);
       },
       (reason: Error) => setError(`Cannot load the dataset: ${reason.message}`),
     );
@@ -94,18 +106,57 @@ export function App() {
   }, [hoods, outlines]);
 
   // The address always leads back to what is on screen.
+  const link = useMemo((): Link | null => views && {
+    views: views.map(saveView), active: Math.max(0, views.findIndex((view) => view.id === activeId)), linked, timeLinked, plotsLinked,
+    ...(column === null && { findings: false }),
+  }, [views, activeId, linked, timeLinked, plotsLinked, column]);
   useEffect(() => {
-    if (!views) return;
-    const link = {
-      views: views.map(saveView), active: Math.max(0, views.findIndex((view) => view.id === activeId)), linked, timeLinked, plotsLinked,
-      ...(!showFindings && { findings: false }),
-    };
+    if (!link) return;
     history.replaceState(null, '', `#${writeLink(link)}`);
     setCopied(false);
-  }, [views, activeId, linked, timeLinked, plotsLinked, showFindings]);
+  }, [link]);
+
+  // The history of the analysis. A query that stays on screen becomes a step of it, reached from the step
+  // there was; one the analysis has been at before is that step again.
+  const page = useRef(link);
+  page.current = link;
+  const here = trail.steps.find((step) => step.id === trail.current);
+  const asking = useMemo(() => link && asks(link), [link]);
+  const stepAsks = useMemo(() => (here ? asks(here.link) : null), [here?.link]);
+  useEffect(() => {
+    if (!asking || !kept || asking === stepAsks) return;
+    const timer = setTimeout(() => setTrail((all) => visit(all, page.current!, Date.now())), LOOKED_AT);
+    return () => clearTimeout(timer);
+  }, [asking, stepAsks, kept]);
+  // The step keeps how the page looks while it is on screen, and what its maps find once their queries answer.
+  useEffect(() => {
+    if (link && asking === stepAsks) setTrail((all) => look(all, link));
+  }, [link, asking, stepAsks]);
+  useEffect(() => {
+    if (!views || !asking || asking !== stepAsks) return;
+    const found = views.map((view) => {
+      const said = summaries[view.id]?.said;
+      return said && said.of === asked(view) ? said.found : null;
+    });
+    if (found.some(Boolean)) setTrail((all) => withFound(all, found));
+  }, [views, summaries, asking, stepAsks]);
+  // Kept at every change, and taken from another window of the same data when that one changes it.
+  useEffect(() => {
+    if (kept) storeTrail(kept, trail);
+  }, [kept, trail]);
+  useEffect(() => {
+    if (!kept) return;
+    const adopt = (event: StorageEvent) => {
+      if (event.key !== kept) return;
+      const theirs = readTrail(event.newValue);
+      setTrail((mine) => ({ ...theirs, current: theirs.steps.some((step) => step.id === mine.current) ? mine.current : null }));
+    };
+    window.addEventListener('storage', adopt);
+    return () => window.removeEventListener('storage', adopt);
+  }, [kept]);
 
   const dataset = useMemo(() => (meta ? { ...meta, ...calendar } : null), [meta, calendar]);
-  if (!views || !meta || !dataset) return <div className="app">{error && <div className="notice error" role="alert">{error}</div>}</div>;
+  if (!views || !meta || !dataset || !link) return <div className="app">{error && <div className="notice error" role="alert">{error}</div>}</div>;
 
   const view = views.find((v) => v.id === activeId) ?? views[0];
   const summary = summaries[view.id];
@@ -126,7 +177,7 @@ export function App() {
     setViews(views.filter((v) => v.id !== id));
     if (id === activeId) setActiveId(views.find((v) => v.id !== id)!.id);
   };
-  const link = () => {
+  const linkPosition = () => {
     const leader = maps.current.get(view.id);
     if (!linked && leader) follow(leader);
     setLinked(!linked);
@@ -166,6 +217,31 @@ export function App() {
     onSelection: (selection: ViewState['selection']) => set({ selection }),
     onTool: (tool: ViewState['tool']) => set({ tool }),
   };
+  // Back to a step: its page, in the maps there are, so that they do not start again.
+  const go = (step: Step) => {
+    let next = Math.max(...views.map((v) => v.id)) + 1;
+    const day = dayRange(meta.initialDay);
+    const pages = step.link.views.map((saved, i) => restoreView(saved, views[i]?.id ?? next++, day, calendar.days));
+    setViews(pages);
+    setActiveId(pages[Math.min(step.link.active, pages.length - 1)].id);
+    setLinked(step.link.linked);
+    setTimeLinked(step.link.timeLinked ?? false);
+    setPlotsLinked(step.link.plotsLinked ?? false);
+    setExploration(null);
+    setRestored(restored + 1);
+    setTrail({ ...trail, current: step.id });
+    // Each map where the step left it, without the others following.
+    moving.current.following = true;
+    for (const each of pages) if (each.camera) maps.current.get(each.id)?.jumpTo(each.camera);
+    moving.current.following = false;
+  };
+  // What the analyst writes is of the query on screen: it is a step from now, however long it has been there.
+  const write = () => {
+    const now = visit(trail, link, Date.now());
+    setTrail(now);
+    setWriting(now.current);
+    setColumn('history');
+  };
   const explored = maps.current.get(view.id);
   // A single day in view is said to be what it was: a holiday, its weather.
   const today = ranges.length === 1 && wholeDays(ranges[0]).count === 1 ? calendar.days.get(ranges[0].start.slice(0, 10)) : undefined;
@@ -173,17 +249,18 @@ export function App() {
   const temperature = today?.high !== undefined && today.low !== undefined ? `From ${Math.round(today.low)} to ${Math.round(today.high)} °C in Central Park` : null;
   return (
     <Dataset.Provider value={dataset}>
-    <div className="app" data-findings={showFindings}>
+    <div className="app" data-findings={column !== null}>
       <header className="top">
         <h1>TaxiVis</h1>
         <p data-testid="period" title={`${describePeriods(ranges)}, New York time`}>
           {views.length > 1 && <b className="badge">{number}</b>}{describePeriods(ranges)}<small>New York time</small>
           {like && <small data-testid="day" title={temperature ?? undefined}>{like}</small>}
         </p>
-        <span className="dataset">{count.format(meta.trips)} trips · {meta.years.join(', ')}</span>
+        {/* Beside other maps the bar has no room for it. */}
+        {views.length === 1 && <span className="dataset">{count.format(meta.trips)} trips · {meta.years.join(', ')}</span>}
         {views.length > 1 && (
           <div className="seg" role="group" aria-label="Link the maps">
-            <button type="button" aria-pressed={linked} title="The maps move and zoom together" onClick={link}>Link position</button>
+            <button type="button" aria-pressed={linked} title="The maps move and zoom together" onClick={linkPosition}>Link position</button>
             <button type="button" aria-pressed={timeLinked} title="The step buttons ◄ ► move the time of every map" onClick={() => setTimeLinked(!timeLinked)}>
               Link time
             </button>
@@ -194,10 +271,17 @@ export function App() {
         )}
         <button type="button" disabled={views.length >= MOST_VIEWS} title="Open another map beside this one, to compare" onClick={add}>Add map</button>
         <button
-          type="button" aria-pressed={showFindings} title="What the selection amounts to and where to look, beside the maps"
-          onClick={() => setShowFindings(!showFindings)}
+          type="button" aria-pressed={column === 'findings'} title="What the selection amounts to and where to look, beside the maps"
+          onClick={() => setColumn(column === 'findings' ? null : 'findings')}
         >
           Findings
+        </button>
+        <button
+          type="button" aria-pressed={column === 'history'}
+          title="The queries this analysis stopped at, with what each found and your notes: go back to one, or take them away"
+          onClick={() => setColumn(column === 'history' ? null : 'history')}
+        >
+          History
         </button>
         <button
           type="button" title="Copy a link that opens this view: time, regions, filters, maps and plots"
@@ -212,7 +296,7 @@ export function App() {
       <aside className="side">
         {views.length > 1 && <p className="target">Controls of map <b>{number}</b><small>click a map to choose it</small></p>}
         <TimeControls
-          key={view.id} ranges={ranges} recurrence={view.recurrence} years={meta.years} initialDay={meta.initialDay}
+          key={`${view.id} ${restored}`} ranges={ranges} recurrence={view.recurrence} years={meta.years} initialDay={meta.initialDay}
           onChange={(next, from) => query(view.id, next, from)} onStep={step} onExplore={setExploration}
         />
         <RegionTools {...editing} onType={(next) => set({ type: next })} />
@@ -238,13 +322,22 @@ export function App() {
         {views.map((each, i) => (
           <MapPane
             key={each.id} view={each} number={i + 1} active={each.id === view.id} alone={views.length === 1} outlines={outlines} alert={error}
-            findings={showFindings ? findings : null}
+            findings={column === 'findings' ? findings : null} note={asking === stepAsks && here ? here.note : null} onNote={write}
             yRange={yRange} onPlots={plot} onExtent={measure}
             onChange={change} onQuery={query} onSummary={summarize} onMap={register} onActivate={setActiveId} onClose={close} onExplore={setExploration}
           />
         ))}
       </div>
-      {showFindings && <aside className="findings" aria-label="Findings" ref={setFindings} />}
+      {column === 'findings' && <aside className="findings" aria-label="Findings" ref={setFindings} />}
+      {column === 'history' && (
+        <aside className="findings" aria-label="History">
+          <History
+            trail={trail} writing={writing} onWriting={setWriting} onGo={go}
+            onNote={(id, note) => setTrail((all) => withNote(all, id, note))} onOpen={(steps) => setTrail((all) => merge(all, steps))}
+            onClear={() => setTrail(NO_TRAIL)}
+          />
+        </aside>
+      )}
       {exploration && explored && (
         <Explore
           exploration={exploration} graph={graph} filters={filters} ends={type} view={{ center: explored.getCenter(), zoom: explored.getZoom() }}

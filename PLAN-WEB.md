@@ -7,7 +7,7 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
     web/run.sh      # y abrir http://127.0.0.1:8080
 
 **Ahora:** la versión web cubre la app Qt (fases 1 a 8) y empezó TaxiVis++: pasos 1
-a 8 hechos (el 7 sin eventos). **Sigue:** paso 9, el historial del análisis.
+a 9 hechos (el 7 sin eventos). **Sigue:** paso 10, "¿por qué bajó?".
 
 ## Decisiones
 
@@ -16,8 +16,12 @@ a 8 hechos (el 7 sin eventos). **Sigue:** paso 9, el historial del análisis.
   scroll. Centro, los mapas, cada uno con su leyenda de colores y su serie
   temporal debajo. Derecha, los hallazgos del mapa activo: el resumen (viajes,
   comparación con lo usual, robustez) y pestañas para Unusual, Similar days, Flows,
-  histograma y scatter; se puede ocultar. Los controles son neutros; el color es
-  solo para los datos. Nada aparece ni se mueve en la barra al activar una opción.
+  histograma y scatter; o, en su lugar, el historial del análisis. Se puede
+  ocultar. Los controles son neutros; el color es solo para los datos. Nada
+  aparece ni se mueve en la barra al activar una opción.
+- Un paso del historial es una consulta (tiempo, regiones, filtros y con qué se
+  compara), no un momento ni una vista: la misma consulta es el mismo paso, y las
+  capas, el zoom y las gráficas solo se recuerdan con él.
 - Mismo repositorio, rama `webapp`. Nada va a VIDA-NYU.
 - Servidor en C++ sin Qt, que reutiliza `KdTrip.hpp`; cliente en TypeScript con
   React, MapLibre y deck.gl. El servidor filtra y agrega; el cliente dibuja.
@@ -124,7 +128,7 @@ Etapa 3. Explicar y contar lo encontrado
 - [x] 7. Clima y feriados como selección de tiempo. Faltan los eventos, que no
   tienen una fuente única, y el clima por hora
 - [x] 8. Matriz origen-destino junto al mapa
-- [ ] 9. Historial del análisis, con notas y exportable
+- [x] 9. Historial del análisis, con notas y exportable
 - [ ] 10. "¿Por qué bajó?": respuestas como consultas editables
 
 Etapa 4. Abrir la herramienta
@@ -204,6 +208,34 @@ Cuentas de usuario, subida de datos y publicación en Internet.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-26: TaxiVis++, paso 9: el historial del análisis
+
+- "History", en la barra superior, muestra en la parte derecha los pasos del
+  análisis. Una consulta que se queda un segundo en pantalla es un paso; las que
+  solo se atraviesan, al pasar los días con ◄ ►, no. Cada paso dice qué cambió,
+  cuándo y qué encontró, con las palabras del resumen: los viajes, la comparación
+  con lo usual y, si se pidió, la prueba de robustez.
+- Un clic vuelve a un paso: la consulta y cómo se veía (capas, mapas, gráficas),
+  sin recargar los mapas. Lo que se consulta desde ahí es un paso nuevo que dice
+  de dónde sale ("from 2"): el historial es un árbol dibujado como lista, y los
+  pasos que llevan al actual tienen el número oscuro.
+- Cada paso lleva una nota, desde su fila o desde "Add a note" en el resumen. La
+  nota se ve junto al resumen cuando la página está en ese paso. "With notes" deja
+  solo los pasos anotados.
+- Se guarda en el navegador, por dataset: recargar o cerrar no lo pierde. Guarda
+  200 pasos; al pasar de ahí se van los más antiguos sin nota.
+- Para llevárselo: "Report", un texto en Markdown con la nota, la consulta en
+  palabras, lo encontrado y un enlace que abre cada paso, con los números que
+  mostró la página; "Save", un JSON con la consulta de cada mapa tal como la toma
+  el servidor; "Open", que suma los pasos de un archivo y rechaza uno de otros
+  datos; y "Clear", con doble clic.
+- De paso: el resumen ya no junta por un instante los viajes de la consulta nueva
+  con lo usual de la anterior; y junto a varios mapas la barra superior deja de
+  mostrar el tamaño del dataset, para que quepa el periodo.
+- Límites: no hay deshacer con el teclado ni miniatura de cada paso; el historial
+  es de un navegador y solo se comparte con "Save"; un cambio de capas o de zoom no
+  es un paso.
 
 ### 2026-12-24: la interfaz, repensada en tres partes
 

@@ -14,6 +14,8 @@ interface Props {
   compared: { usual: UsualValue | null; references: References } | null; // against what is usual, once known
   comparing: boolean; // a single range, and other times chosen to compare it with
   nearby: Checked[] | 'asking' | null; // the same asked of queries a little different, once asked for
+  note: string | null; // what the analyst wrote of this, in the history
+  onNote: () => void; // to write it there
   onCheck: () => void;
   onChange: (patch: Partial<ViewState>) => void;
 }
@@ -22,7 +24,7 @@ interface Props {
  * What the selection amounts to: how many trips, how that compares with what is usual in the times chosen to
  * compare it with, and whether that holds a little way from the query.
  */
-export function Summary({ view, number, trips, compared, comparing, nearby, onCheck, onChange }: Props) {
+export function Summary({ view, number, trips, compared, comparing, nearby, note, onCheck, onChange, onNote }: Props) {
   const { sampleRate } = useContext(Dataset);
   const sampled = sampleRate > 1; // then what is shown are estimates of the real trips
   const hidden = trips !== null && trips.drawn < trips.total;
@@ -33,7 +35,12 @@ export function Summary({ view, number, trips, compared, comparing, nearby, onCh
   const title = REFERENCES.find((each) => each.kind === view.reference)!.title || 'Other times to compare this one with, to tell what is usual';
   return (
     <section className="panel summary-panel" aria-label="Summary">
-      <h2>Summary{number !== null && <span className="of">of map <b>{number}</b></span>}</h2>
+      <h2>
+        <span>Summary{number !== null && <span className="of">of map <b>{number}</b></span>}</span>
+        <button type="button" className="quiet" disabled={!trips} title="Write what this shows, in the history of the analysis" onClick={onNote}>
+          {note ? 'Edit the note' : 'Add a note'}
+        </button>
+      </h2>
       <div className="line">
         {!trips ? <strong>…</strong> : (
           <strong data-testid="status">
@@ -69,16 +76,17 @@ export function Summary({ view, number, trips, compared, comparing, nearby, onCh
       ) : (
         <p className="against none">{single ? 'Choose other times to compare with, to tell what is usual.' : 'Several times at once are not compared with others.'}</p>
       )}
-      {comparing && compared?.usual && trips && (
+      {comparing && (
         nearby === null ? (
           <button
-            type="button" className="quiet check" onClick={onCheck}
+            type="button" className="quiet check" disabled={!compared?.usual || !trips} onClick={onCheck}
             title="Asks the same of queries a little different: the regions moved or resized by a tenth, the hours a tenth earlier, later, longer and shorter, and the other times to compare with"
           >
             Does it hold nearby?
           </button>
         ) : nearby === 'asking' ? <span className="holds">Asking the queries nearby…</span> : <Nearby results={nearby} />
       )}
+      {note && <p className="noted" data-testid="noted" title="Your note of this step, in the history">{note}</p>}
     </section>
   );
 }

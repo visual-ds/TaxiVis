@@ -69,16 +69,24 @@ function isView(view: View): boolean {
       && [plots.series, plots.bars].every((p) => text(p.attribute) && number(p.bins)) && text(plots.axes.x) && text(plots.axes.y)));
 }
 
+/** Whether a value read from somewhere else is a page of ours: links are typed and pasted, and histories are opened from files. */
+export function isLink(link: Link): boolean {
+  try {
+    return Array.isArray(link.views) && link.views.length >= 1 && link.views.length <= 3 && link.views.every(isView)
+      && Number.isInteger(link.active) && link.active >= 0 && link.active < link.views.length && typeof link.linked === 'boolean'
+      && [link.timeLinked, link.plotsLinked, link.findings].every((flag) => flag === undefined || typeof flag === 'boolean');
+  } catch {
+    return false; // not of the shape of one
+  }
+}
+
 /** Null unless the text is a whole link: they are typed and pasted by people. */
 export function readLink(hash: string): Link | null {
   try {
     const binary = atob(hash.replace(/^#/, '').replaceAll('-', '+').replaceAll('_', '/'));
     const link = JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0))));
     if (link.v === 1) return isView(link) ? { views: [link], active: 0, linked: true } : null; // from before there were several maps
-    const valid = link.v === VERSION && link.views.length >= 1 && link.views.length <= 3 && link.views.every(isView)
-      && Number.isInteger(link.active) && link.active >= 0 && link.active < link.views.length && typeof link.linked === 'boolean'
-      && [link.timeLinked, link.plotsLinked, link.findings].every((flag) => flag === undefined || typeof flag === 'boolean');
-    return valid ? link : null;
+    return link.v === VERSION && isLink(link) ? link : null;
   } catch {
     return null; // not a link of ours
   }

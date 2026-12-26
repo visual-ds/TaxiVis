@@ -42,6 +42,7 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .top .badge { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 8px; border-radius: 50%; background: var(--ink); font-size: 11px; color: #fff; }
 .top h1, .top > button, .top .seg { flex: none; white-space: nowrap; }
 .top .seg button { white-space: nowrap; }
+.top p + .seg { margin-left: auto; }
 .top p small { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--muted); }
 .top p small[data-testid='day'] { margin-left: 12px; padding: 2px 8px; border-radius: 10px; background: var(--track); color: var(--text); }
 
@@ -198,6 +199,8 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .summary-panel .against { margin: 0; min-height: 36px; font-variant-numeric: tabular-nums; color: var(--text); }
 .summary-panel .against.none { font-size: 12px; color: var(--muted); }
 .summary-panel .check { align-self: flex-start; }
+.summary-panel h2 .of { margin-left: 6px; }
+.summary-panel .noted { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; margin: 2px 0 0; padding-left: 9px; overflow: hidden; border-left: 2px solid var(--ink); white-space: pre-wrap; color: var(--ink); }
 /* The queries nearby: a dot each, over how far from usual */
 .holds { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
 .holds p { margin: 0 0 3px; font-size: 13px; font-weight: 600; color: var(--text); }
@@ -322,6 +325,35 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .largest .bar i { background: #6a51a3; }
 .spot[data-tone='pickup'] path { fill: rgb(26 77 128 / 16%); stroke: var(--pickup); }
 .spot[data-tone='dropoff'] path { fill: rgb(255 51 26 / 14%); stroke: var(--dropoff); }
+
+/* ---- History: the steps of the analysis, in the place of what was found */
+.history h2 .of { letter-spacing: 0; text-transform: none; font-weight: 400; font-variant-numeric: tabular-nums; }
+.history .tools { display: flex; align-items: center; gap: 4px; }
+.history .tools .seg { margin-right: auto; }
+.history .tools .seg button { height: 22px; padding: 0 9px; font-size: 12px; white-space: nowrap; }
+.history .tools > button { height: 26px; padding: 0 9px; font-size: 12px; }
+.history .clear:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); }
+.history .said { margin: 0; font-size: 12px; color: var(--muted); }
+.trail { flex: 1 1 auto; min-height: 0; overflow-y: auto; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.trail .message { margin: 0; padding: 32px 12%; text-align: center; font-size: 13px; }
+.trail ol { margin: 0; padding: 0; list-style: none; }
+.trail li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 8px 16px 9px 13px; border-bottom: 1px solid #f0f2f3; border-left: 3px solid transparent; }
+.trail li:hover { background: #f8f9fa; }
+.trail li[data-current='true'] { border-left-color: var(--ink); background: var(--track); }
+/* A step: its number, what changed to reach it, and what it found */
+.trail .step { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 1px 9px; height: auto; padding: 0; border: 0; background: none; text-align: left; color: inherit; }
+.trail .step[aria-current] { cursor: default; }
+.trail .step b { display: grid; place-items: center; width: 20px; height: 20px; border: 1.5px solid #c3c9ce; border-radius: 50%; font-size: 11px; font-weight: 600; color: var(--muted); }
+.trail li[data-path='true'] .step b { border-color: var(--ink); color: var(--ink); } /* on the way to the one on screen */
+.trail li[data-current='true'] .step b { background: var(--ink); color: #fff; }
+.trail .what { align-self: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; font-weight: 600; color: var(--ink); }
+.trail .got { grid-column: 2; color: var(--text); }
+.trail .got + .got { color: var(--muted); }
+.trail .when { display: grid; justify-items: end; align-content: start; gap: 1px; line-height: 20px; white-space: nowrap; }
+.trail .when small { font-size: 11px; line-height: 1.4; }
+.trail .when .quiet { line-height: 1.5; }
+.trail textarea { grid-column: 1 / -1; width: calc(100% - 29px); margin-left: 29px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; background: #fff; overflow: hidden; resize: none; font: inherit; font-size: 13px; line-height: 1.4; color: var(--ink); }
+.trail textarea:not(:focus) { border-color: transparent; border-left-color: var(--ink); border-radius: 0; background: none; }
 
 /* ---- Every attribute at once */
 .multiples { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; padding: 12px 16px; align-content: start; }
