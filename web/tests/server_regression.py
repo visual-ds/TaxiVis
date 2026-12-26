@@ -37,7 +37,8 @@ import os
 hoods = os.path.join(os.path.dirname(sample), 'neighborhoods.txt')
 weather = os.path.join(os.path.dirname(sample), 'weather_central_park.csv')
 streets = os.path.join(os.path.dirname(sample), 'manhattan_with_weights.txt')
-process = subprocess.Popen([server, sample, '--port', '0', '--neighborhoods', hoods, '--streets', streets], stdout=subprocess.PIPE, text=True)
+fake_ask = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fake_ask.py')   # stands in for the language model
+process = subprocess.Popen([server, sample, '--port', '0', '--neighborhoods', hoods, '--streets', streets, '--ask', fake_ask], stdout=subprocess.PIPE, text=True)
 try:
     assert process.stdout.readline() == '10000 trips\n'
     assert process.stdout.readline() == '132 neighborhoods by 48 hours\n'   # the table of trips by neighborhood and hour
@@ -47,7 +48,7 @@ try:
     meta = json.loads(get('/api/meta')[1])
     assert meta == {'trips': 10000, 'initialDay': '2013-01-13', 'firstDay': '2013-01-13',
                     'lastDay': '2013-01-13', 'years': [2013], 'neighborhoods': True, 'streets': True,
-                    'sampleRate': 1, 'cardTips': True}, meta
+                    'sampleRate': 1, 'cardTips': True, 'ask': True}, meta
 
     # What each day of the year of the data was like: without the weather, only the holidays are of a kind.
     known = json.loads(get('/api/days')[1])
@@ -306,6 +307,22 @@ try:
                 {'reference': [[span(2, 4), span(3, 5)]]}]:
         assert get('/api/why', {**span(8, 10), 'reference': night, 'by': ways, **bad})[0] == 400, bad
     assert get('/api/why', {**span(8, 10), 'reference': night})[0] == 400      # it has to say by what
+    # A question in words goes to the program of --ask with the query on screen and what the data has, and its
+    # answer comes back as it is. Here a program stands in for the one that asks a language model.
+    on_screen = {'time': day, 'places': {'from': [], 'to': [], 'either': [], 'drawn': 0}, 'filters': [], 'versus': 'none'}
+    status, body = get('/api/ask', {'question': ' busy evenings downtown? ', 'current': on_screen})
+    read = json.loads(body)
+    assert status == 200 and read['model'] == 'fake' and read['reading']['understood'] == 'You asked: busy evenings downtown?'
+    assert read['given'] == {'question': ' busy evenings downtown? ', 'current': on_screen, 'data': {
+        'neighborhoods': [each['properties']['name'] for each in outlines], 'years': [2013], 'firstDay': '2013-01-13', 'lastDay': '2013-01-13',
+        'cardTips': True, 'weather': False}}                             # names and years: nothing of the trips
+    assert json.loads(get('/api/ask', {'question': 'anything'})[1])['given']['current'] is None
+    # The program's own error is passed on; what is not an answer, and a program that fails, are errors of the server's.
+    assert get('/api/ask', {'question': 'please fail'}) == (502, b'{"error":"The language model could not be reached"}')
+    assert get('/api/ask', {'question': 'garbage'}) == (502, b'{"error":"The program that reads questions gave no answer"}')
+    for bad in [{}, {'question': 3}, {'question': '  '}, {'question': 'x' * 601}, {'question': 'x', 'current': 'here'},
+                {'question': 'x', 'current': {'long': 'x' * 20001}}]:
+        assert get('/api/ask', bad)[0] == 400, str(bad)[:80]
     # Days like a day, by the trips they have in common in each neighborhood and hour. The bundled trips have
     # hardly another day, so there is little to find; web_similar_check plants days to find.
     alike = json.loads(get('/api/similar', {**day, 'ends': 'pickup'})[1])
@@ -416,6 +433,7 @@ try:
     process.stdout.readline()
     url = process.stdout.readline().split()[1]
     assert json.loads(get('/api/meta')[1])['sampleRate'] == 24
+    assert json.loads(get('/api/meta')[1])['ask'] is False and get('/api/ask', {'question': 'anything'})[0] == 404   # without a program, no questions
     # With the weather of Central Park, every day has a kind: a holiday, else snow, rain or dry.
     known = json.loads(get('/api/days')[1])
     assert known['weather'] is True and known['days'][12] == {'day': '2013-01-13', 'kind': 'dry', 'rain': 0, 'snow': 0, 'high': 10, 'low': 6.1}

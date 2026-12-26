@@ -13,5 +13,6 @@ data/*.kdtrip
 
 # Web client
 web/client/node_modules/
+web/ask/node_modules/
 web/client/dist/
 web/client/test-results/

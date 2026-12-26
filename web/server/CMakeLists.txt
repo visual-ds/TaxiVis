@@ -42,6 +42,12 @@ if(BUILD_TESTING)
     target_include_directories(web_similar_check PRIVATE ../../src/TaxiVis ${Boost_INCLUDE_DIRS})
     target_link_libraries(web_similar_check PRIVATE Boost::iostreams Boost::json Threads::Threads)
     add_test(NAME web_similar_check COMMAND web_similar_check)
+    # The program that asks a language model to read a question, against a stand-in for the model: no request
+    # leaves this computer. It needs Node and the packages of web/ask (npm ci there).
+    find_program(NODE node)
+    if(NODE AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../ask/node_modules)
+        add_test(NAME web_ask_check COMMAND ${NODE} check.ts WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../ask)
+    endif()
     # Holidays and kinds of day, against known dates and the weather file.
     add_executable(web_calendar_check ../tests/calendar_check.cpp)
     target_compile_features(web_calendar_check PRIVATE cxx_std_17)

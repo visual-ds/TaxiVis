@@ -1,11 +1,12 @@
 // TaxiVis web server: answers trip queries over HTTP and serves the web client.
 //
 //   taxivis_server DATA.kdtrip [--port 8080] [--host 127.0.0.1] [--client DIR] [--neighborhoods FILE]
-//                  [--streets FILE] [--sample RATE] [--weather FILE]
+//                  [--streets FILE] [--sample RATE] [--weather FILE] [--ask PROGRAM]
 //
 // For internal use: there is no authentication, so it only listens on this
 // computer unless --host says otherwise. The API is described in web/README.md.
 #include "Aggregate.hpp"
+#include "Ask.hpp"
 #include "Calendar.hpp"
 #include "Export.hpp"
 #include "HeatMap.hpp"
@@ -27,6 +28,8 @@
 namespace json = boost::json;
 
 struct BadRequest : std::runtime_error { using std::runtime_error::runtime_error; };
+// What the server needs from elsewhere did not answer: the request itself was fine.
+struct Unavailable : std::runtime_error { using std::runtime_error::runtime_error; };
 
 // What is known of the data set as a whole, set once before serving.
 static struct {
@@ -239,7 +242,7 @@ static std::string daysResponse(const KdTrip &data, const Calendar &calendar)
     return json::serialize(json::object{{"weather", calendar.hasWeather()}, {"days", std::move(days)}});
 }
 
-static std::string metaResponse(const KdTrip &data, bool neighborhoods, bool streets)
+static std::string metaResponse(const KdTrip &data, bool neighborhoods, bool streets, bool ask)
 {
     const std::set<int> days = populatedDayNumbers(data.pickupsPerHour());
     const int initial = initialDay(days, 20130101);
@@ -255,7 +258,8 @@ static std::string metaResponse(const KdTrip &data, bool neighborhoods, bool str
         {"neighborhoods", neighborhoods},
         {"streets", streets},
         {"sampleRate", dataset.rate},
-        {"cardTips", dataset.cardTips}});
+        {"cardTips", dataset.cardTips},
+        {"ask", ask}});
 }
 
 // Little-endian: uint32 total, uint32 drawn, float64 estimate of the real trips
@@ -495,7 +499,7 @@ int main(int argc, char **argv)
     setenv("TZ", "America/New_York", 1); // before any thread starts
     tzset();
 
-    std::string file, host = "127.0.0.1", client, neighborhoodFile, streetFile, weatherFile;
+    std::string file, host = "127.0.0.1", client, neighborhoodFile, streetFile, weatherFile, askProgram;
     double rate = 1;
     int port = 8080;
     for (int i = 1; i < argc; ++i) {
@@ -506,6 +510,7 @@ int main(int argc, char **argv)
         else if (option == "--neighborhoods" && i + 1 < argc) neighborhoodFile = argv[++i];
         else if (option == "--streets" && i + 1 < argc) streetFile = argv[++i];
         else if (option == "--weather" && i + 1 < argc) weatherFile = argv[++i];
+        else if (option == "--ask" && i + 1 < argc) askProgram = argv[++i];
         else if (option == "--sample" && i + 1 < argc) rate = std::atof(argv[++i]);
         else if (file.empty() && option[0] != '-') file = option;
         else { file.clear(); break; }
@@ -513,7 +518,9 @@ int main(int argc, char **argv)
     if (file.empty() || !(rate >= 1)) {
         std::cerr << "Usage: taxivis_server DATA.kdtrip [--port 8080] [--host 127.0.0.1] [--client DIR] [--neighborhoods FILE] [--streets FILE]\n"
                      "                      [--sample RATE]   the data keeps one trip in RATE, taken in order of pickup\n"
-                     "                      [--weather FILE]  daily summaries of a weather station, to choose days by their weather\n";
+                     "                      [--weather FILE]  daily summaries of a weather station, to choose days by their weather\n"
+                     "                      [--ask PROGRAM]   reads a question in words into a query (web/ask/ask.ts): it sends the\n"
+                     "                                        question, never trips, to a language model outside this computer\n";
         return 2;
     }
 
@@ -547,7 +554,15 @@ int main(int argc, char **argv)
         if (neighborhoods) placeHours.reset(new PlaceHours(data, *neighborhoods));
         std::unique_ptr<const CityMap> streets;
         if (!streetFile.empty()) streets.reset(new CityMap(streetFile.c_str()));
-        const std::string meta = metaResponse(data, bool(neighborhoods), bool(streets));
+        // The program that reads questions: run as it is when it can be, and by Node otherwise.
+        std::vector<std::string> ask;
+        if (!askProgram.empty()) {
+            if (access(askProgram.c_str(), R_OK) != 0) throw std::runtime_error("no such program: " + askProgram);
+            if (access(askProgram.c_str(), X_OK) != 0) ask.push_back("node");
+            ask.push_back(askProgram);
+            signal(SIGPIPE, SIG_IGN); // a program that ends before reading its input is an error to report, not to die of
+        }
+        const std::string meta = metaResponse(data, bool(neighborhoods), bool(streets), !ask.empty());
         const Calendar calendar = weatherFile.empty() ? Calendar() : Calendar(weatherFile);
         const std::string days = daysResponse(data, calendar);
         httplib::Server server;
@@ -573,6 +588,9 @@ int main(int argc, char **argv)
                     response.set_content(answer(data, parsed.as_object()), type);
                 } catch (const BadRequest &error) {
                     fail(error.what());
+                } catch (const Unavailable &error) {
+                    fail(error.what());
+                    response.status = 502;
                 } catch (const boost::system::system_error &) { // malformed JSON or a value of the wrong type
                     fail("malformed request");
                 } catch (const std::out_of_range &) { // a missing value, in some Boost versions
@@ -927,6 +945,37 @@ int main(int argc, char **argv)
                 {"references", json::object{{"asked", asked.size()}, {"used", reference.size()}, {"needed", kFewPeriods}}},
                 {"dimensions", std::move(dimensions)}});
         }, "application/json");
+
+        if (!ask.empty()) {
+            // A question in words, read into a query by the program of --ask. It is handed the question, the query
+            // on screen as the page describes it ("current") and what the data has: the names of the neighborhoods,
+            // the years. No trip goes to it. Its answer comes back as it is, for the page to check.
+            const json::object known = json::parse(meta).as_object();
+            post("/api/ask", [&, known](const KdTrip &, const json::object &request) {
+                const std::string question(request.at("question").as_string().c_str());
+                if (question.find_first_not_of(" \t\r\n") == std::string::npos) throw BadRequest("the question is empty");
+                if (question.size() > 600) throw BadRequest("the question is too long: 600 characters at most");
+                const json::value *current = request.if_contains("current");
+                if (current && !current->is_object() && !current->is_null()) throw BadRequest("current is the query on screen, or nothing");
+                if (current && json::serialize(*current).size() > 20000) throw BadRequest("the query on screen is too long to describe");
+                json::array names;
+                if (neighborhoods) for (size_t place = 0; place < neighborhoods->size(); ++place) names.push_back(json::value(neighborhoods->name(place)));
+                const json::object input{
+                    {"question", question}, {"current", current ? *current : json::value(nullptr)},
+                    {"data", json::object{{"neighborhoods", std::move(names)}, {"years", known.at("years")}, {"firstDay", known.at("firstDay")},
+                                          {"lastDay", known.at("lastDay")}, {"cardTips", dataset.cardTips}, {"weather", calendar.hasWeather()}}}};
+                const Ran ran = runProgram(ask, json::serialize(input), 120);
+                if (!ran.started) throw Unavailable("The program that reads questions could not be run");
+                if (!ran.finished) throw Unavailable("The program that reads questions took too long");
+                boost::system::error_code broken;
+                const json::value answer = json::parse(ran.output, broken);
+                if (broken || !answer.is_object()) throw Unavailable("The program that reads questions gave no answer");
+                if (const json::value *error = answer.as_object().if_contains("error"))
+                    throw Unavailable(error->is_string() ? std::string(error->as_string().c_str()) : "The question could not be read");
+                if (ran.status != 0 || !answer.as_object().contains("reading")) throw Unavailable("The program that reads questions gave no answer");
+                return ran.output;
+            }, "application/json");
+        }
 
         if (streets) {
             // Little-endian: uint32 trips selected, trips looked at, routes, those of them along the streets (they

@@ -59,6 +59,10 @@ the federal holidays and `--weather data/weather_central_park.csv` (NOAA daily s
 is far from the usual one; `web_why_check` counts false answers and what is found of planted changes, and its limit
 (`kStandsApart`) should only change with those measurements. Every part is something to add to the query
 (`web/client/src/apart.ts`), so what the server counts for a part must be what the query with it gives.
+Questions in words are read into a query by Claude: the server runs `web/ask/ask.ts` for each (`--ask`), which sends the
+question and names, never trips, and answers a `Reading` (`web/client/src/reading.ts`, shared by that program and the page,
+so it has no imports). The page checks and draws it (`asking.ts`). No test reaches the API: `web_ask_check` uses a stand-in
+for it and the others `web/tests/fake_ask.py`.
 The client keeps the history of an analysis in the browser (`web/client/src/trail.ts`): a step is a query, as `asks()` reads it
 from a link, so what a link keeps and what a step is must change together. Run it with `web/run.sh`; `npm test` in `web/client`
 drives the built client in Chrome. `-DTAXIVIS_WEB=OFF` leaves the server out.

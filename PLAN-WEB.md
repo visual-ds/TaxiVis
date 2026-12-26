@@ -7,7 +7,8 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
     web/run.sh      # y abrir http://127.0.0.1:8080
 
 **Ahora:** la versión web cubre la app Qt (fases 1 a 8) y empezó TaxiVis++: pasos 1
-a 10 hechos (el 7 sin eventos). **Sigue:** paso 11, preguntar con palabras.
+a 11 hechos (el 7 sin eventos; el 11 sin medir todavía con el modelo real).
+**Sigue:** medir el paso 11 con un banco de preguntas, y el paso 12.
 
 ## Decisiones
 
@@ -27,6 +28,11 @@ a 10 hechos (el 7 sin eventos). **Sigue:** paso 11, preguntar con palabras.
   para editarla. La herramienta dice dónde, cuándo y en qué viajes está la
   diferencia, y si el clima o un feriado la explican; no afirma causas que no
   están en los datos.
+- Las preguntas en palabras las lee Claude por la API de Anthropic (decidido el
+  2026-12-26). Sale de este equipo solo la pregunta, la consulta en pantalla por
+  nombres de barrios y el vocabulario de los datos; nunca viajes, conteos ni
+  coordenadas. El modelo devuelve una consulta, no una respuesta; la página la
+  comprueba y la dibuja.
 - Mismo repositorio, rama `webapp`. Nada va a VIDA-NYU.
 - Servidor en C++ sin Qt, que reutiliza `KdTrip.hpp`; cliente en TypeScript con
   React, MapLibre y deck.gl. El servidor filtra y agrega; el cliente dibuja.
@@ -139,7 +145,8 @@ Etapa 3. Explicar y contar lo encontrado
   causas externas más allá del clima y los feriados
 
 Etapa 4. Abrir la herramienta
-- [ ] 11. Preguntar con palabras y recibir una consulta dibujada
+- [x] 11. Preguntar con palabras y recibir una consulta dibujada. Falta medir
+  con el modelo real qué tan bien lee: necesita credenciales y un banco de preguntas
 - [ ] 12. Datos actuales: Uber, Lyft y la tarifa de congestión de 2025
 - [ ] 13. Tabla, teclado y exportar a notebook
 
@@ -215,6 +222,40 @@ Cuentas de usuario, subida de datos y publicación en Internet.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-26: TaxiVis++, paso 11: preguntar con palabras
+
+- "Ask", en la barra superior, abre una caja para escribir la pregunta como se
+  diría: "trips from JFK to Midtown on rainy Fridays of 2012, from 5 to 8 PM". Un
+  modelo de lenguaje la lee y devuelve una consulta en las partes que tiene la
+  página: tiempo (un rango o una selección recurrente), barrios como regiones (con
+  enlaces para "de A a B"), filtros, con qué comparar, y qué lista o capa abrir.
+- La respuesta nunca es un número ni una frase sobre los viajes: es la consulta
+  dibujada, que se edita como cualquier otra. La caja dice cómo la leyó ("Read
+  as"), cómo tomó cada palabra ambigua ("evening" como 5 PM a 8 PM), y qué no cabe
+  en una consulta o no pudo dibujar ("Not in the query"). "Back" vuelve a la
+  consulta anterior.
+- La página no confía en el modelo: comprueba la forma de la respuesta, que los
+  barrios existan y que los tiempos estén en los datos; lo que no pasa se deja
+  como estaba y se dice. La siguiente pregunta parte de la consulta que hay, así
+  que "only those of 2 miles or more" se suma. El paso del historial lleva la
+  pregunta como nota.
+- Qué sale del equipo: la pregunta, la consulta en pantalla por nombres de barrios
+  (las regiones dibujadas a mano solo se cuentan) y el vocabulario de los datos.
+  Ningún viaje, conteo ni coordenada. Lo envía un programa aparte, `web/ask/ask.ts`,
+  que el servidor ejecuta por pregunta (`--ask`); el servidor no sale a la red.
+- Modelo: Claude Opus 5.6 con el SDK oficial, salida estructurada (la respuesta
+  tiene que cumplir un esquema), esfuerzo `medium` y las instrucciones marcadas
+  para caché. Se cambia con `TAXIVIS_ASK_MODEL` y `TAXIVIS_ASK_EFFORT`.
+- Pruebas, todas sin salir a la red: `web_ask_check` comprueba la petición y cada
+  tipo de respuesta contra un servidor que imita la API; las del servidor y las de
+  la página usan un programa que hace de modelo.
+- Sin medir: en este equipo no hay credenciales de Anthropic, así que **la
+  llamada real al modelo no se ha ejecutado ni una vez**. Falta iniciar sesión,
+  probar unas preguntas y, después, un banco de preguntas con la consulta esperada
+  para medir qué tan bien lee (tiene costo).
+- Límites: una región que no sea un barrio no se puede pedir; no responde con
+  palabras; no hay conversación, cada pregunta va sola con la consulta en pantalla.
 
 ### 2026-12-26: TaxiVis++, paso 10: por qué es así
 

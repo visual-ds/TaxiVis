@@ -1,14 +1,18 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchDays, fetchExport, fetchMeta, fetchNeighborhoods, type DayInfo, type Meta, type TimeRange } from './api';
+import { Ask, type Answered } from './Ask';
+import { applyReading, askQuestion, boundsOf, describeCurrent, type Asked } from './asking';
 import { Explore } from './Explore';
 import { Dataset } from './estimate';
 import { Filters } from './Filters';
 import { History } from './History';
 import { readLink, writeLink, type Link } from './link';
 import { MapPane, type Summary } from './MapPane';
+import { outlineOf } from './Neighborhoods';
+import { AT_FIRST } from './Plots';
 import { RegionTools } from './RegionTools';
-import { constraints } from './regions';
+import { constraints, type LatLon } from './regions';
 import { dayRange, describeDay, describePeriods, shiftRange, wholeDays, type Recurrence } from './time';
 import { TimeControls, type Exploration } from './TimeControls';
 import { asks, back, loadTrail, look, LOOKED_AT, merge, NO_TRAIL, readTrail, storeTrail, trailKey, visit, withFound, withNote, type Step, type Trail } from './trail';
@@ -40,6 +44,9 @@ export function App() {
   const [kept, setKept] = useState<string | null>(null); // where
   const [writing, setWriting] = useState<number | null>(null); // the step whose note is being written
   const [restored, setRestored] = useState(0); // times a step was brought back
+  // A question in words and the query it was read into, with the one before it to go back to.
+  const [inquiry, setInquiry] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [answered, setAnswered] = useState<(Answered & { view: number; before: Asked; after: string }) | null>(null);
 
   useEffect(() => {
     // What each day was like comes with the data set: a link may choose days by it.
@@ -156,6 +163,12 @@ export function App() {
   }, [kept]);
 
   const dataset = useMemo(() => (meta ? { ...meta, ...calendar } : null), [meta, calendar]);
+  // The neighborhoods by name: what a question can speak of, and what is said of the query when one is asked.
+  const places = useMemo(
+    () => new Map((outlines?.features ?? []).map((feature): [string, LatLon[]] => [String(feature.properties?.name), outlineOf(feature)])), [outlines],
+  );
+  const latest = useRef(views);
+  latest.current = views;
   if (!views || !meta || !dataset || !link) return <div className="app">{error && <div className="notice error" role="alert">{error}</div>}</div>;
 
   const view = views.find((v) => v.id === activeId) ?? views[0];
@@ -242,6 +255,44 @@ export function App() {
     setWriting(now.current);
     setColumn('history');
   };
+  // A question in words: read by the server's language model into a query, checked here and drawn in the map
+  // in hand. The step of that query says what was asked.
+  const ask = async (question: string) => {
+    const id = view.id;
+    setInquiry({ busy: true, error: null });
+    try {
+      const reading = await askQuestion(question, describeCurrent(view, places));
+      const target = latest.current?.find((each) => each.id === id);
+      if (!target) return setInquiry({ busy: false, error: null }); // its map was closed meanwhile
+      const known = { outlines: places, years: meta.years, days: calendar.days, weather: calendar.weather, cardTips: meta.cardTips };
+      const { patch, problems } = applyReading(reading, target, known, target.plots ?? AT_FIRST);
+      const changed = Object.keys(patch).length > 0;
+      const next = { ...target, ...patch };
+      const before = Object.fromEntries(Object.keys(patch).map((key) => [key, target[key as keyof Asked]])) as unknown as Asked;
+      setAnswered({ question, reading, problems, changed, view: id, before, after: asked(next) });
+      setInquiry({ busy: false, error: null });
+      if (!changed) return;
+      const pages = latest.current!.map((each) => (each.id === id ? next : each));
+      setViews(pages);
+      if (patch.ranges) setRestored((times) => times + 1); // the controls of the time start again from it
+      const bounds = patch.graph && boundsOf(patch.graph);
+      if (bounds) maps.current.get(id)?.fitBounds(bounds, { padding: 80, maxZoom: 13, duration: 0 });
+      setTrail((all) => {
+        const now = visit(all, { ...link, views: pages.map(saveView) }, Date.now());
+        const step = now.steps.find((each) => each.id === now.current);
+        return step && !step.note ? withNote(now, step.id, `Asked: “${question}”`) : now;
+      });
+    } catch (reason) {
+      setInquiry({ busy: false, error: (reason as Error).message });
+    }
+  };
+  const answeredHere = answered && views.find((each) => each.id === answered.view);
+  const unask = () => {
+    if (!answered || !answeredHere) return;
+    change(answered.view, answered.before);
+    setRestored(restored + 1);
+    setAnswered(null);
+  };
   const explored = maps.current.get(view.id);
   // A single day in view is said to be what it was: a holiday, its weather.
   const today = ranges.length === 1 && wholeDays(ranges[0]).count === 1 ? calendar.days.get(ranges[0].start.slice(0, 10)) : undefined;
@@ -269,6 +320,10 @@ export function App() {
             </button>
           </div>
         )}
+        <Ask
+          available={!!meta.ask} busy={inquiry.busy} error={inquiry.error} answered={answered}
+          undoable={!!answered && !!answeredHere && asked(answeredHere) === answered.after} onAsk={ask} onBack={unask}
+        />
         <button type="button" disabled={views.length >= MOST_VIEWS} title="Open another map beside this one, to compare" onClick={add}>Add map</button>
         <button
           type="button" aria-pressed={column === 'findings'} title="What the selection amounts to and where to look, beside the maps"

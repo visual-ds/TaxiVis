@@ -10,6 +10,7 @@ export interface Meta {
   streets: boolean; // and the street map, for the animation
   sampleRate: number; // the data keeps one trip in so many; 1 when it has them all
   cardTips: boolean; // tips are only recorded for card trips
+  ask?: boolean; // the server has a language model to read questions in words with
 }
 
 /** New York wall-clock times, "yyyy-mm-ddThh:mm". */
@@ -34,7 +35,7 @@ export interface Trips {
   dropoffs: Float32Array;
 }
 
-async function checked(response: Response): Promise<Response> {
+export async function checked(response: Response): Promise<Response> {
   if (response.ok) return response;
   const body = await response.json().catch(() => null);
   throw new Error(body?.error ?? `The server answered ${response.status}`);

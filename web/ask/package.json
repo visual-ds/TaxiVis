@@ -1,0 +1,20 @@
+{
+  "name": "taxivis-ask",
+  "private": true,
+  "type": "module",
+  "description": "Turns a question in words into a TaxiVis query, with Claude. Run by the server for POST /api/ask.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "check": "tsc --noEmit && node check.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}

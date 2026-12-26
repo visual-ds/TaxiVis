@@ -7,7 +7,9 @@ Browser version of TaxiVis, for internal use. Progress: [PLAN-WEB.md](../PLAN-WE
 
 It needs Node.js and the build dependencies of the desktop application. The
 server has no authentication and only listens on this computer. The base map
-comes from OpenStreetMap, so it needs an internet connection.
+comes from OpenStreetMap, so it needs an internet connection. Questions in words
+(see "Asking in words") go to a language model outside this computer, and only
+when one is asked; `TAXIVIS_ASK=0 web/run.sh` leaves them out.
 
 
 ## The page
@@ -34,7 +36,7 @@ usual is made of; Similar days; Flows, from where to where; and the Histogram an
 the Scatter plot of the trips. Findings, in
 the bar at the top, puts all of it away and gives its room to the maps; each map
 then says its trips in its title. History, beside it, shows in that place the
-steps of the analysis so far.
+steps of the analysis so far. Ask opens a box for a question in words.
 
 ## Sampled data
 
@@ -255,6 +257,68 @@ where it has several. The limits of the bands are fixed: under 1, 2, 3, 5 and 10
 miles; under 5, 7.5, 10, 15, 25 and 45 dollars; under 5, 10, 15, 20, 30 and 45
 minutes; 1, 2, 3 to 4, and 5 or more passengers.
 
+## Asking in words
+
+Ask, in the bar at the top, takes a question as one would say it: "trips from JFK to
+Midtown on rainy Fridays of 2012, from 5 to 8 PM", "was October 29, 2012 unusual?
+show me why", "only those paid by card". A language model reads it into a query in
+the parts the page has, and the page draws it in the map in hand: the time, the
+neighborhoods as regions (with links, for trips from the ones to the others), the
+filters, what to compare with, and the list or layer to open. **The answer is
+never a number or a sentence about the trips**: it is the query, there to check
+and to change like any other, and the numbers are the server's.
+
+Under the question, the box says how it was read:
+
+- **Read as**: the whole query in a sentence.
+- How each word that could be read in several ways was read: "evening" as 5 PM to
+  8 PM, "the airport" as JFK, "Times Square" as the neighborhood it is in.
+- **Not in the query**: what the question asks that a query cannot say (a cause,
+  an event), and what of the reading the page could not draw (a neighborhood it
+  does not have, a year without trips). The rest is drawn all the same.
+- **Back** returns to the query before the question, until the query is changed
+  by hand.
+
+The next question is asked of the query as it is then, so "only those of 2 miles or
+more" adds to it. The step of the history that a question makes carries it as its
+note: `Asked: “…”`.
+
+The page takes nothing on trust. A reading must have the shape of one, name
+neighborhoods the server has and times the data covers; whatever does not is left
+as it was, and said. With several maps, the question is of the one in hand.
+
+**What goes to the model, and what does not.** The question, the query on screen
+(its time, its filters, and its regions by the name of their neighborhood; regions
+drawn by hand are only counted), and what the data has: the names of the
+neighborhoods, the years, whether payment and weather are known. No trip, no count
+and no coordinate leaves this computer. The request is made by a small program,
+`web/ask/ask.ts`, which the server runs for each question (`--ask`); the server
+itself reaches nothing outside.
+
+**Setting it up.** The program asks Claude through Anthropic's API, with the
+official SDK, which finds the credentials by itself:
+
+    ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+
+and start `web/run.sh` again. Without credentials the box answers how to sign in.
+It needs Node 22.18 or later, which runs the program's TypeScript as it is. The
+model is `claude-opus-5-6` at `medium` effort, with thinking left to it; the
+instructions and the names of the neighborhoods are marked to be cached, as they
+do not change between questions. `TAXIVIS_ASK_MODEL` and `TAXIVIS_ASK_EFFORT`
+choose others. That model is not offered without the standard 30 days of data
+retention at Anthropic. A question it declines for policy reasons is tried on the
+fallback the API chooses (`fallbacks: "default"`).
+
+`web_ask_check` (CTest, or `npm run check` in `web/ask`) checks the request and
+the handling of every answer against a stand-in for the API, and the tests of the
+server and of the page use a program that stands in for the model
+(`web/tests/fake_ask.py`): no test sends anything out. How well the model reads
+questions has not been measured yet: that takes a set of questions with the queries
+they should become, and costs what the model charges.
+
+What it does not do: draw a region that is not a neighborhood, answer in words, or
+keep a conversation; each question stands alone with the query on screen.
+
 ## The history of the analysis
 
 History, in the bar at the top, lists the queries the analysis stopped at. A query
@@ -406,6 +470,8 @@ the check says so. Queries for a year or more find them all.
 - `server/`: C++ without Qt. Reads the index with `src/TaxiVis/KdTrip.hpp`.
 - `client/`: TypeScript, React, MapLibre and deck.gl. While working on it, run
   `npm run dev` there next to the server for live reload.
+- `ask/`: TypeScript run by Node. The program the server runs to have a question in words read
+  by a language model, with Anthropic's SDK. `npm run check` there needs no credentials.
 - `tests/`: server API, and query, plot and heat map parity with the desktop application (CTest).
   `npm test` in `client/` drives the built client in Google Chrome.
 
@@ -465,6 +531,14 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
   that usual share, how many deviations `beyond` it, and what to add to the query to
   have it: `start` and `end` in seconds since the epoch, a `place` with its `name`,
   or a `filter`.
+- `POST /api/ask` with `{question, current?}`, when the server was started with
+  `--ask PROGRAM`, runs that program with `{question, current, data}` on its input,
+  where `data` has the `neighborhoods` by name, the `years`, `firstDay`, `lastDay`,
+  `cardTips` and `weather`, and answers what it prints: `{reading, model, usage}`.
+  A `reading` has `understood`, `time`, `places`, `filters`, `versus`, `show`,
+  `layer`, `assumptions` and `cannot` (`client/src/reading.ts`). What the program
+  cannot answer comes back as status 502 with its `error`. `GET /api/meta` says
+  whether there is one, in `ask`.
 - `POST /api/similar` with `{start, end, ends, limit?}`, a range of whole hours of up
   to 7 days, answers the `days` of the data most like it, at most `limit` (12) of the
   `looked` at: for each its `start` in seconds since the epoch, the share of trips
