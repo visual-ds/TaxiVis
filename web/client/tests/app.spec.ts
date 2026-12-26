@@ -56,7 +56,8 @@ test('queries typed dates, and says when nothing matches', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Query' })).toBeDisabled();
   await page.getByLabel('End', { exact: true }).fill('2013-01-21T00:00');
   await page.getByRole('button', { name: 'Query' }).click();
-  await expect(page.getByText('No trips in this time range')).toBeVisible();
+  // A week after the only day of the bundled trips: the page says which days the data has.
+  await expect(page.getByText('No trips in this time range: the data has those of Jan 13, 2013')).toBeVisible();
   await expect.poll(() => redPixels(page)).toBe(0)
 });
 

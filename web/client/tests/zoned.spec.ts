@@ -35,6 +35,11 @@ test('shows trips by zone, and nothing of where in a zone', async ({ page }) => 
   await expect(page.getByTestId('sampled')).toHaveText(/^[\d,]+ in the data, 1 in 60$/);
   await expect(page.getByRole('button', { name: 'Show all' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Regions' })).toContainText('Draw a shape and it becomes the zones under it, or double-click a zone.');
+  // A step past the only day of these trips leaves nothing to show, and the page says why.
+  await page.getByRole('button', { name: 'Step forward' }).click();
+  await expect(page.getByText('No trips in this time range: the data has those of Jan 5, 2025')).toBeVisible();
+  await page.getByRole('button', { name: 'Step back' }).click();
+  await expect(page.getByTestId('status')).toHaveText(/^≈ [\d,]+ ± [\d,]+ trips$/);
 });
 
 test('makes a drawn shape the zones under it, by name', async ({ page }) => {

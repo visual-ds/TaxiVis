@@ -108,7 +108,7 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
   }, [ranges, what, detail, tripsOf]);
 
   // The times this one is compared with, each as a selection of its own. A recurrent selection has none.
-  const { years, sampleRate, neighborhoods: listable, days, zones: zoned } = useContext(Dataset);
+  const { years, sampleRate, neighborhoods: listable, days, zones: zoned, firstDay, lastDay } = useContext(Dataset);
   const reference = useMemo(
     () => (view.reference === 'none' || view.recurrence || ranges.length !== 1 ? null : referenceRanges(ranges[0], view.reference, years, days).map((range) => [range])),
     [view.reference, view.recurrence, ranges, years, days],
@@ -305,12 +305,16 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
   const queryRange = useCallback((range: TimeRange) => onQuery(id, [range]), [onQuery, id]);
   const filter = (next: Filter, add: boolean) => change({ filters: [...filters.filter((f) => add || f.attribute !== next.attribute), next] });
 
+  // A time before or after all the data has no trips for that reason alone: say what the data has.
+  const dayName = (day: string) => new Date(`${day}T00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
+  const outside = !!firstDay && !!lastDay && ranges.every((range) => range.end.slice(0, 10) < firstDay || (range.end.slice(0, 10) === firstDay && range.end.slice(11, 16) === '00:00') || range.start.slice(0, 10) > lastDay);
+  const beyond = outside ? `: the data has those of ${firstDay === lastDay ? dayName(firstDay!) : `${dayName(firstDay!)} to ${dayName(lastDay!)}`}` : '';
   const wrong = error ?? (active ? alert : null);
   // One thing at a time over the map: what went wrong, what the selection lacks, or how the tool in hand draws.
   const notice = wrong ? null
     : !busy && routes?.count === 0 && !!trips?.total
       ? (straightRoutes ? 'None of these trips can be animated' : 'None of these trips is on Manhattan’s streets: turn on “Outside Manhattan” in the legend')
-      : !busy && trips?.total === 0 ? (graph.regions.length || filters.length ? 'No trips match this selection' : 'No trips in this time range')
+      : !busy && trips?.total === 0 ? (graph.regions.length || filters.length ? 'No trips match this selection' : `No trips in this time range${beyond}`)
         : null;
   return (
     <section className="pane" aria-label={`Map ${number}`} data-active={active} onPointerDownCapture={() => onActivate(id)}>

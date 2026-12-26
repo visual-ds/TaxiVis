@@ -7,6 +7,8 @@ export interface DatasetInfo {
   sampleRate: number; // the data keeps one trip in so many; 1 when it has them all
   cardTips: boolean; // tips are only recorded for card trips
   years: number[]; // with trips
+  firstDay?: string; // the first and the last day with trips, "2025-01-05"
+  lastDay?: string;
   neighborhoods?: boolean; // the server has their outlines, and so what is listed by neighborhood
   days: ReadonlyMap<string, DayInfo>; // what each day was like, by its date
   weather: boolean; // the weather of the days is known
