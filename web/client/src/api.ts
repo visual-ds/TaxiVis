@@ -11,6 +11,8 @@ export interface Meta {
   sampleRate: number; // the data keeps one trip in so many; 1 when it has them all
   cardTips: boolean; // tips are only recorded for card trips
   ask?: boolean; // the server has a language model to read questions in words with
+  zones?: boolean; // the trips are known by the zone they start and end in, not by point
+  services?: { id: number; name: string }[]; // of those trips: yellow taxis, Uber, Lyft; none when they are all of one
 }
 
 /** New York wall-clock times, "yyyy-mm-ddThh:mm". */
@@ -306,7 +308,7 @@ export async function fetchFlows(ranges: TimeRange[], constraints: Constraint[],
 }
 
 /** What tells the trips of a selection apart: where they start or end, when, how they were paid, or an attribute of them. */
-export type WhyBy = 'pickup' | 'dropoff' | 'time' | 'card' | 'distance' | 'fare' | 'duration' | 'passengers';
+export type WhyBy = 'pickup' | 'dropoff' | 'time' | 'service' | 'card' | 'distance' | 'fare' | 'duration' | 'passengers';
 
 /** A part of a selection whose share of its trips is far from the usual one, with what to add to the query to have it. */
 export interface WhyPart {

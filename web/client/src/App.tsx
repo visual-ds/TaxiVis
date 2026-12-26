@@ -2,7 +2,7 @@ import type { Map as MapLibre } from 'maplibre-gl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchDays, fetchExport, fetchMeta, fetchNeighborhoods, type DayInfo, type Meta, type TimeRange } from './api';
 import { Ask, type Answered } from './Ask';
-import { applyReading, askQuestion, boundsOf, describeCurrent, type Asked } from './asking';
+import { applyReading, askQuestion, boundsOf, describeCurrent, nameOf, type Asked } from './asking';
 import { Explore } from './Explore';
 import { Dataset } from './estimate';
 import { Filters } from './Filters';
@@ -16,10 +16,11 @@ import { constraints, type LatLon } from './regions';
 import { dayRange, describeDay, describePeriods, shiftRange, wholeDays, type Recurrence } from './time';
 import { TimeControls, type Exploration } from './TimeControls';
 import { asks, back, loadTrail, look, LOOKED_AT, merge, NO_TRAIL, readTrail, storeTrail, trailKey, visit, withFound, withNote, type Step, type Trail } from './trail';
-import { asked, newView, restoreView, saveView, type ViewState } from './view';
+import { asked, byZone, newView, restoreView, saveView, type ViewState } from './view';
 
 const count = new Intl.NumberFormat('en-US');
 const MOST_VIEWS = 3;
+const BY_ZONE = 'These trips are known by the zone they start and end in, not by point: there is nothing to draw within a zone';
 
 export function App() {
   const [meta, setMeta] = useState<Meta | null>(null);
@@ -56,7 +57,9 @@ export function App() {
         const saved = readLink(location.hash);
         const day = dayRange(loaded.initialDay);
         const days = new Map(known.days.map((each) => [each.day, each]));
-        const first = saved ? saved.views.map((view, i) => restoreView(view, i + 1, day, days)) : [newView(1, day)];
+        // Trips known by zone are shown by zone from the start.
+        const shown = (view: ViewState) => (loaded.zones ? byZone(view) : view);
+        const first = saved ? saved.views.map((view, i) => shown(restoreView(view, i + 1, day, days))) : [shown({ ...newView(1, day), showHoods: !!loaded.zones })];
         setMeta(loaded);
         setCalendar({ weather: known.weather, days });
         setViews(first);
@@ -234,7 +237,7 @@ export function App() {
   const go = (step: Step) => {
     let next = Math.max(...views.map((v) => v.id)) + 1;
     const day = dayRange(meta.initialDay);
-    const pages = step.link.views.map((saved, i) => restoreView(saved, views[i]?.id ?? next++, day, calendar.days));
+    const pages = step.link.views.map((saved, i) => restoreView(saved, views[i]?.id ?? next++, day, calendar.days)).map((each) => (meta.zones ? byZone(each) : each));
     setViews(pages);
     setActiveId(pages[Math.min(step.link.active, pages.length - 1)].id);
     setLinked(step.link.linked);
@@ -264,7 +267,10 @@ export function App() {
       const reading = await askQuestion(question, describeCurrent(view, places));
       const target = latest.current?.find((each) => each.id === id);
       if (!target) return setInquiry({ busy: false, error: null }); // its map was closed meanwhile
-      const known = { outlines: places, years: meta.years, days: calendar.days, weather: calendar.weather, cardTips: meta.cardTips };
+      const known = {
+        outlines: places, years: meta.years, days: calendar.days, weather: calendar.weather, cardTips: meta.cardTips,
+        zones: !!meta.zones, services: !!meta.services?.length,
+      };
       const { patch, problems } = applyReading(reading, target, known, target.plots ?? AT_FIRST);
       const changed = Object.keys(patch).length > 0;
       const next = { ...target, ...patch };
@@ -354,19 +360,23 @@ export function App() {
           key={`${view.id} ${restored}`} ranges={ranges} recurrence={view.recurrence} years={meta.years} initialDay={meta.initialDay}
           onChange={(next, from) => query(view.id, next, from)} onStep={step} onExplore={setExploration}
         />
-        <RegionTools {...editing} onType={(next) => set({ type: next })} />
+        <RegionTools {...editing} onType={(next) => set({ type: next })} zoned={!!meta.zones} nameOf={meta.zones ? (region) => nameOf(region.points, places) : undefined} />
         <Filters filters={filters} onChange={(next) => set({ filters: next })} />
         <section className="panel" aria-label="Layers">
           <h2>Layers</h2>
           <div className="layers">
-            <label className="switch"><input type="checkbox" checked={view.showTrips} onChange={(e) => set({ showTrips: e.target.checked })} />Trips</label>
-            <label className="switch"><input type="checkbox" checked={view.showHeat} onChange={(e) => set({ showHeat: e.target.checked })} />Heat map</label>
+            <label className="switch" title={meta.zones ? BY_ZONE : undefined}>
+              <input type="checkbox" checked={view.showTrips} disabled={!!meta.zones} onChange={(e) => set({ showTrips: e.target.checked })} />Trips
+            </label>
+            <label className="switch" title={meta.zones ? BY_ZONE : undefined}>
+              <input type="checkbox" checked={view.showHeat} disabled={!!meta.zones} onChange={(e) => set({ showHeat: e.target.checked })} />Heat map
+            </label>
             <label className="switch" title={meta.neighborhoods ? undefined : 'The server was started without the outlines of the neighborhoods'}>
               <input type="checkbox" checked={view.showHoods} disabled={!meta.neighborhoods} onChange={(e) => set({ showHoods: e.target.checked })} />
-              Neighborhoods
+              {meta.zones ? 'Zones' : 'Neighborhoods'}
             </label>
-            <label className="switch" title={meta.streets ? 'Taxis along Manhattan’s streets' : 'The server was started without the street map'}>
-              <input type="checkbox" checked={view.showRoutes} disabled={!meta.streets} onChange={(e) => set({ showRoutes: e.target.checked })} />
+            <label className="switch" title={meta.zones ? BY_ZONE : meta.streets ? 'Taxis along Manhattan’s streets' : 'The server was started without the street map'}>
+              <input type="checkbox" checked={view.showRoutes} disabled={!meta.streets || !!meta.zones} onChange={(e) => set({ showRoutes: e.target.checked })} />
               Animation
             </label>
             <label className="switch"><input type="checkbox" checked={view.showBase} onChange={(e) => set({ showBase: e.target.checked })} />Base map</label>

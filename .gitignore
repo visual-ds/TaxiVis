@@ -16,3 +16,9 @@ web/client/node_modules/
 web/ask/node_modules/
 web/client/dist/
 web/client/test-results/
+
+# Monthly trip files of the TLC, downloaded to make an index by zone (see web/README.md)
+data/rawData/tlc/
+
+# Python
+__pycache__/

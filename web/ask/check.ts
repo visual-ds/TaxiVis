@@ -24,7 +24,7 @@ const reading: Reading = {
 const question: Question = {
   question: 'rainy Friday evenings of 2012 from JFK to Midtown, paid by card',
   current: { time: { start: '2012-10-29T00:00', end: '2012-10-30T00:00' }, places: { from: [], to: [], either: [], drawn: 1 }, filters: [], versus: 'around' },
-  data: { neighborhoods: ['JFK', 'LGA', 'Midtown', 'Harlem'], years: [2009, 2011, 2012], firstDay: '2009-01-01', lastDay: '2012-12-31', cardTips: true, weather: true },
+  data: { neighborhoods: ['JFK', 'LGA', 'Midtown', 'Harlem'], years: [2009, 2011, 2012], firstDay: '2009-01-01', lastDay: '2012-12-31', cardTips: true, weather: true, zones: false, services: [] },
 };
 const message = (more: object) => ({
   id: 'msg_check', type: 'message', role: 'assistant', model: 'claude-opus-5-6', stop_sequence: null,
@@ -71,10 +71,21 @@ try {
   assert.equal(body.messages.length, 1);
   assert.match(body.messages[0].content, /rainy Friday evenings of 2012 from JFK to Midtown/);
   assert.match(body.messages[0].content, /"drawn":1/);
+  assert.doesNotMatch(body.system[0].text, /"service"|"fee"|taxi zone/); // this data has neither services nor zones
   // Nothing of the trips, and no coordinates, goes out.
   assert.doesNotMatch(JSON.stringify(body), /-7[34]\.\d{3}|4[01]\.\d{3}|"points"|pickup_l/);
   // The limits of the numbers are said in words the model reads, as the API takes no such keywords.
   assert.match(JSON.stringify(schema.properties.time.properties.hours), /minimum: 0, maximum: 23/);
+
+  // Trips by zone, of several services: the model is told so, and of the filters that go with them.
+  answers = [[200, read]];
+  await readQuestion({ ...question, data: { ...question.data, zones: true, services: [{ id: 1, name: 'Yellow taxi' }, { id: 2, name: 'Uber' }, { id: 3, name: 'Lyft' }] } }, client);
+  const zoned = sent.at(-1)!.body.system[0].text;
+  assert.match(zoned, /trips of Yellow taxi, Uber, Lyft in New York/);
+  assert.match(zoned, /known by the taxi zone it starts and ends in/);
+  assert.match(zoned, /"service", which is 1 for Yellow taxi, 2 for Uber, 3 for Lyft/);
+  assert.match(zoned, /"fee", the congestion fee the trip was charged/);
+  assert.match(zoned, /there are no points and no heat map/);
 
   // Output that never matched the schema is asked for once more; a second time is given up.
   const failed = message({ content: [], stop_reason: 'schema_enforcement_failed' });

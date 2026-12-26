@@ -2,7 +2,7 @@
 // imports: the page and the program that asks the language model (web/ask) both read it.
 
 export const KINDS = ['dry', 'rain', 'snow', 'holiday'] as const;
-export const ATTRIBUTES = ['fare', 'tip', 'distance', 'duration', 'passengers', 'card'] as const;
+export const ATTRIBUTES = ['fare', 'tip', 'distance', 'duration', 'passengers', 'card', 'service', 'fee'] as const;
 export const VERSUS = ['keep', 'none', 'around', 'before', 'years', 'alike'] as const;
 export const SHOWS = ['keep', 'why', 'unusual', 'similar', 'flows', 'histogram', 'scatter'] as const;
 export const LAYERS = ['keep', 'trips', 'heat', 'neighborhoods'] as const;
@@ -56,6 +56,8 @@ export interface Vocabulary {
   lastDay: string;
   cardTips: boolean; // the data tells card trips from cash ones
   weather: boolean; // and the days of rain and snow from the dry ones
+  zones: boolean; // the trips are known by taxi zone: the neighborhoods are the zones, and nothing is known within one
+  services: { id: number; name: string }[]; // of the trips, when the data has several: yellow taxis, Uber, Lyft
 }
 
 /** What the program that asks the model answers. */

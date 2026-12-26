@@ -44,7 +44,7 @@ export async function askQuestion(question: string, current: Current, signal?: A
 }
 
 /** The neighborhood a region is the outline of, if it is one. */
-function nameOf(points: LatLon[], outlines: Map<string, LatLon[]>): string | null {
+export function nameOf(points: LatLon[], outlines: Map<string, LatLon[]>): string | null {
   for (const [name, outline] of outlines) {
     if (outline.length === points.length && outline.every((point, i) => point[0] === points[i][0] && point[1] === points[i][1])) return name;
   }
@@ -77,6 +77,8 @@ export interface Known {
   days: ReadonlyMap<string, DayInfo>; // what each day was like
   weather: boolean;
   cardTips: boolean;
+  zones: boolean; // the trips are known by zone, not by point
+  services: boolean; // and are of several services
 }
 
 /** The parts of a view a question can change. */
@@ -141,6 +143,8 @@ export function applyReading(reading: Reading, view: Asked, known: Known, plots:
     const list: Filter[] = [];
     for (const each of filters.list ?? []) {
       if (each.attribute === 'card' && !known.cardTips) problems.push('The data does not tell how a trip was paid');
+      else if (each.attribute === 'service' && !known.services) problems.push('The data is of one service');
+      else if (each.attribute === 'fee' && !known.zones) problems.push('The data has no congestion fee');
       else if (each.min === null && each.max === null) continue;
       else if (each.min !== null && each.max !== null && each.min > each.max) problems.push(`The limits of ${each.attribute} could not be read`);
       else list.push({ attribute: each.attribute, ...(each.min !== null && { min: each.min }), ...(each.max !== null && { max: each.max }) });
@@ -153,8 +157,9 @@ export function applyReading(reading: Reading, view: Asked, known: Known, plots:
     if (['unusual', 'similar', 'flows'].includes(reading.show) && !known.outlines.size) problems.push('That list needs the neighborhoods, which the server does not have');
     else patch.plots = { ...plots, tab: reading.show, open: true };
   }
-  if (reading.layer === 'trips') patch.showTrips = true;
-  if (reading.layer === 'heat') patch.showHeat = true;
+  if ((reading.layer === 'trips' || reading.layer === 'heat') && known.zones) problems.push('These trips are known by zone, not by point: there are no points or heat map to show');
+  else if (reading.layer === 'trips') patch.showTrips = true;
+  else if (reading.layer === 'heat') patch.showHeat = true;
   if (reading.layer === 'neighborhoods') {
     if (known.outlines.size) patch.showHoods = true;
     else problems.push('The server has no neighborhoods to show');

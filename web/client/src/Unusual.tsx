@@ -26,7 +26,8 @@ interface Props {
  * largest differences first. A row opens that place and time as a query.
  */
 export function UnusualList({ ranges, type, reference, ready, onOpen, onPoint, onBusy }: Props) {
-  const { years, sampleRate, days } = useContext(Dataset);
+  const { years, sampleRate, days, zones } = useContext(Dataset);
+  const place = zones ? 'zone' : 'neighborhood';
   const kind = reference === 'none' ? 'around' : reference;
   // The whole days of the range: the list stays while an hour of them is looked into.
   const scope = useMemo(() => (ranges.length === 1 ? wholeDays(ranges[0]) : null), [ranges]);
@@ -68,7 +69,7 @@ export function UnusualList({ ranges, type, reference, ready, onOpen, onPoint, o
     return say(`Only ${data.references.used} of the ${data.references.asked} times to compare ${day} with have trips: too few to say what is usual.`);
   }
   if (!data.stretches.length) {
-    return say(`Nothing stands out in ${day}: no neighborhood is far from its usual ${ENDS[type].toLowerCase()} for any stretch of it, against ${against}.`);
+    return say(`Nothing stands out in ${day}: no ${place} is far from its usual ${ENDS[type].toLowerCase()} for any stretch of it, against ${against}.`);
   }
 
   const most = Math.max(...data.stretches.map((each) => Math.abs(each.trips - each.usual.median)));
@@ -86,7 +87,7 @@ export function UnusualList({ ranges, type, reference, ready, onOpen, onPoint, o
   return (
     <div className="found" data-list="unusual" data-stale={busy} onPointerLeave={() => onPoint(null)}>
       <p className="scope">
-        <b>{day}</b> · {ENDS[type].toLowerCase()} by neighborhood, against {against}, of every trip whatever the regions and filters. A row queries it.
+        <b>{day}</b> · {ENDS[type].toLowerCase()} by {place}, against {against}, of every trip whatever the regions and filters. A row queries it.
         <span data-testid="stretches" className="count">
           {data.found > data.stretches.length ? `The ${data.stretches.length} largest of ${data.found} differences` : `${data.found} ${data.found === 1 ? 'difference' : 'differences'}, the largest first`}
         </span>

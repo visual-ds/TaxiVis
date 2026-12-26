@@ -48,7 +48,7 @@ try:
     meta = json.loads(get('/api/meta')[1])
     assert meta == {'trips': 10000, 'initialDay': '2013-01-13', 'firstDay': '2013-01-13',
                     'lastDay': '2013-01-13', 'years': [2013], 'neighborhoods': True, 'streets': True,
-                    'sampleRate': 1, 'cardTips': True, 'ask': True}, meta
+                    'sampleRate': 1, 'cardTips': True, 'ask': True, 'zones': False, 'services': []}, meta
 
     # What each day of the year of the data was like: without the weather, only the holidays are of a kind.
     known = json.loads(get('/api/days')[1])
@@ -315,7 +315,7 @@ try:
     assert status == 200 and read['model'] == 'fake' and read['reading']['understood'] == 'You asked: busy evenings downtown?'
     assert read['given'] == {'question': ' busy evenings downtown? ', 'current': on_screen, 'data': {
         'neighborhoods': [each['properties']['name'] for each in outlines], 'years': [2013], 'firstDay': '2013-01-13', 'lastDay': '2013-01-13',
-        'cardTips': True, 'weather': False}}                             # names and years: nothing of the trips
+        'cardTips': True, 'weather': False, 'zones': False, 'services': []}}   # names and years: nothing of the trips
     assert json.loads(get('/api/ask', {'question': 'anything'})[1])['given']['current'] is None
     # The program's own error is passed on; what is not an answer, and a program that fails, are errors of the server's.
     assert get('/api/ask', {'question': 'please fail'}) == (502, b'{"error":"The language model could not be reached"}')
@@ -473,6 +473,74 @@ try:
 finally:
     process.terminate()
     process.wait(10)
+
+# Trips known by taxi zone: one day of yellow taxis, Uber and Lyft from the TLC's files of 2025, one trip in 60
+# (src/preprocess/tlc_zones.py). Every trip is at the point of its zone, and the server says so.
+zoned = os.path.join(os.path.dirname(sample), 'sample_zones_2025-01-05_sampled_60.kdtrip')
+zones = os.path.join(os.path.dirname(sample), 'taxi_zones.txt')
+points = os.path.join(os.path.dirname(sample), 'taxi_zone_points.txt')
+process = subprocess.Popen([server, zoned, '--port', '0', '--neighborhoods', zones, '--zones', points, '--sample', '60'], stdout=subprocess.PIPE, text=True)
+try:
+    in_data = int(process.stdout.readline().split()[0])
+    assert process.stdout.readline().startswith('263 neighborhoods by ')
+    url = process.stdout.readline().split()[1]
+    meta = json.loads(get('/api/meta')[1])
+    assert meta['zones'] is True and meta['sampleRate'] == 60 and meta['cardTips'] is True and meta['streets'] is False and meta['trips'] == in_data
+    assert meta['services'] == [{'id': 1, 'name': 'Yellow taxi'}, {'id': 2, 'name': 'Uber'}, {'id': 3, 'name': 'Lyft'}] and meta['years'] == [2025]
+    outlines = json.loads(get('/api/neighborhoods')[1])['features']
+    assert len(outlines) == 263 and outlines[131]['properties']['name'] == 'JFK Airport' and outlines[131]['properties']['borough'] == 'Queens'
+
+    def holds(rings, lon, lat):                                          # even-odd, as the queries have it
+        inside = False
+        for ring in rings:
+            for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):
+                if (y1 > lat) != (y2 > lat) and lon < x1 + (x2 - x1) * (lat - y1) / (y2 - y1):
+                    inside = not inside
+        return inside
+
+    for number, zone in enumerate(outlines):                             # the point of each zone is in it, and in no other
+        lon, lat = zone['properties']['point']
+        inside = [other for other, each in enumerate(outlines) if any(holds(polygon, lon, lat) for polygon in each['geometry']['coordinates'])]
+        assert inside == [number], (zone['properties']['name'], inside)
+
+    def count(**request):
+        return struct.unpack_from('<IIdd', get('/api/trips', {'start': '2025-01-05T00:00', 'end': '2025-01-06T00:00', 'zoom': 12, **request})[1])[0]
+
+    def only(attribute, **limits):
+        return count(filters=[{'attribute': attribute, **limits}])
+
+    total = count()
+    assert 0.9 * in_data < total <= in_data
+    by_service = [only('service', min=service, max=service) for service in (1, 2, 3)]
+    assert sum(by_service) == total and all(by_service) and by_service[1] > by_service[2] > 0     # Uber has more trips than Lyft
+    assert only('service', min=2) == by_service[1] + by_service[2] and only('service', max=1) == by_service[0]
+    charged = only('fee', min=0.01)
+    assert 0 < charged < total and charged + only('fee', max=0) == total  # the first day of the congestion fee: some paid it
+    # A for-hire trip is paid in its application: none is paid in cash, and the taxis have both.
+    assert count(filters=[{'attribute': 'service', 'min': 2}, {'attribute': 'card', 'max': 0}]) == 0
+    assert 0 < count(filters=[{'attribute': 'service', 'max': 1}, {'attribute': 'card', 'max': 0}]) < by_service[0]
+    # A zone as a region has the trips counted for that zone, as each of them is at its point.
+    by_zone = json.loads(get('/api/neighborhoods', {'start': '2025-01-05T00:00', 'end': '2025-01-06T00:00', 'ends': 'pickup'})[1])['counts']
+    busiest = by_zone.index(max(by_zone))
+    ring = max((polygon[0] for polygon in outlines[busiest]['geometry']['coordinates']), key=len)
+    assert count(constraints=[{'pickup': [[lat, lon] for lon, lat in ring]}]) == by_zone[busiest] > 0
+    assert sum(by_zone) <= total                                         # trips of an unknown zone are in none
+    # The services are one more way of telling trips apart to say why: the evening against four stretches of the day.
+    evening = {'start': '2025-01-05T18:00', 'end': '2025-01-05T22:00'}
+    others = [[{'start': f'2025-01-05T{hour:02d}:00', 'end': f'2025-01-05T{hour + 4:02d}:00'}] for hour in (2, 6, 10, 14)]
+    status, body = get('/api/why', {**evening, 'reference': others, 'by': ['service', 'pickup', 'time']})
+    why = json.loads(body)
+    assert status == 200 and [each['by'] for each in why['dimensions']] == ['service', 'pickup', 'time'] and why['references']['used'] == 4
+    for part in why['dimensions'][0]['parts']:
+        assert part['filter']['attribute'] == 'service' and part['trips'] == 60 * count(**evening, filters=[part['filter']])
+    assert get('/api/meta')[0] == 200 and process.poll() is None
+finally:
+    process.terminate()
+    process.wait(10)
+
+# The points have to be those of the outlines: the neighborhoods of the first data are not the zones.
+wrong = subprocess.run([server, zoned, '--port', '0', '--neighborhoods', hoods, '--zones', points], capture_output=True, text=True, timeout=20)
+assert wrong.returncode == 1 and 'the point of zone 1 is not in its outline' in wrong.stderr, wrong.stderr
 
 # A rate under 1 makes no sense.
 assert subprocess.run([server, sample, '--sample', '0.5'], capture_output=True).returncode == 2

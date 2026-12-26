@@ -111,7 +111,7 @@ export function WhyList({ ranges, graph, filters, reference, ready, back, onBack
     if (!dimension) return '';
     if (dimension.width === 0) return 'Too short, or too long, to tell its hours apart';
     if (dimension.times < data.references.needed) return way.by === 'time' ? 'The clock changes in it, or in the times compared with' : 'Too few times to compare with';
-    if (!dimension.found) return `Alike: ${way.none} stands apart`;
+    if (!dimension.found) return `Alike: ${dataset.zones ? way.none.replace('neighborhood', 'zone') : way.none} stands apart`;
     return dimension.found > dimension.parts.length ? `The ${dimension.parts.length} largest of ${dimension.found} apart` : `${dimension.found} apart`;
   };
   return (
@@ -152,7 +152,7 @@ export function WhyList({ ranges, graph, filters, reference, ready, back, onBack
         <span><span>−100%</span><span>usual</span><span>+100%</span></span>
         <span>trips of usual</span>
       </div>
-      {WAYS.map((way) => {
+      {WAYS.filter((way) => ways.some((each) => each.by === way.by)).map((way) => {
         const closed = ways.find((each) => each.by === way.by)!.closed;
         const dimension = answered.get(way.by);
         return (
@@ -161,7 +161,7 @@ export function WhyList({ ranges, graph, filters, reference, ready, back, onBack
             {!closed && dimension && dimension.parts.length > 0 && (
               <ol>
                 {dimension.parts.map((part) => {
-                  const name = namePart(way.by, part, range);
+                  const name = namePart(way.by, part, range, dataset.services?.map((each) => each.id));
                   const away = part.trips - part.usual.median;
                   const own = changeFrom(part.trips, part.usual.median);
                   const sign = away < 0 ? '−' : '+';

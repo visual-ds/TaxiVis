@@ -63,6 +63,10 @@ Questions in words are read into a query by Claude: the server runs `web/ask/ask
 question and names, never trips, and answers a `Reading` (`web/client/src/reading.ts`, shared by that program and the page,
 so it has no imports). The page checks and draws it (`asking.ts`). No test reaches the API: `web_ask_check` uses a stand-in
 for it and the others `web/tests/fake_ask.py`.
+TLC records since 2016 give a taxi zone for each end of a trip, not a place: `src/preprocess/tlc_zones.py` makes an index of
+them with every trip at a point of its zone (`field1` the service, `field2` the congestion fee in cents), and `--zones` tells
+the server. The page then draws nothing within a zone and makes regions of whole zones (`web/client/src/zones.ts`); new
+features must keep to that. `data/taxi_zones.txt` and `data/taxi_zone_points.txt` come from that script, not from hand edits.
 The client keeps the history of an analysis in the browser (`web/client/src/trail.ts`): a step is a query, as `asks()` reads it
 from a link, so what a link keeps and what a step is must change together. Run it with `web/run.sh`; `npm test` in `web/client`
 drives the built client in Chrome. `-DTAXIVIS_WEB=OFF` leaves the server out.

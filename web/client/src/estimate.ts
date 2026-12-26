@@ -10,6 +10,8 @@ export interface DatasetInfo {
   neighborhoods?: boolean; // the server has their outlines, and so what is listed by neighborhood
   days: ReadonlyMap<string, DayInfo>; // what each day was like, by its date
   weather: boolean; // the weather of the days is known
+  zones?: boolean; // the trips are known by zone, not by point: nothing is drawn of where in a zone
+  services?: { id: number; name: string }[]; // of those trips, when they are of several
 }
 export const Dataset = createContext<DatasetInfo>({ trips: 0, sampleRate: 1, cardTips: false, years: [], days: new Map(), weather: false });
 
@@ -22,8 +24,8 @@ export function approx(value: number, margin: number | null | undefined): string
     const plain = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value);
     return margin === 0 ? plain : `≈ ${plain}`;
   }
-  // Two figures of the margin, and no finer than a cent.
-  const unit = Math.max(0.01, 10 ** (Math.floor(Math.log10(margin)) - 1));
+  // Two figures of the margin, and no finer than a cent; nor than one, for what runs to the hundreds, as trips do.
+  const unit = Math.max(Math.abs(value) >= 100 ? 1 : 0.01, 10 ** (Math.floor(Math.log10(margin)) - 1));
   const digits = Math.max(0, -Math.round(Math.log10(unit)));
   const format = new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const round = (n: number) => Math.round(n / unit) * unit;

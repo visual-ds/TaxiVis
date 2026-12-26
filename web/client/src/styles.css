@@ -43,6 +43,8 @@ button.quiet { height: auto; padding: 0; border: 0; background: none; color: var
 .top h1, .top > button, .top .seg { flex: none; white-space: nowrap; }
 .top .seg button { white-space: nowrap; }
 .top > p + .seg { margin-left: auto; }
+.items .named { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.items .named b { margin-right: 6px; font-weight: 600; }
 
 /* A question in words: the box under its button, over the page */
 .ask { position: relative; flex: none; }

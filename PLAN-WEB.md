@@ -7,8 +7,9 @@ público ni cuentas. Vive en `web/`, en este repositorio. Cómo usarla y su API:
     web/run.sh      # y abrir http://127.0.0.1:8080
 
 **Ahora:** la versión web cubre la app Qt (fases 1 a 8) y empezó TaxiVis++: pasos 1
-a 11 hechos (el 7 sin eventos; el 11 probado con el modelo real, sin medir).
-**Sigue:** medir el paso 11 con un banco de preguntas, y el paso 12.
+a 11 hechos (el 7 sin eventos; el 11 probado con el modelo real, sin medir) y el
+12 hecho en la herramienta, con el índice completo pendiente de la descarga.
+**Sigue:** construir ese índice, y medir el paso 11 con un banco de preguntas.
 
 ## Decisiones
 
@@ -33,6 +34,11 @@ a 11 hechos (el 7 sin eventos; el 11 probado con el modelo real, sin medir).
   nombres de barrios y el vocabulario de los datos; nunca viajes, conteos ni
   coordenadas. El modelo devuelve una consulta, no una respuesta; la página la
   comprueba y la dibuja.
+- Datos actuales (decidido el 2026-12-26): taxi amarillo y Uber/Lyft de octubre de
+  2024 a marzo de 2025, tres meses antes y tres después de la tarifa de congestión,
+  guardando 1 de cada 10 viajes. Esos datos solo dicen la zona de cada extremo del
+  viaje: la herramienta trabaja por zona y no dibuja puntos, mapa de calor ni
+  animación, que mostrarían una precisión que no existe.
 - Mismo repositorio, rama `webapp`. Nada va a VIDA-NYU.
 - Servidor en C++ sin Qt, que reutiliza `KdTrip.hpp`; cliente en TypeScript con
   React, MapLibre y deck.gl. El servidor filtra y agrega; el cliente dibuja.
@@ -147,7 +153,9 @@ Etapa 3. Explicar y contar lo encontrado
 Etapa 4. Abrir la herramienta
 - [x] 11. Preguntar con palabras y recibir una consulta dibujada. Falta medir
   qué tan bien lee el modelo, con un banco de preguntas
-- [ ] 12. Datos actuales: Uber, Lyft y la tarifa de congestión de 2025
+- [ ] 12. Datos actuales: Uber, Lyft y la tarifa de congestión de 2025. Hecho en la
+  herramienta y probado con datos reales; falta el índice de los seis meses con los
+  tres servicios, que espera a que termine la descarga
 - [ ] 13. Tabla, teclado y exportar a notebook
 
 Para el paper hará falta además un modo de estudio, con efectos plantados y
@@ -222,6 +230,44 @@ Cuentas de usuario, subida de datos y publicación en Internet.
 - Faltan los campos extra de `data/extra_fields.txt`, que hoy están inactivos.
 
 ## Avances
+
+### 2026-12-26: TaxiVis++, paso 12: datos actuales, por zona
+
+- Los archivos de la TLC desde 2016 ya no traen coordenadas: dan una de 263 zonas
+  de taxi para cada extremo del viaje. A cambio cubren Uber y Lyft y, desde el 5 de
+  enero de 2025, la tarifa de congestión. `src/preprocess/tlc_zones.py` convierte
+  los archivos mensuales (Parquet, leídos con DuckDB) en un índice que la
+  herramienta abre, con cada viaje en un punto de su zona, el servicio y la tarifa
+  cobrada; y convierte el shapefile de zonas de la TLC al formato de los barrios.
+- Con esos datos (`--zones`), la página trabaja por zona y no muestra lo que no
+  sabe: sin puntos, sin mapa de calor, sin animación y sin "Explore"; la capa de
+  zonas está encendida desde el inicio. Lo que se dibuja se convierte en las zonas
+  que hay debajo, con su nombre en la lista. Unusual, Why, Flows y Similar days van
+  por zona.
+- Nuevo en filtros: "Service" (Any, Yellow, Uber, Lyft) y "Congestion fee". "Why"
+  tiene el servicio como una forma más de separar los viajes, y las preguntas en
+  palabras lo conocen.
+- Comprobado: los nombres de las 263 zonas coinciden con la tabla de la TLC; la
+  proyección (plano estatal de Nueva York, en pies, a grados) pone el punto de la
+  isla de la Estatua de la Libertad a metros del real; y el punto de cada zona cae
+  en su zona y en ninguna otra. El clima de Central Park se amplió a 2024 y 2025.
+- Con datos reales. Una muestra de un día va en el repositorio para las pruebas: el
+  5 de enero de 2025, primer día de la tarifa, con 79.620 viajes de taxi amarillo,
+  442.527 de Uber y 143.313 de Lyft (se guarda 1 de cada 60). Y un índice de seis
+  meses de taxi amarillo, 22,3 millones de viajes: los viajes con tarifa cobrada
+  pasan de 0 a 73 o 74 de cada 100 desde enero; la semana del 13 de enero tuvo
+  844.000 viajes, la del 9 de diciembre 1.001.000 y la del 10 de marzo 943.000. El
+  martes 14 de enero está dentro de lo usual contra los ocho martes anteriores, y
+  lo único que destaca son las recogidas en West Chelsea/Hudson Yards, el doble de
+  lo usual.
+- Pendiente: el índice de los seis meses con los tres servicios. La conexión de
+  este equipo estuvo lenta (de 50 a 500 KB/s) y los seis archivos de Uber/Lyft, 2,8
+  GB, siguen bajando. Al terminar, son dos órdenes: convertir y construir el índice
+  (están en `web/README.md`).
+- Límites: no se sabe nada dentro de una zona; un viaje de Uber o Lyft no dice
+  cuántos pasajeros llevó y cuenta como pagado con tarjeta; la tarifa base de esos
+  viajes no incluye impuestos ni cargos; no hay otros años que comparar con solo
+  seis meses.
 
 ### 2026-12-26: TaxiVis++, paso 11: preguntar con palabras
 

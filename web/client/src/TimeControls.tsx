@@ -46,7 +46,10 @@ export function TimeControls(props: Props) {
   );
 }
 
+const BY_ZONE = 'Comparing times side by side draws a heat map of each, and these trips are known by zone, not by point';
+
 function Regular({ range, onChange, onStep, onExplore }: Props & { range: TimeRange }) {
+  const { zones } = useContext(Dataset);
   const [draft, setDraft] = useState(range);
   const [step, setStep] = useState(24 * 60);
   useEffect(() => setDraft(range), [range]);
@@ -103,14 +106,14 @@ function Regular({ range, onChange, onStep, onExplore }: Props & { range: TimeRa
       <div className="go">
         <p className="summary">{error ? <span role="alert">{error}</span> : edited ? 'Not queried yet' : describeLength(range)}</p>
         <button type="submit" className="primary" disabled={!!error}>Query</button>
-        <button type="button" disabled={!!error} title="Compare this range with the next ones, a step apart" onClick={() => onExplore({ range: current, step })}>Explore</button>
+        <button type="button" disabled={!!error || !!zones} title={zones ? BY_ZONE : 'Compare this range with the next ones, a step apart'} onClick={() => onExplore({ range: current, step })}>Explore</button>
       </div>
     </form>
   );
 }
 
 function Recurrent({ years, onChange, onExplore, value, onValue }: Props & { value: Recurrence; onValue: (value: Recurrence) => void }) {
-  const { days, weather } = useContext(Dataset);
+  const { days, weather, zones } = useContext(Dataset);
   const periods = recurrentRanges(value, days);
   const kinds = value.kinds ?? [];
   const problem = !value.years.length ? 'Choose a year' : !value.months.length ? 'Choose a month' : !periods.length ? 'No such days'
@@ -172,7 +175,7 @@ function Recurrent({ years, onChange, onExplore, value, onValue }: Props & { val
             : `${periods.length} ${periods.length === 1 ? 'period' : 'periods'}${value.weekdays.length || kinds.length ? '' : ' · every day'}${value.hours.length ? '' : ' · all day'}`}
         </p>
         <button type="submit" className="primary" disabled={!!problem}>Query</button>
-        <button type="button" disabled={!!problem} title="Compare the periods with each other" onClick={() => onExplore({ periods })}>Explore</button>
+        <button type="button" disabled={!!problem || !!zones} title={zones ? BY_ZONE : 'Compare the periods with each other'} onClick={() => onExplore({ periods })}>Explore</button>
       </div>
     </form>
   );

@@ -1,7 +1,7 @@
 // TaxiVis web server: answers trip queries over HTTP and serves the web client.
 //
 //   taxivis_server DATA.kdtrip [--port 8080] [--host 127.0.0.1] [--client DIR] [--neighborhoods FILE]
-//                  [--streets FILE] [--sample RATE] [--weather FILE] [--ask PROGRAM]
+//                  [--streets FILE] [--sample RATE] [--weather FILE] [--ask PROGRAM] [--zones FILE]
 //
 // For internal use: there is no authentication, so it only listens on this
 // computer unless --host says otherwise. The API is described in web/README.md.
@@ -35,6 +35,8 @@ struct Unavailable : std::runtime_error { using std::runtime_error::runtime_erro
 static struct {
     double rate = 1;       // it keeps one trip in so many (--sample)
     bool cardTips = false; // tips are recorded for some payment codes and not for others
+    bool zoned = false;    // a trip is known by the zones it starts and ends in, and is placed at their points (--zones)
+    std::vector<uint32_t> services; // of the trips by zone: yellow taxis, Uber, Lyft
 } dataset;
 
 // "2012-12-31T00:00" or with seconds, New York wall-clock time.
@@ -244,6 +246,8 @@ static std::string daysResponse(const KdTrip &data, const Calendar &calendar)
 
 static std::string metaResponse(const KdTrip &data, bool neighborhoods, bool streets, bool ask)
 {
+    json::array services;
+    for (uint32_t service : dataset.services) services.push_back(json::object{{"id", service}, {"name", serviceName(service)}});
     const std::set<int> days = populatedDayNumbers(data.pickupsPerHour());
     const int initial = initialDay(days, 20130101);
     std::set<int> years;
@@ -259,7 +263,9 @@ static std::string metaResponse(const KdTrip &data, bool neighborhoods, bool str
         {"streets", streets},
         {"sampleRate", dataset.rate},
         {"cardTips", dataset.cardTips},
-        {"ask", ask}});
+        {"ask", ask},
+        {"zones", dataset.zoned},
+        {"services", std::move(services)}});
 }
 
 // Little-endian: uint32 total, uint32 drawn, float64 estimate of the real trips
@@ -499,7 +505,7 @@ int main(int argc, char **argv)
     setenv("TZ", "America/New_York", 1); // before any thread starts
     tzset();
 
-    std::string file, host = "127.0.0.1", client, neighborhoodFile, streetFile, weatherFile, askProgram;
+    std::string file, host = "127.0.0.1", client, neighborhoodFile, streetFile, weatherFile, askProgram, zoneFile;
     double rate = 1;
     int port = 8080;
     for (int i = 1; i < argc; ++i) {
@@ -511,6 +517,7 @@ int main(int argc, char **argv)
         else if (option == "--streets" && i + 1 < argc) streetFile = argv[++i];
         else if (option == "--weather" && i + 1 < argc) weatherFile = argv[++i];
         else if (option == "--ask" && i + 1 < argc) askProgram = argv[++i];
+        else if (option == "--zones" && i + 1 < argc) zoneFile = argv[++i];
         else if (option == "--sample" && i + 1 < argc) rate = std::atof(argv[++i]);
         else if (file.empty() && option[0] != '-') file = option;
         else { file.clear(); break; }
@@ -519,6 +526,8 @@ int main(int argc, char **argv)
         std::cerr << "Usage: taxivis_server DATA.kdtrip [--port 8080] [--host 127.0.0.1] [--client DIR] [--neighborhoods FILE] [--streets FILE]\n"
                      "                      [--sample RATE]   the data keeps one trip in RATE, taken in order of pickup\n"
                      "                      [--weather FILE]  daily summaries of a weather station, to choose days by their weather\n"
+                     "                      [--zones FILE]    the trips are known by zone, not by point: the points of the zones\n"
+                     "                                        that --neighborhoods outlines (src/preprocess/tlc_zones.py)\n"
                      "                      [--ask PROGRAM]   reads a question in words into a query (web/ask/ask.ts): it sends the\n"
                      "                                        question, never trips, to a language model outside this computer\n";
         return 2;
@@ -526,29 +535,64 @@ int main(int argc, char **argv)
 
     try {
         KdTrip loaded(file);
+        dataset.zoned = !zoneFile.empty();
         // Which payment codes record tips: at least half of their trips have one.
-        // The data distinguishes them when a common code almost never does.
+        // The data distinguishes them when a common code almost never does. With
+        // trips by zone, the codes are the taxis': a for-hire trip is paid in its
+        // application, and its records carry the code of a card.
         {
             std::array<uint64_t, 256> trips{}, tipped{};
+            std::array<uint64_t, 5> ofService{};
+            uint64_t taxis = 0;
             for (auto trip = loaded.begin(); trip != loaded.end(); trip++) {
+                if (dataset.zoned) ++ofService[std::min<uint32_t>(trip->field1, 4)];
+                if (dataset.zoned && trip->field1 > kYellow) continue;
+                ++taxis;
                 ++trips[trip->payment_type];
                 tipped[trip->payment_type] += trip->tip_amount > 0;
             }
             bool card = false, cash = false;
             for (int code = 0; code < 256; ++code) {
-                if (trips[code] * 200 < loaded.tripCount()) continue; // under 0.5% of the trips
+                if (trips[code] * 200 < taxis) continue; // under 0.5% of the trips
                 cardCodes()[code] = tipped[code] * 2 >= trips[code];
                 card = card || cardCodes()[code];
-                cash = cash || (trips[code] * 20 >= loaded.tripCount() && tipped[code] * 20 <= trips[code]);
+                cash = cash || (trips[code] * 20 >= taxis && tipped[code] * 20 <= trips[code]);
             }
             dataset.cardTips = card && cash;
             if (!dataset.cardTips) cardCodes().fill(false);
+            // The services with a share of the trips worth telling apart.
+            for (uint32_t service = 1; service <= 4; ++service)
+                if (ofService[service] * 200 >= loaded.tripCount()) dataset.services.push_back(service);
+            if (dataset.services.size() < 2) dataset.services.clear();
         }
         dataset.rate = rate;
         const KdTrip &data = loaded;
         std::unique_ptr<const Neighborhoods> neighborhoods;
         if (!neighborhoodFile.empty()) neighborhoods.reset(new Neighborhoods(neighborhoodFile));
-        const std::string outlines = neighborhoods ? neighborhoods->geoJson() : std::string();
+        std::string outlines = neighborhoods ? neighborhoods->geoJson() : std::string();
+        if (dataset.zoned) {
+            // The point the trips of each zone are at, and its borough: lines of "number longitude latitude borough: name",
+            // in the order of the outlines.
+            if (!neighborhoods) throw std::runtime_error("--zones needs the outlines of the zones, as --neighborhoods");
+            std::ifstream in(zoneFile);
+            if (!in) throw std::runtime_error("cannot read " + zoneFile);
+            json::value all = json::parse(outlines);
+            json::array &features = all.as_object()["features"].as_array();
+            size_t zone = 0;
+            for (std::string line; std::getline(in, line); ++zone) {
+                int number;
+                double lon, lat;
+                char borough[64];
+                if (std::sscanf(line.c_str(), "%d %lf %lf %63[^:]", &number, &lon, &lat, borough) != 4 || zone >= features.size() || number != int(zone) + 1)
+                    throw std::runtime_error("the zones of " + zoneFile + " are not those of " + neighborhoodFile);
+                if (neighborhoods->find(lat, lon) != int(zone)) throw std::runtime_error("the point of zone " + std::to_string(number) + " is not in its outline");
+                json::object &properties = features[zone].as_object()["properties"].as_object();
+                properties["point"] = json::array{lon, lat};
+                properties["borough"] = borough;
+            }
+            if (zone != features.size()) throw std::runtime_error("the zones of " + zoneFile + " are not those of " + neighborhoodFile);
+            outlines = json::serialize(all);
+        }
         // Trips by neighborhood and hour, counted once: what looks at many places and hours reads it.
         std::unique_ptr<const PlaceHours> placeHours;
         if (neighborhoods) placeHours.reset(new PlaceHours(data, *neighborhoods));
@@ -884,6 +928,7 @@ int main(int argc, char **argv)
                 if (!place && kind != "time" && !bandsOf(kind)) throw BadRequest("unknown way to tell trips apart: " + kind);
                 if (place && !neighborhoods) throw BadRequest("the server has no neighborhoods");
                 if (kind == "card" && !dataset.cardTips) throw BadRequest("the data does not tell how a trip was paid");
+                if (kind == "service" && dataset.services.empty()) throw BadRequest("the data is of one service");
             }
 
             const std::vector<std::vector<Period>> reference = covered(trips, asked);
@@ -963,7 +1008,8 @@ int main(int argc, char **argv)
                 const json::object input{
                     {"question", question}, {"current", current ? *current : json::value(nullptr)},
                     {"data", json::object{{"neighborhoods", std::move(names)}, {"years", known.at("years")}, {"firstDay", known.at("firstDay")},
-                                          {"lastDay", known.at("lastDay")}, {"cardTips", dataset.cardTips}, {"weather", calendar.hasWeather()}}}};
+                                          {"lastDay", known.at("lastDay")}, {"cardTips", dataset.cardTips}, {"weather", calendar.hasWeather()},
+                                          {"zones", dataset.zoned}, {"services", known.at("services")}}}};
                 const Ran ran = runProgram(ask, json::serialize(input), 120);
                 if (!ran.started) throw Unavailable("The program that reads questions could not be run");
                 if (!ran.finished) throw Unavailable("The program that reads questions took too long");

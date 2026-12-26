@@ -3,8 +3,10 @@ import type { Filter } from './api';
 import { Dataset } from './estimate';
 import { HISTOGRAM } from './Plots';
 
-// What a filter can be about: what the histogram shows, and the passengers.
+// What a filter can be about: what the histogram shows, and the passengers; with trips by zone, the congestion fee too.
 const ABOUT = [...HISTOGRAM, { name: 'passengers', label: 'Passengers', axis: 'Passengers' }];
+const FEE = { name: 'fee', label: 'Congestion fee', axis: 'Congestion fee (US$)' };
+const SHORT: Record<number, string> = { 1: 'Yellow', 2: 'Uber', 3: 'Lyft', 4: 'Other' };
 // How the trip was paid is told by whether its payment records tips: `card` is 1 or 0.
 const PAID = [
   { label: 'Any', filter: null },
@@ -21,9 +23,11 @@ interface Props {
 export function Filters({ filters, onChange }: Props) {
   const replace = (index: number, next: Filter) => onChange(filters.map((f, i) => (i === index ? next : f)));
   // The ranges of an attribute go together, in the order they were added.
-  const { cardTips } = useContext(Dataset);
+  const { cardTips, services, zones } = useContext(Dataset);
   const paid = filters.find((f) => f.attribute === 'card');
-  const rows = filters.map((filter, index) => ({ filter, index })).filter((row) => row.filter !== paid)
+  const service = filters.find((f) => f.attribute === 'service');
+  const about = zones ? [...ABOUT, FEE] : ABOUT;
+  const rows = filters.map((filter, index) => ({ filter, index })).filter((row) => row.filter !== paid && row.filter !== service)
     .sort((a, b) => filters.findIndex((f) => f.attribute === a.filter.attribute) - filters.findIndex((f) => f.attribute === b.filter.attribute));
   return (
     <section className="panel" aria-label="Filters">
@@ -47,8 +51,25 @@ export function Filters({ filters, onChange }: Props) {
           </div>
         </div>
       )}
+      {!!services?.length && (
+        <div className="row" role="group" aria-label="Service" title="Who made the trip: a yellow taxi, or a for-hire company">
+          Service
+          <div className="seg">
+            {[null, ...services].map((each) => (
+              <button
+                key={each?.id ?? 0} type="button" title={each?.name}
+                // A filter may hold several of them, as a part of the Why list does: "Uber or Lyft".
+                aria-pressed={each ? !!service && each.id >= (service.min ?? -Infinity) && each.id <= (service.max ?? Infinity) : !service}
+                onClick={() => onChange([...filters.filter((f) => f !== service), ...(each ? [{ attribute: 'service', min: each.id, max: each.id }] : [])])}
+              >
+                {each ? SHORT[each.id] ?? each.name : 'Any'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {rows.map(({ filter, index }, row) => {
-        const label = ABOUT.find((a) => a.name === filter.attribute)?.axis ?? filter.attribute;
+        const label = about.find((a) => a.name === filter.attribute)?.axis ?? filter.attribute;
         const again = row > 0 && rows[row - 1].filter.attribute === filter.attribute;
         return (
           <div key={index} className="filter" role="group" aria-label={label}>
@@ -70,7 +91,7 @@ export function Filters({ filters, onChange }: Props) {
         onChange={(e) => onChange([...filters, { attribute: e.target.value }])}
       >
         <option value="" disabled>Add a filter…</option>
-        {ABOUT.map((a) => <option key={a.name} value={a.name}>{a.label}{filters.some((f) => f.attribute === a.name) ? ', another range' : ''}</option>)}
+        {about.map((a) => <option key={a.name} value={a.name}>{a.label}{filters.some((f) => f.attribute === a.name) ? ', another range' : ''}</option>)}
       </select>
     </section>
   );

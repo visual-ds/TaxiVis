@@ -11,6 +11,7 @@ export const WAYS: { by: WhyBy; label: string; none: string }[] = [
   { by: 'time', label: 'When', none: 'no stretch of it' },
   { by: 'pickup', label: 'From where', none: 'no neighborhood' },
   { by: 'dropoff', label: 'To where', none: 'no neighborhood' },
+  { by: 'service', label: 'Service', none: 'no service' },
   { by: 'card', label: 'Paid', none: 'neither card nor cash' },
   { by: 'distance', label: 'Distance', none: 'no range of it' },
   { by: 'fare', label: 'Fare', none: 'no range of it' },
@@ -23,13 +24,16 @@ export const WAYS: { by: WhyBy; label: string; none: string }[] = [
  * so a neighborhood only narrows a query at the end of the trips its regions leave free, through links; and the
  * ranges of a filter are alternatives too, so an attribute already filtered is not narrowed further.
  */
-export function waysOpen(graph: Graph, filters: Filter[], data: { neighborhoods?: boolean; cardTips: boolean }): { by: WhyBy; closed: string | null }[] {
+export function waysOpen(
+  graph: Graph, filters: Filter[], data: { neighborhoods?: boolean; cardTips: boolean; services?: unknown[] },
+): { by: WhyBy; closed: string | null }[] {
   const ends = new Set(graph.regions.map((region) => region.type));
   const tied = graph.links.length > 0 || ends.has('either') || ends.size > 1;
   const place = (end: 'pickup' | 'dropoff') => (!data.neighborhoods ? 'The server has no neighborhoods'
     : tied ? 'The regions already say where the trips start and end'
       : ends.has(end) ? `The regions already say where the trips ${end === 'pickup' ? 'start' : 'end'}` : null);
-  return WAYS.map(({ by }) => ({
+  // Data of a single service has no such way of telling its trips apart: it is not listed at all.
+  return WAYS.filter(({ by }) => by !== 'service' || !!data.services?.length).map(({ by }) => ({
     by,
     closed: by === 'time' ? null : by === 'pickup' || by === 'dropoff' ? place(by)
       : by === 'card' && !data.cardTips ? 'The data does not tell how a trip was paid'
@@ -61,9 +65,19 @@ const UNITS: Record<string, { one: string; many: string; step: number; money?: b
 };
 const plain = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 
+/** The services of trips by zone, as the server numbers them. */
+export const SERVICES: Record<number, string> = { 1: 'Yellow taxi', 2: 'Uber', 3: 'Lyft', 4: 'Other for-hire' };
+
+/** The services within the limits of a filter, of those the data has: "Uber or Lyft". */
+export function nameServices(min: number | undefined, max: number | undefined, has: number[] = [1, 2, 3]): string {
+  const names = has.filter((id) => id >= (min ?? -Infinity) && id <= (max ?? Infinity)).map((id) => SERVICES[id] ?? `Service ${id}`);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0] ?? 'No service';
+}
+
 /** The limits of a filter in words: "Under 2 miles", "US$ 45 or more", "5 to 10 minutes", "3 to 4 passengers", "Card". */
-export function nameFilter({ attribute, min, max }: Filter): string {
+export function nameFilter({ attribute, min, max }: Filter, services?: number[]): string {
   if (attribute === 'card') return min !== undefined && min >= 1 ? 'Card' : 'Cash';
+  if (attribute === 'service') return nameServices(min, max, services);
   const unit = UNITS[attribute];
   if (!unit || (min === undefined && max === undefined)) return attribute;
   const amount = (value: number) => (unit.money ? `US$ ${plain.format(value)}` : `${plain.format(value)} ${value === 1 ? unit.one : unit.many}`);
@@ -101,10 +115,10 @@ export function nameStretch(start: number, end: number, range: TimeRange): strin
 }
 
 /** A part in words. */
-export function namePart(by: WhyBy, part: WhyPart, range: TimeRange): string {
+export function namePart(by: WhyBy, part: WhyPart, range: TimeRange, services?: number[]): string {
   if (by === 'time') return nameStretch(part.start ?? 0, part.end ?? 0, range);
   if (by === 'pickup' || by === 'dropoff') return part.name ?? '';
-  return part.filter ? nameFilter(part.filter) : '';
+  return part.filter ? nameFilter(part.filter, services) : '';
 }
 
 /** How far a value is from its usual one, as a share of it: -0.74 is 74% below. Null when nothing is usual there. */

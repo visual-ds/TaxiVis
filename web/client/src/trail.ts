@@ -1,6 +1,7 @@
 // The history of an analysis: the queries it stopped at, what each found and what the analyst wrote of it.
 // A step keeps the page as a link does, so going back to one is opening its link.
 
+import { nameServices } from './apart';
 import type { DayInfo, Filter, TimeRange } from './api';
 import { isLink, writeLink, type Link, type View } from './link';
 import { constraints, isLinked, type Constraint, type Graph } from './regions';
@@ -51,6 +52,8 @@ export function asks(link: Link): string {
 const UNITS: Record<string, string> = { fare: ' US$', tip: ' US$', distance: ' miles', duration: ' minutes' };
 function describeFilter({ attribute, min, max }: Filter): string {
   if (attribute === 'card') return min ? 'paid by card' : 'paid in cash';
+  if (attribute === 'service') return nameServices(min, max).toLowerCase().replace('uber', 'Uber').replace('lyft', 'Lyft');
+  if (attribute === 'fee') return min ? 'charged the congestion fee' : 'not charged the congestion fee';
   const range = min !== undefined && max !== undefined ? `${min} to ${max}` : min !== undefined ? `at least ${min}` : max !== undefined ? `at most ${max}` : 'any';
   return `${attribute} ${range}${UNITS[attribute] ?? ''}`;
 }

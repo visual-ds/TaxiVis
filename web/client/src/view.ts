@@ -37,6 +37,9 @@ export function newView(id: number, range: TimeRange): ViewState {
   };
 }
 
+/** A view of trips known by zone: it draws no points, no heat map and no routes, which would show where in a zone. */
+export const byZone = (view: ViewState): ViewState => ({ ...view, showTrips: false, showHeat: false, showRoutes: false });
+
 /** What a view asks of the data, as text: what it is told belongs to this. */
 export const asked = (view: Pick<ViewState, 'ranges' | 'graph' | 'filters' | 'reference'>) =>
   JSON.stringify([view.ranges, constraints(view.graph), view.filters, view.reference]);

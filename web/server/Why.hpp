@@ -260,6 +260,7 @@ inline const std::vector<Bands> &whyBands()
         {"duration", [](const KdTrip::Trip &t) { return tripSeconds(t) / 60; }, {5, 10, 15, 20, 30, 45}, 1},              // whole minutes
         {"passengers", [](const KdTrip::Trip &t) { return int64_t(t.passengers); }, {2, 3, 5}, 1},
         {"card", [](const KdTrip::Trip &t) { return int64_t(paidByCard(t)); }, {1}, 1},                                   // 0 otherwise
+        {"service", [](const KdTrip::Trip &t) { return int64_t(t.field1); }, {kUber, kLyft}, 1},                          // yellow taxis, Uber, Lyft and others
     };
     return bands;
 }

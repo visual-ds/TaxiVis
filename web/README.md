@@ -180,7 +180,7 @@ and so does each row of the similar days.
 The holidays are worked out from the date (`server/Calendar.hpp`). The weather is
 that of Central Park, in `data/weather_central_park.csv`, which `web/run.sh` passes
 as `--weather`: the daily summaries of NOAA for station USW00094728 from 2009 to
-2013, in metric units. It is of the whole day and of one place, so a day of rain may
+2013 and for 2024 and 2025, in metric units. It is of the whole day and of one place, so a day of rain may
 have had a dry evening. For other years, download it again:
 
     curl -o data/weather_central_park.csv "https://www.ncei.noaa.gov/access/services/data/v1?dataset=daily-summaries&stations=USW00094728&startDate=2009-01-01&endDate=2013-12-31&dataTypes=PRCP,SNOW,SNWD,TMAX,TMIN&format=csv&units=metric"
@@ -370,6 +370,66 @@ one. It keeps 200 steps; beyond that the oldest without a note go. To take it aw
   one step, and takes the note it lacks. A file of other data is refused.
 - **Clear**, with a double click, forgets it all.
 
+## Trips by zone: taxis, Uber and Lyft since 2016
+
+Since 2016 the trip records of the TLC no longer say where a trip starts and ends:
+they give one of 263 taxi zones for each end. They do cover what the first data did
+not: the for-hire companies (Uber, Lyft), and from January 5, 2025 the congestion
+fee of lower Manhattan. `src/preprocess/tlc_zones.py` turns the monthly files into
+an index the tool opens, with every trip kept at a point of its zone, and the
+server is told so with `--zones` (`web/run.sh` does it for a file named
+`..._zones...`):
+
+    web/run.sh data/tlc_2024-10_2025-03_zones_sampled_10.kdtrip
+
+With such data the page works by zone, and shows nothing it does not know:
+
+- **No points, no heat map, no animation.** They would draw places within a zone.
+  Their switches are off and say why. The Zones layer is on from the start: the
+  trips of each zone, or against what is usual there.
+- **A region is zones.** Whatever is drawn becomes the zones under it: those whose
+  point the shape holds or, when it holds none, the one its middle is in. They take
+  the shape's colour, are listed by name, and are selected together. A zone moved
+  becomes the zones it is moved over. Double-clicking a zone makes a region of it,
+  as with neighborhoods.
+- **Service**, under Filters: any, yellow taxis, Uber or Lyft. Why has it as one
+  more way of telling the trips apart ("Yellow taxi: fell more"), and a question in
+  words can ask for it.
+- **Congestion fee** is one more attribute to filter by: `min 0.01` keeps the trips
+  that were charged it.
+- Everything by neighborhood is by zone: Unusual, Why, Flows, Similar days.
+
+What the records are, and are not. A yellow taxi trip has its fare, tip, tolls,
+distance, passengers and how it was paid. A for-hire trip has the fare before
+taxes and fees, the tip, tolls and distance; it is paid in the application, so it
+counts as paid by card, and the files do not say how many rode. Trips with a zone
+the TLC calls unknown, or outside the city, are counted in the whole but are in no
+zone. Records that end before they start, last a day or more, or are not of the
+month of their file, give or take a day, are left out.
+
+To make the index, with Python and its `duckdb` package to read the files:
+
+    python3 -m venv build/tlc-venv && build/tlc-venv/bin/pip install duckdb
+    mkdir -p data/rawData/tlc && cd data/rawData/tlc
+    for month in 2024-10 2024-11 2024-12 2025-01 2025-02 2025-03; do
+        for kind in yellow fhvhv; do
+            curl -C - -O https://d37ci6vzurychx.cloudfront.net/trip-data/${kind}_tripdata_$month.parquet
+        done
+    done
+    cd ../../..
+    build/tlc-venv/bin/python src/preprocess/tlc_zones.py trips data/taxi_zone_points.txt data/rawData/tlc/trips.bin \
+        --sample 10 data/rawData/tlc/*.parquet
+    build/src/preprocess/build_kdtrip data/rawData/tlc/trips.bin data/tlc_2024-10_2025-03_zones_sampled_10.kdtrip
+
+`--sample 10` keeps one trip in ten of each file, in order of pickup, which is what
+the estimates and their margins assume; the name of the index says so to
+`web/run.sh`. The zones themselves are in the repository: `data/taxi_zones.txt`,
+their outlines in the format of the neighborhoods, and `data/taxi_zone_points.txt`,
+the point of each. `tlc_zones.py zones` makes both again from the TLC's shapefile
+(`https://d37ci6vzurychx.cloudfront.net/misc/taxi_zones.zip`): it turns its feet of
+the New York state plane into degrees, keeps the outlines to within 15 feet of
+themselves, and checks that the point of every zone is in that zone and no other.
+
 ## Regions
 
 Choose Pickup, Dropoff
@@ -496,6 +556,8 @@ Times are New York wall-clock text, `yyyy-mm-ddThh:mm`. Send requests as
 
 - `GET /api/meta`: trip count, initial day, first and last day, years, `sampleRate`
   (1 when the data has every trip) and `cardTips` (whether tips tell card from cash).
+  With trips known by zone, `zones` is true and `services` lists those the data has,
+  each with its `id` and `name`; the filters then take `service` and `fee` too.
 - `POST /api/trips` with `{start, end, zoom?, constraints?}`. A trip must start
   and end in the range. Each constraint is `{pickup?, dropoff?}`, polygons of
   `[latitude, longitude]`; a trip needs to satisfy one of them. `zoom` limits

@@ -42,10 +42,12 @@ interface Props {
   onSelection: (selection: Selection) => void;
   onTool: (tool: Tool) => void;
   onType: (type: RegionType) => void;
+  nameOf?: (region: Graph['regions'][number]) => string | null; // the neighborhood or zone a region is the outline of
+  zoned?: boolean; // the trips are known by zone: what is drawn becomes zones
 }
 
 /** What a region asks of a trip, how to draw one, and those on the map. */
-export function RegionTools({ graph, selection, tool, type, onGraph, onSelection, onTool, onType }: Props) {
+export function RegionTools({ graph, selection, tool, type, onGraph, onSelection, onTool, onType, nameOf, zoned }: Props) {
   const clear = (next: Graph) => {
     onGraph(next);
     onSelection(new Set());
@@ -124,13 +126,18 @@ export function RegionTools({ graph, selection, tool, type, onGraph, onSelection
             <button type="button" disabled={!canUngroup(graph, selection)} title="Plot each selected region as its own series" onClick={() => onGraph(ungroup(graph, selection))}>Ungroup</button>
           </span>
         </div>
-        {graph.regions.length === 0 && <p className="empty">No regions: every trip in the time range counts. Choose a shape and drag on the map to draw one.</p>}
+        {graph.regions.length === 0 && (
+          <p className="empty">
+            {zoned ? 'No regions: every trip in the time range counts. Draw a shape and it becomes the zones under it, or double-click a zone.'
+              : 'No regions: every trip in the time range counts. Choose a shape and drag on the map to draw one.'}
+          </p>
+        )}
         <ul className="items">
           {graph.regions.map((region) => (
             <li key={region.id}>
               <button type="button" aria-pressed={selection.has(region.id)} onClick={(e) => toggle(region.id, e.shiftKey)}>
                 <i style={{ borderColor: isLinked(graph, region.id) ? '#000' : GROUP_COLORS[region.group] }} />
-                Region {number(region.id)}
+                {nameOf?.(region) ? <span className="named" title={nameOf(region)!}><b>{number(region.id)}</b>{nameOf(region)}</span> : <>Region {number(region.id)}</>}
                 <small>{isLinked(graph, region.id) ? 'linked' : TYPE_NAME[region.type]}</small>
               </button>
               {x(region.id, `Delete region ${number(region.id)}`)}

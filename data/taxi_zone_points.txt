@@ -1,0 +1,263 @@
+1 -74.176812 40.689480 EWR: Newark Airport
+2 -73.826125 40.625729 Queens: Jamaica Bay
+3 -73.849360 40.865751 Bronx: Allerton/Pelham Gardens
+4 -73.977030 40.724148 Manhattan: Alphabet City
+5 -74.189928 40.550660 Staten Island: Arden Heights
+6 -74.067780 40.599050 Staten Island: Arrochar/Fort Wadsworth
+7 -73.921493 40.761083 Queens: Astoria
+8 -73.923199 40.778626 Queens: Astoria Park
+9 -73.787976 40.754330 Queens: Auburndale
+10 -73.791592 40.678257 Queens: Baisley Park
+11 -74.010632 40.604014 Brooklyn: Bath Beach
+12 -74.015485 40.702497 Manhattan: Battery Park
+13 -74.016135 40.711535 Manhattan: Battery Park City
+14 -74.030427 40.623592 Brooklyn: Bay Ridge
+15 -73.787877 40.784890 Queens: Bay Terrace/Fort Totten
+16 -73.771661 40.761215 Queens: Bayside
+17 -73.949131 40.691780 Brooklyn: Bedford
+18 -73.886925 40.868675 Bronx: Bedford Park
+19 -73.727824 40.736741 Queens: Bellerose
+20 -73.886010 40.857742 Bronx: Belmont
+21 -73.981340 40.601994 Brooklyn: Bensonhurst East
+22 -73.994334 40.609681 Brooklyn: Bensonhurst West
+23 -74.159482 40.607519 Staten Island: Bloomfield/Emerson Hill
+24 -73.965279 40.801916 Manhattan: Bloomingdale
+25 -73.986468 40.685719 Brooklyn: Boerum Hill
+26 -73.989564 40.628602 Brooklyn: Borough Park
+27 -73.909780 40.558953 Queens: Breezy Point/Fort Tilden/Riis Beach
+28 -73.807277 40.710752 Queens: Briarwood/Jamaica Hills
+29 -73.960565 40.582514 Brooklyn: Brighton Beach
+30 -73.820095 40.604901 Queens: Broad Channel
+31 -73.875713 40.860019 Bronx: Bronx Park
+32 -73.864605 40.864385 Bronx: Bronxdale
+33 -73.995329 40.696257 Brooklyn: Brooklyn Heights
+34 -73.967611 40.702507 Brooklyn: Brooklyn Navy Yard
+35 -73.912486 40.663806 Brooklyn: Brownsville
+36 -73.916400 40.698974 Brooklyn: Bushwick North
+37 -73.926023 40.696302 Brooklyn: Bushwick South
+38 -73.735525 40.693366 Queens: Cambria Heights
+39 -73.899773 40.638865 Brooklyn: Canarsie
+40 -73.995832 40.678542 Brooklyn: Carroll Gardens
+41 -73.952069 40.804177 Manhattan: Central Harlem
+42 -73.939552 40.820967 Manhattan: Central Harlem North
+43 -73.965604 40.782431 Manhattan: Central Park
+44 -74.229546 40.527320 Staten Island: Charleston/Tottenville
+45 -73.998286 40.712982 Manhattan: Chinatown
+46 -73.786477 40.847474 Bronx: City Island
+47 -73.897202 40.845316 Bronx: Claremont/Bathgate
+48 -73.989842 40.762249 Manhattan: Clinton East
+49 -73.964985 40.688767 Brooklyn: Clinton Hill
+50 -73.993988 40.766568 Manhattan: Clinton West
+51 -73.830376 40.873443 Bronx: Co-Op City
+52 -73.996993 40.686459 Brooklyn: Cobble Hill
+53 -73.844067 40.781988 Queens: College Point
+54 -74.003235 40.686086 Brooklyn: Columbia Street
+55 -73.990497 40.577088 Brooklyn: Coney Island
+56 -73.859029 40.741567 Queens: Corona (56)
+57 -73.853225 40.751980 Queens: Corona (57)
+58 -73.820703 40.841496 Bronx: Country Club
+59 -73.893043 40.838931 Bronx: Crotona Park
+60 -73.889761 40.831342 Bronx: Crotona Park East
+61 -73.941252 40.673973 Brooklyn: Crown Heights North
+62 -73.949278 40.667279 Brooklyn: Crown Heights South
+63 -73.877728 40.684705 Brooklyn: Cypress Hills
+64 -73.731406 40.760632 Queens: Douglaston
+65 -73.985565 40.695349 Brooklyn: Downtown Brooklyn/MetroTech
+66 -73.986401 40.701697 Brooklyn: DUMBO/Vinegar Hill
+67 -74.014795 40.618415 Brooklyn: Dyker Heights
+68 -73.999916 40.748432 Manhattan: East Chelsea
+69 -73.915347 40.830605 Bronx: East Concourse/Concourse Village
+70 -73.868537 40.764194 Queens: East Elmhurst
+71 -73.937763 40.644188 Brooklyn: East Flatbush/Farragut
+72 -73.920324 40.652650 Brooklyn: East Flatbush/Remsen Village
+73 -73.806533 40.753768 Queens: East Flushing
+74 -73.938305 40.805614 Manhattan: East Harlem North
+75 -73.945090 40.790479 Manhattan: East Harlem South
+76 -73.878135 40.658821 Brooklyn: East New York
+77 -73.895550 40.667146 Brooklyn: East New York/Pennsylvania Avenue
+78 -73.886677 40.846067 Bronx: East Tremont
+79 -73.985206 40.727954 Manhattan: East Village
+80 -73.942314 40.714453 Brooklyn: East Williamsburg
+81 -73.841704 40.884025 Bronx: Eastchester
+82 -73.872339 40.738469 Queens: Elmhurst
+83 -73.889259 40.740159 Queens: Elmhurst/Maspeth
+84 -74.173956 40.532050 Staten Island: Eltingville/Annadale/Prince's Bay
+85 -73.952200 40.647009 Brooklyn: Erasmus
+86 -73.754191 40.602575 Queens: Far Rockaway
+87 -74.007787 40.706659 Manhattan: Financial District North
+88 -74.011249 40.703280 Manhattan: Financial District South
+89 -73.962582 40.640804 Brooklyn: Flatbush/Ditmas Park
+90 -73.996967 40.742283 Manhattan: Flatiron
+91 -73.932624 40.627954 Brooklyn: Flatlands
+92 -73.830562 40.764355 Queens: Flushing
+93 -73.841864 40.739203 Queens: Flushing Meadows-Corona Park
+94 -73.900666 40.858332 Bronx: Fordham South
+95 -73.847727 40.722698 Queens: Forest Hills
+96 -73.875887 40.695790 Queens: Forest Park/Highland Park
+97 -73.975405 40.690126 Brooklyn: Fort Greene
+98 -73.779637 40.734075 Queens: Fresh Meadows
+99 -74.187707 40.579423 Staten Island: Freshkills Park
+100 -73.988792 40.753510 Manhattan: Garment District
+101 -73.709007 40.743525 Queens: Glen Oaks
+102 -73.882066 40.702670 Queens: Glendale
+103 -74.045148 40.689819 Manhattan: Governor's Island/Ellis Island/Liberty Island (103)
+104 -74.039128 40.698672 Manhattan: Governor's Island/Ellis Island/Liberty Island (104)
+105 -74.018783 40.688130 Manhattan: Governor's Island/Ellis Island/Liberty Island (105)
+106 -73.991860 40.673258 Brooklyn: Gowanus
+107 -73.983323 40.737337 Manhattan: Gramercy
+108 -73.980319 40.588917 Brooklyn: Gravesend
+109 -74.152626 40.549093 Staten Island: Great Kills
+110 -74.124784 40.546097 Staten Island: Great Kills Park
+111 -73.990787 40.651894 Brooklyn: Green-Wood Cemetery
+112 -73.948417 40.728788 Brooklyn: Greenpoint
+113 -73.994389 40.732225 Manhattan: Greenwich Village North
+114 -73.998615 40.728533 Manhattan: Greenwich Village South
+115 -74.092487 40.620116 Staten Island: Grymes Hill/Clifton
+116 -73.947307 40.827641 Manhattan: Hamilton Heights
+117 -73.776073 40.596054 Queens: Hammels/Arverne
+118 -74.137031 40.585667 Staten Island: Heartland Village/Todt Hill
+119 -73.926915 40.836772 Bronx: Highbridge
+120 -73.932745 40.842868 Manhattan: Highbridge Park
+121 -73.799708 40.727379 Queens: Hillcrest/Pomonok
+122 -73.761606 40.710957 Queens: Hollis
+123 -73.965188 40.599929 Brooklyn: Homecrest
+124 -73.850011 40.659571 Queens: Howard Beach
+125 -74.007205 40.725469 Manhattan: Hudson Sq
+126 -73.884991 40.813921 Bronx: Hunts Point
+127 -73.920322 40.865042 Manhattan: Inwood
+128 -73.925441 40.872181 Manhattan: Inwood Hill Park
+129 -73.887368 40.759178 Queens: Jackson Heights
+130 -73.800279 40.703301 Queens: Jamaica
+131 -73.771389 40.720426 Queens: Jamaica Estates
+132 -73.778345 40.642667 Queens: JFK Airport
+133 -73.974344 40.639400 Brooklyn: Kensington
+134 -73.829868 40.708691 Queens: Kew Gardens
+135 -73.823991 40.729525 Queens: Kew Gardens Hills
+136 -73.905267 40.865362 Bronx: Kingsbridge Heights
+137 -73.977134 40.740336 Manhattan: Kips Bay
+138 -73.872791 40.774859 Queens: LaGuardia Airport
+139 -73.743233 40.677851 Queens: Laurelton
+140 -73.954717 40.765305 Manhattan: Lenox Hill East
+141 -73.959630 40.766952 Manhattan: Lenox Hill West
+142 -73.981537 40.773659 Manhattan: Lincoln Square East
+143 -73.987956 40.775785 Manhattan: Lincoln Square West
+144 -73.997278 40.720832 Manhattan: Little Italy/NoLiTa
+145 -73.948704 40.746582 Queens: Long Island City/Hunters Point
+146 -73.933563 40.754398 Queens: Long Island City/Queens Plaza
+147 -73.898291 40.819064 Bronx: Longwood
+148 -73.990780 40.719103 Manhattan: Lower East Side
+149 -73.948323 40.606328 Brooklyn: Madison
+150 -73.942961 40.580464 Brooklyn: Manhattan Beach
+151 -73.967795 40.797859 Manhattan: Manhattan Valley
+152 -73.954264 40.817519 Manhattan: Manhattanville
+153 -73.911054 40.875599 Manhattan: Marble Hill
+154 -73.896121 40.593122 Brooklyn: Marine Park/Floyd Bennett Field
+155 -73.906759 40.617792 Brooklyn: Marine Park/Mill Basin
+156 -74.164873 40.628766 Staten Island: Mariners Harbor
+157 -73.901927 40.724029 Queens: Maspeth
+158 -74.008382 40.735295 Manhattan: Meatpacking/West Village West
+159 -73.913531 40.818337 Bronx: Melrose South
+160 -73.880777 40.718566 Queens: Middle Village
+161 -73.977573 40.758030 Manhattan: Midtown Center
+162 -73.972115 40.756840 Manhattan: Midtown East
+163 -73.978291 40.764387 Manhattan: Midtown North
+164 -73.986168 40.749084 Manhattan: Midtown South
+165 -73.954436 40.620072 Brooklyn: Midwood
+166 -73.961759 40.809622 Manhattan: Morningside Heights
+167 -73.904437 40.827990 Bronx: Morrisania/Melrose
+168 -73.917134 40.807599 Bronx: Mott Haven/Port Morris
+169 -73.904947 40.849228 Bronx: Mount Hope
+170 -73.976998 40.747725 Manhattan: Murray Hill
+171 -73.808867 40.768659 Queens: Murray Hill-Queens
+172 -74.103913 40.572441 Staten Island: New Dorp/Midland Beach
+173 -73.863279 40.751639 Queens: North Corona
+174 -73.877783 40.876852 Bronx: Norwood
+175 -73.757289 40.743304 Queens: Oakland Gardens
+176 -74.119627 40.562075 Staten Island: Oakwood
+177 -73.911127 40.677149 Brooklyn: Ocean Hill
+178 -73.970713 40.617636 Brooklyn: Ocean Parkway South
+179 -73.926803 40.771420 Queens: Old Astoria
+180 -73.849349 40.675079 Queens: Ozone Park
+181 -73.979113 40.671935 Brooklyn: Park Slope
+182 -73.857997 40.837731 Bronx: Parkchester
+183 -73.831842 40.849545 Bronx: Pelham Bay
+184 -73.804638 40.864711 Bronx: Pelham Bay Park
+185 -73.855165 40.853478 Bronx: Pelham Parkway
+186 -73.992436 40.748496 Manhattan: Penn Station/Madison Sq West
+187 -74.141250 40.625694 Staten Island: Port Richmond
+188 -73.945176 40.657340 Brooklyn: Prospect-Lefferts Gardens
+189 -73.968284 40.677221 Brooklyn: Prospect Heights
+190 -73.970989 40.660641 Brooklyn: Prospect Park
+191 -73.740961 40.713946 Queens: Queens Village
+192 -73.815196 40.744411 Queens: Queensboro Hill
+193 -73.940227 40.761792 Queens: Queensbridge/Ravenswood
+194 -73.921004 40.791456 Manhattan: Randalls Island
+195 -74.009551 40.675463 Brooklyn: Red Hook
+196 -73.864046 40.723711 Queens: Rego Park
+197 -73.828867 40.692666 Queens: Richmond Hill
+198 -73.902009 40.704615 Queens: Ridgewood
+199 -73.883534 40.792054 Bronx: Rikers Island
+200 -73.906401 40.900074 Bronx: Riverdale/North Riverdale/Fieldston
+201 -73.847323 40.577435 Queens: Rockaway Park
+202 -73.948484 40.763536 Manhattan: Roosevelt Island
+203 -73.736648 40.659267 Queens: Rosedale
+204 -74.206978 40.540771 Staten Island: Rossville/Woodrow
+205 -73.762624 40.691696 Queens: Saint Albans
+206 -74.083445 40.638567 Staten Island: Saint George/New Brighton
+207 -73.899288 40.763523 Queens: Saint Michaels Cemetery/Woodside
+208 -73.824891 40.824694 Bronx: Schuylerville/Edgewater Park
+209 -74.002346 40.708475 Manhattan: Seaport
+210 -73.944343 40.593773 Brooklyn: Sheepshead Bay
+211 -74.001477 40.723716 Manhattan: SoHo
+212 -73.869837 40.828287 Bronx: Soundview/Bruckner
+213 -73.860821 40.816529 Bronx: Soundview/Castle Hill
+214 -74.085916 40.586616 Staten Island: South Beach/Dongan Hills
+215 -73.790389 40.694172 Queens: South Jamaica
+216 -73.820586 40.677222 Queens: South Ozone Park
+217 -73.956831 40.703232 Brooklyn: South Williamsburg
+218 -73.772105 40.673481 Queens: Springfield Gardens North
+219 -73.761123 40.660289 Queens: Springfield Gardens South
+220 -73.911928 40.881850 Bronx: Spuyten Duyvil/Kingsbridge
+221 -74.081331 40.620214 Staten Island: Stapleton
+222 -73.882081 40.646717 Brooklyn: Starrett City
+223 -73.906421 40.778407 Queens: Steinway
+224 -73.977846 40.731710 Manhattan: Stuy Town/Peter Cooper Village
+225 -73.931376 40.688716 Brooklyn: Stuyvesant Heights
+226 -73.929319 40.735249 Queens: Sunnyside
+227 -74.006859 40.641535 Brooklyn: Sunset Park East
+228 -74.009992 40.653593 Brooklyn: Sunset Park West
+229 -73.965186 40.756573 Manhattan: Sutton Place/Turtle Bay North
+230 -73.984196 40.759817 Manhattan: Times Sq/Theatre District
+231 -74.006647 40.718576 Manhattan: TriBeCa/Civic Center
+232 -73.982356 40.715299 Manhattan: Two Bridges/Seward Park
+233 -73.971286 40.749124 Manhattan: UN/Turtle Bay South
+234 -73.990541 40.740237 Manhattan: Union Sq
+235 -73.914811 40.853709 Bronx: University Heights/Morris Heights
+236 -73.957011 40.780440 Manhattan: Upper East Side North
+237 -73.965640 40.768614 Manhattan: Upper East Side South
+238 -73.972795 40.791783 Manhattan: Upper West Side North
+239 -73.978321 40.784025 Manhattan: Upper West Side South
+240 -73.879103 40.894770 Bronx: Van Cortlandt Park
+241 -73.896442 40.876013 Bronx: Van Cortlandt Village
+242 -73.852144 40.847433 Bronx: Van Nest/Morris Park
+243 -73.932832 40.858637 Manhattan: Washington Heights North
+244 -73.941671 40.841195 Manhattan: Washington Heights South
+245 -74.103171 40.628385 Staten Island: West Brighton
+246 -74.004531 40.752410 Manhattan: West Chelsea/Hudson Yards
+247 -73.925101 40.829184 Bronx: West Concourse
+248 -73.870991 40.834678 Bronx: West Farms/Bronx River
+249 -74.002497 40.734611 Manhattan: West Village
+250 -73.849597 40.832609 Bronx: Westchester Village/Unionport
+251 -74.123230 40.619586 Staten Island: Westerleigh
+252 -73.815360 40.788316 Queens: Whitestone
+253 -73.841477 40.760391 Queens: Willets Point
+254 -73.858219 40.883310 Bronx: Williamsbridge/Olinville
+255 -73.957153 40.718792 Brooklyn: Williamsburg (North Side)
+256 -73.959126 40.710979 Brooklyn: Williamsburg (South Side)
+257 -73.977190 40.653477 Brooklyn: Windsor Terrace
+258 -73.856573 40.689975 Queens: Woodhaven
+259 -73.856400 40.899070 Bronx: Woodlawn/Wakefield
+260 -73.903683 40.746602 Queens: Woodside
+261 -74.012797 40.709122 Manhattan: World Trade Center
+262 -73.945783 40.776681 Manhattan: Yorkville East
+263 -73.951008 40.778766 Manhattan: Yorkville West

@@ -24,7 +24,7 @@ interface Props {
  * neighborhood and hour by hour. A row queries that day.
  */
 export function SimilarList({ ranges, type, onOpen, onExplore, onBusy }: Props) {
-  const { sampleRate, days } = useContext(Dataset);
+  const { sampleRate, days, zones } = useContext(Dataset);
   const scope = useMemo(() => (ranges.length === 1 ? wholeDays(ranges[0]) : null), [ranges]);
   const query = scope && scope.count <= MOST_DAYS ? JSON.stringify([scope.days, type]) : null;
   const [result, setResult] = useState<{ query: string; data: Similar } | null>(null);
@@ -60,11 +60,12 @@ export function SimilarList({ ranges, type, onOpen, onExplore, onBusy }: Props) 
   return (
     <div className="found" data-list="similar" data-stale={busy}>
       <p className="scope">
-        <b>Days like {day}</b> · by the {ENDS[type]} they have in common in each neighborhood and hour, of every trip whatever the regions and filters. A row queries that day.
+        <b>Days like {day}</b> · by the {ENDS[type]} they have in common in each {zones ? 'zone' : 'neighborhood'} and hour, of every trip whatever the regions and filters. A row queries that day.
         <span className="count">
           <span data-testid="alike">The {data.days.length} most alike of {count.format(data.looked)}</span>
           <button
-            type="button" title="Heat maps and plots of this day and the most alike, side by side"
+            type="button" disabled={!!zones}
+            title={zones ? 'That draws a heat map of each day, and these trips are known by zone, not by point' : 'Heat maps and plots of this day and the most alike, side by side'}
             onClick={() => onExplore([scope.days, ...data.days.slice(0, MOST_COMPARED).map((each) => span(each.start))])}
           >
             Explore them

@@ -26,9 +26,9 @@ interface Props {
  * compare it with, and whether that holds a little way from the query.
  */
 export function Summary({ view, number, trips, compared, comparing, nearby, note, onCheck, onChange, onNote, onWhy }: Props) {
-  const { sampleRate } = useContext(Dataset);
+  const { sampleRate, zones } = useContext(Dataset);
   const sampled = sampleRate > 1; // then what is shown are estimates of the real trips
-  const hidden = trips !== null && trips.drawn < trips.total;
+  const hidden = !zones && trips !== null && trips.drawn < trips.total; // by zone, no trip is drawn
   const thin = (hidden || view.showAll) && (
     <button type="button" className="quiet" onClick={() => onChange({ showAll: !view.showAll })}>{view.showAll ? 'Thin out' : 'Show all'}</button>
   );

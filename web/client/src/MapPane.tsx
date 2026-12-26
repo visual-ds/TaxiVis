@@ -21,6 +21,7 @@ import { describePeriods, referenceRanges, textAt, type Recurrence, type Referen
 import type { Found } from './trail';
 import { asked, type ViewState } from './view';
 import { narrowed } from './apart';
+import { snapToZones, zonesOf } from './zones';
 
 /** What the rest of the page needs of a view's results. */
 export interface Summary {
@@ -107,7 +108,7 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
   }, [ranges, what, detail, tripsOf]);
 
   // The times this one is compared with, each as a selection of its own. A recurrent selection has none.
-  const { years, sampleRate, neighborhoods: listable, days } = useContext(Dataset);
+  const { years, sampleRate, neighborhoods: listable, days, zones: zoned } = useContext(Dataset);
   const reference = useMemo(
     () => (view.reference === 'none' || view.recurrence || ranges.length !== 1 ? null : referenceRanges(ranges[0], view.reference, years, days).map((range) => [range])),
     [view.reference, view.recurrence, ranges, years, days],
@@ -289,6 +290,18 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
     [type, view.reference, outlines, own, openStretch, point, openFlow, onQuery, id, onExplore, cameFrom, goBack, openPart, change],
   );
 
+  // With trips known by zone, a region is zones: what is drawn or moved becomes the zones under it.
+  const zones = useMemo(() => (zoned ? zonesOf(outlines, outlineOf) : []), [zoned, outlines]);
+  const snapped = useRef<{ from: Set<number>; to: number[] }>({ from: new Set(), to: [] });
+  const draw = (next: typeof graph) => {
+    if (!zones.length) return change({ graph: next });
+    const { graph: asZones, made } = snapToZones(graph, next, zones);
+    snapped.current = { from: new Set(next.regions.filter((region) => !asZones.regions.some((each) => each.id === region.id)).map((region) => region.id)), to: made };
+    change(made.length ? { graph: asZones, selection: new Set(made) } : { graph: asZones });
+  };
+  // The editor selects what it drew, which is now those zones.
+  const select = (selection: ViewState['selection']) =>
+    change({ selection: [...selection].some((each) => snapped.current.from.has(each)) ? new Set(snapped.current.to) : selection });
   const queryRange = useCallback((range: TimeRange) => onQuery(id, [range]), [onQuery, id]);
   const filter = (next: Filter, add: boolean) => change({ filters: [...filters.filter((f) => add || f.attribute !== next.attribute), next] });
 
@@ -312,7 +325,7 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
       <div className="stage" aria-busy={busy} data-playback={!!routes && routes.count > 0}>
         <MapView
           ref={handle} routes={routes} trail={trail} base={view.showBase}
-          trips={showTrips ? trips : null} heat={showHeat ? heat?.canvas ?? null : null}
+          trips={showTrips && !zoned ? trips : null} heat={showHeat && !zoned ? heat?.canvas ?? null : null}
           zoom={zoom} onZoom={setZoom} onMap={register} view={start.camera} onView={moved}
         >
           {(ready) => (
@@ -325,7 +338,7 @@ export function MapPane({ view, number, active, alone, findings, outlines, alert
               {spot?.to !== undefined && outlines?.features[spot.to] && <PlaceOutline map={ready} feature={outlines.features[spot.to]} tone="dropoff" />}
               <RegionEditor
                 map={ready} active={active} graph={graph} selection={view.selection} tool={view.tool} type={type}
-                onGraph={(next) => change({ graph: next })} onSelection={(selection) => change({ selection })} onTool={(tool) => change({ tool })}
+                onGraph={draw} onSelection={select} onTool={(tool) => change({ tool })}
               />
             </>
           )}

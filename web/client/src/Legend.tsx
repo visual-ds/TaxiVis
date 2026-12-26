@@ -37,7 +37,8 @@ interface Props {
  * the choices that change what the colours mean. What the selection amounts to is said in the summary.
  */
 export function Legend({ view, heat, most, routes, comparing, onChange }: Props) {
-  const { sampleRate } = useContext(Dataset);
+  const { sampleRate, zones } = useContext(Dataset);
+  const place = zones ? 'zone' : 'neighborhood';
   const [open, setOpen] = useState(true); // closed, it leaves the map free
   const sampled = sampleRate > 1; // then what is shown are estimates of the real trips
   const { type } = view;
@@ -92,12 +93,12 @@ export function Legend({ view, heat, most, routes, comparing, onChange }: Props)
             </>
           ) : (
             <>
-              <b>{INSIDE[type]} in each neighborhood</b>
+              <b>{INSIDE[type]} in each {place}</b>
               <Scale colors={NEIGHBORHOOD_RAMP} labels={['0', <span data-testid="most">{most !== null ? approx(most, sampled ? undefined : 0) : '…'}</span>]} />
               {sampled && <span className="marks"><span><i className="hatch" />under 10 trips in the data</span></span>}
             </>
           )}
-          <label className="option" title="Point at a neighborhood: the others are coloured by how many of its pickups they receive">
+          <label className="option" title={`Point at a ${place}: the others are coloured by how many of its pickups they receive`}>
             <input type="checkbox" checked={view.hoodFlows} onChange={(e) => onChange({ hoodFlows: e.target.checked })} />
             Destinations of the one pointed at
           </label>

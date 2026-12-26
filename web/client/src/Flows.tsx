@@ -26,11 +26,12 @@ function shade(ramp: string[], at: number): string {
 }
 
 /**
- * From where to where: the trips of the selection from each neighborhood, in rows, to each other, in columns, for
+ * From where to where: the trips of the selection from each {place}, in rows, to each other, in columns, for
  * the ten with most of them, and beside it the largest flows. A cell queries the trips from the one to the other.
  */
 export function FlowMatrix({ ranges, graph, filters, ready, onOpen, onPoint, onBusy }: Props) {
-  const { sampleRate } = useContext(Dataset);
+  const { sampleRate, zones } = useContext(Dataset);
+  const place = zones ? 'zone' : 'neighborhood';
   const query = useMemo(() => JSON.stringify([ranges, constraints(graph), filters]), [ranges, graph, filters]);
   const [result, setResult] = useState<{ query: string; data: Flows } | null>(null);
   const [failure, setFailure] = useState<{ query: string; message: string } | null>(null);
@@ -53,7 +54,7 @@ export function FlowMatrix({ ranges, graph, filters, ready, onOpen, onPoint, onB
   if (error) return <div className="found"><p className="message error" role="alert">{error}</p></div>;
   if (!result) return <div className="found" />;
   const { places, counts, estimates, margins, trips } = result.data;
-  if (!places.length) return <div className="found"><p className="message">{trips ? 'None of these trips starts or ends in a neighborhood.' : 'No trips to say where from and where to.'}</p></div>;
+  if (!places.length) return <div className="found"><p className="message">{trips ? `None of these trips starts or ends in a ${place}.` : 'No trips to say where from and where to.'}</p></div>;
 
   const size = places.length; // the row and the column after them are everywhere else
   const names = [...places.map((each) => each.name), 'Elsewhere'];
@@ -74,7 +75,7 @@ export function FlowMatrix({ ranges, graph, filters, ready, onOpen, onPoint, onB
         <b>From where to where</b> · the trips of the selection from each neighborhood, in rows, to each other, in columns, for the {size} with most.
         {' '}{graph.regions.length ? 'With regions drawn the cells only show: clear them to query a flow.' : 'A cell queries that flow.'}
       </p>
-      <table className="matrix" aria-label="Trips from each neighborhood to each other">
+      <table className="matrix" aria-label={`Trips from each ${place} to each other`}>
         <thead>
           <tr>
             <th className="corner">from ↓ to →</th>

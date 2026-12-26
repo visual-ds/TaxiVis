@@ -216,14 +216,25 @@ inline Histogram histogram(const Members &members, TripValue value, int bins)
 
 // ---- Filters by attribute
 
+// The service of a trip, in records made by src/preprocess/tlc_zones.py: a yellow taxi, or a for-hire company.
+// Other records keep nothing there, and are all of one service.
+const uint32_t kYellow = 1, kUber = 2, kLyft = 3, kOtherForHire = 4;
+inline const char *serviceName(uint32_t service)
+{
+    return service == kYellow ? "Yellow taxi" : service == kUber ? "Uber" : service == kLyft ? "Lyft" : "Other for-hire";
+}
+
 // What a filter can be about: the histogram's attributes, how the trip was
-// paid (1 by card, 0 otherwise) and its passengers.
+// paid (1 by card, 0 otherwise) and its passengers; and, in records by zone, its
+// service and the congestion fee it was charged, in dollars.
 inline const std::map<std::string, TripValue> &filterAttributes()
 {
     static const std::map<std::string, TripValue> attributes = [] {
         std::map<std::string, TripValue> all = histogramAttributes();
         all["card"] = [](const KdTrip::Trip &t) { return paidByCard(t) ? 1.f : 0.f; };
         all["passengers"] = [](const KdTrip::Trip &t) { return float(t.passengers); };
+        all["service"] = [](const KdTrip::Trip &t) { return float(t.field1); };
+        all["fee"] = [](const KdTrip::Trip &t) { return float(t.field2 / 100.0); };
         return all;
     }();
     return attributes;
